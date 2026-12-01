@@ -11,6 +11,20 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className
     (node as HTMLButtonElement).type = 'button';
   return node;
 }
+/** Sets an attribute only when its value changes. A write of the same value
+ *  still makes the browser restyle the node, and some controls render many
+ *  times in one task. */
+export function setAttr(node: Element, name: string, value: string): void {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+}
+/** Sets a node's text only when it changes. A text write replaces the text node. */
+export function setText(node: Node, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+}
+/** Adds or removes a boolean attribute only when its state changes. */
+export function setFlag(node: Element, name: string, on: boolean): void {
+  if (node.hasAttribute(name) !== on) node.toggleAttribute(name, on);
+}
 export function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
   const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [key, value] of Object.entries(attrs))

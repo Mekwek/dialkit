@@ -9,7 +9,7 @@ import {
   subscribeActivePictureFamily, subscribePictureFamily, subscribePictureHost,
 } from './store/PictureHost';
 import { setHint } from './hints';
-import { element, icon } from './vanilla/dom';
+import { element, icon, setAttr, setFlag, setText } from './vanilla/dom';
 
 export type PictureListControlProps = {
   label: string;
@@ -161,10 +161,10 @@ export function mountPictureListControl(host: HTMLElement, initial: PictureListC
 
   const paintTile = (tile: Tile, item: PictureItem) => {
     const selected = value === item.id;
-    tile.label.textContent = item.label;
-    tile.root.setAttribute('aria-label', item.label);
-    tile.root.setAttribute('aria-pressed', String(selected));
-    tile.root.toggleAttribute('data-active', selected);
+    setText(tile.label, item.label);
+    setAttr(tile.root, 'aria-label', item.label);
+    setAttr(tile.root, 'aria-pressed', String(selected));
+    setFlag(tile.root, 'data-active', selected);
     setHint(tile.root, item.hint);
   };
 
@@ -252,7 +252,7 @@ export function mountPictureListControl(host: HTMLElement, initial: PictureListC
   };
 
   function render() {
-    root.setAttribute('aria-label', props.label);
+    setAttr(root, 'aria-label', props.label);
     setHint(root, props.hint);
     if (open !== null && !families.some(family => family.id === open)) open = null;
     if (open !== null || chosen) rememberPictureFamily(open);
@@ -276,12 +276,12 @@ export function mountPictureListControl(host: HTMLElement, initial: PictureListC
       }
       const isOpen = open === family.id;
       const count = family.items.length;
-      entry.name.textContent = family.label;
-      entry.count.textContent = String(count);
-      entry.row.setAttribute('aria-label', `${family.label}, ${count} ${count === 1 ? 'preset' : 'presets'}`);
-      entry.row.setAttribute('aria-expanded', String(isOpen));
-      entry.root.toggleAttribute('data-open', isOpen);
-      entry.row.toggleAttribute('data-active', getActivePictureFamily() === family.id);
+      setText(entry.name, family.label);
+      setText(entry.count, String(count));
+      setAttr(entry.row, 'aria-label', `${family.label}, ${count} ${count === 1 ? 'preset' : 'presets'}`);
+      setAttr(entry.row, 'aria-expanded', String(isOpen));
+      setFlag(entry.root, 'data-open', isOpen);
+      setFlag(entry.row, 'data-active', getActivePictureFamily() === family.id);
       setHint(entry.row, family.hint);
       place(root, entry.root, previous);
       previous = entry.root;

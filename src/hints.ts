@@ -340,8 +340,9 @@ const rows = new WeakMap<HTMLElement, { destroy(): void }>();
  * the row goes away.
  */
 export function setHint(row: HTMLElement, hint: string | undefined): void {
-  if (hint) row.dataset.hint = hint;
-  else delete row.dataset.hint;
+  if (hint) {
+    if (row.dataset.hint !== hint) row.dataset.hint = hint;
+  } else if (row.dataset.hint !== undefined) delete row.dataset.hint;
   const hints = rows.get(row);
   if (hint && !hints) rows.set(row, mountHints());
   else if (!hint && hints) {

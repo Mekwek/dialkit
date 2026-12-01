@@ -12,13 +12,16 @@ import { presetHints, setHint } from '../hints';
 import { ICON_CLOSE, ICON_GRID, ICON_LOCK, ICON_LOCK_OPEN, ICON_PLUS } from '../icons';
 import { observeScrollEdges } from '../scroll-edges';
 import { getPictureHost, subscribePictureHost, type PictureParts } from '../store/PictureHost';
-import { element, icon, svg, type Mounted } from '../vanilla/dom';
+import { element, icon, setAttr, setText, svg, type Mounted } from '../vanilla/dom';
 import { confirmVersion, deleteVersion, listVersions, pickVersion, renameVersion, selectVersion, showsVersionStrip } from './controller';
 import { openVersionGrid, syncVersionBadge, type VersionGridHandle, type VersionGridOptions } from './grid';
 import { observeVersionReorder } from './reorder';
 import { BASE_VERSION, versionKey } from './thumbnails';
 
 const PICTURE_PREFIX = 'version:';
+
+/** The lock icon each lock button shows: true for the closed lock. */
+const lockIcons = new WeakMap<HTMLElement, boolean>();
 
 /** The item id a version's picture has in the picture host. */
 export function versionPictureId(key: string): string {
@@ -93,8 +96,8 @@ export function mountVersionActions(host: HTMLElement, initial: VersionActionsPr
     // The grid shows the versions it opened with, so saving waits for it to close.
     save.disabled = gridOpen;
     toggle.hidden = !(versions.length > 1 && onToggleGrid);
-    toggle.setAttribute('aria-pressed', String(gridOpen));
-    toggle.setAttribute('aria-label', `All ${word.plural.toLowerCase()} (${versions.length})`);
+    setAttr(toggle, 'aria-pressed', String(gridOpen));
+    setAttr(toggle, 'aria-label', `All ${word.plural.toLowerCase()} (${versions.length})`);
     actions.hidden = save.hidden && toggle.hidden;
   }
 
@@ -210,14 +213,34 @@ export function mountVersionPictures(host: HTMLElement, initial: VersionPictures
     input.select();
   };
 
+  // The strip's geometry, read when the browser has just laid it out: a
+  // resize observer runs after layout, so its reads cost no extra style
+  // pass. A timeline scrub changes the active version many times a second,
+  // right after this render changed the thumbnails, and a live read there
+  // makes the browser restyle the whole strip once more in that frame.
+  type Geometry = { room: number; height: number; boxes: Map<HTMLElement, { top: number; bottom: number }> };
+  let geometry: Geometry | null = null;
+  let scrollTop = 0;
+  const measure = (): Geometry => {
+    const boxes = new Map<HTMLElement, { top: number; bottom: number }>();
+    for (const thumb of thumbs.values()) boxes.set(thumb.node, { top: thumb.node.offsetTop, bottom: thumb.node.offsetTop + thumb.node.offsetHeight });
+    scrollTop = strip.scrollTop;
+    // The strip's padding is the room for the active ring: it scrolls too.
+    return { room: parseFloat(getComputedStyle(strip).paddingTop), height: strip.clientHeight, boxes };
+  };
+  const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { geometry = measure(); }) : null;
+  sizes?.observe(strip);
+  strip.addEventListener('scroll', () => { scrollTop = strip.scrollTop; }, { passive: true });
+
   // Keeps the picked version in view, in the strip's own scroll only.
   const showActive = (node: HTMLElement) => {
-    // The strip's padding is the room for the active ring: it scrolls too.
-    const room = parseFloat(getComputedStyle(strip).paddingTop);
-    const top = node.offsetTop - room;
-    const bottom = node.offsetTop + node.offsetHeight + room;
-    if (top < strip.scrollTop) strip.scrollTop = top;
-    else if (bottom > strip.scrollTop + strip.clientHeight) strip.scrollTop = bottom - strip.clientHeight;
+    const known = geometry?.boxes.get(node) ? geometry : (geometry = measure());
+    const box = known.boxes.get(node);
+    if (!box) return;
+    const top = box.top - known.room;
+    const bottom = box.bottom + known.room;
+    if (top < scrollTop) strip.scrollTop = scrollTop = top;
+    else if (bottom > scrollTop + known.height) strip.scrollTop = scrollTop = bottom - known.height;
   };
 
   function render() {
@@ -230,37 +253,44 @@ export function mountVersionPictures(host: HTMLElement, initial: VersionPictures
     const hints = presetHints(word);
 
     root.toggleAttribute('data-overview', gridOpen);
-    strip.setAttribute('aria-label', word.plural);
+    setAttr(strip, 'aria-label', word.plural);
     // Pictures appear once there's something to compare, or from the first
     // saved version when the base version is hidden.
     strip.hidden = !showsVersionStrip(panelId, versions.length);
 
     const keys = new Set(versions.map((version) => version.key));
     for (const [key, thumb] of thumbs) {
-      if (!keys.has(key)) { removeThumb(thumb); thumbs.delete(key); }
+      if (!keys.has(key)) { removeThumb(thumb); thumbs.delete(key); geometry = null; }
     }
+    // Every write below checks the value first. The store notifies this
+    // render many times in a row when a host loads a version, and an
+    // unchanged write still makes the browser restyle the strip.
     versions.forEach((version, index) => {
+      if (!thumbs.has(version.key)) geometry = null;
       const thumb = thumbs.get(version.key) ?? createThumb(version.key);
       const active = version.key === activeKey;
       const locked = !!version.locked;
-      thumb.node.dataset.active = String(active);
-      thumb.node.dataset.locked = String(locked);
-      thumb.node.dataset.draggable = String(editable && version.key !== BASE_VERSION);
-      thumb.frame.setAttribute('aria-selected', String(active));
+      setAttr(thumb.node, 'data-active', String(active));
+      setAttr(thumb.node, 'data-locked', String(locked));
+      setAttr(thumb.node, 'data-draggable', String(editable && version.key !== BASE_VERSION));
+      setAttr(thumb.frame, 'aria-selected', String(active));
       syncVersionBadge(thumb.frame, version.name, version.badge);
       setHint(thumb.node, hints.version);
       if (thumb.remove) setHint(thumb.remove, hints.deleteVersion);
-      if (editing !== version.key) thumb.label.textContent = version.name;
+      if (editing !== version.key) setText(thumb.label, version.name);
       if (thumb.lock) {
         thumb.lock.hidden = !lockable;
-        thumb.lock.setAttribute('aria-label', `${locked ? 'Unlock' : 'Lock'} ${version.name}`);
-        thumb.lock.replaceChildren(icon(locked ? ICON_LOCK : ICON_LOCK_OPEN));
+        setAttr(thumb.lock, 'aria-label', `${locked ? 'Unlock' : 'Lock'} ${version.name}`);
+        if (lockIcons.get(thumb.lock) !== locked) {
+          lockIcons.set(thumb.lock, locked);
+          thumb.lock.replaceChildren(icon(locked ? ICON_LOCK : ICON_LOCK_OPEN));
+        }
       }
       if (thumb.remove) {
         thumb.remove.hidden = !editable;
-        thumb.remove.setAttribute('aria-label', `Delete ${version.name}`);
+        setAttr(thumb.remove, 'aria-label', `Delete ${version.name}`);
       }
-      if (strip.children[index] !== thumb.node) strip.insertBefore(thumb.node, strip.children[index] ?? null);
+      if (strip.children[index] !== thumb.node) { strip.insertBefore(thumb.node, strip.children[index] ?? null); geometry = null; }
     });
     if (activeKey !== shownActive) {
       shownActive = activeKey;
@@ -287,6 +317,7 @@ export function mountVersionPictures(host: HTMLElement, initial: VersionPictures
     },
     destroy() {
       stopStore();
+      sizes?.disconnect();
       stopReorder();
       stopEdges();
       thumbs.forEach(removeThumb);

@@ -30,7 +30,8 @@ export type GridVersion = {
  * the frame's top left corner, or takes it away.
  */
 export function syncVersionBadge(frame: HTMLElement, name: string, badge?: string | null): void {
-  frame.setAttribute('aria-label', badge ? `${name} (${badge})` : name);
+  const label = badge ? `${name} (${badge})` : name;
+  if (frame.getAttribute('aria-label') !== label) frame.setAttribute('aria-label', label);
   let mark = frame.querySelector<HTMLElement>(':scope > .dialkit-version-badge');
   if (!badge) { mark?.remove(); return; }
   if (!mark) {
