@@ -656,7 +656,8 @@ function observeScrollEdges(scroller, paused = () => false) {
 // src/versions/grid.ts
 import { DEFAULT_PRESET_WORD } from "dialkit/store";
 function syncVersionBadge(frame, name, badge) {
-  frame.setAttribute("aria-label", badge ? `${name} (${badge})` : name);
+  const label = badge ? `${name} (${badge})` : name;
+  if (frame.getAttribute("aria-label") !== label) frame.setAttribute("aria-label", label);
   let mark = frame.querySelector(":scope > .dialkit-version-badge");
   if (!badge) {
     mark?.remove();

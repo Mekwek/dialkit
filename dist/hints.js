@@ -216,8 +216,9 @@ function mountHints() {
 }
 var rows = /* @__PURE__ */ new WeakMap();
 function setHint(row, hint) {
-  if (hint) row.dataset.hint = hint;
-  else delete row.dataset.hint;
+  if (hint) {
+    if (row.dataset.hint !== hint) row.dataset.hint = hint;
+  } else if (row.dataset.hint !== void 0) delete row.dataset.hint;
   const hints = rows.get(row);
   if (hint && !hints) rows.set(row, mountHints());
   else if (!hint && hints) {

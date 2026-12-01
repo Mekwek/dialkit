@@ -203,10 +203,8 @@ var TimelineStoreClass = class {
   setHighlight(id, clipKey) {
     const meta = this.timelines.get(id);
     if (!meta || (meta.highlightedClip ?? null) === clipKey) return;
-    this.timelines.set(id, { ...meta, highlightedClip: clipKey });
-    this.listCache = null;
+    meta.highlightedClip = clipKey;
     this.notify(id);
-    this.notifyGlobal();
   }
   seek(id, time) {
     const transport = this.transports.get(id);

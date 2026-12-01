@@ -168,6 +168,15 @@ function element(tag, className = "", text) {
     node.type = "button";
   return node;
 }
+function setAttr(node, name, value) {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+}
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+function setFlag(node, name, on) {
+  if (node.hasAttribute(name) !== on) node.toggleAttribute(name, on);
+}
 function svg(tag, attrs = {}) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [key, value] of Object.entries(attrs))
@@ -261,10 +270,10 @@ function mountPictureListControl(host, initial) {
   };
   const paintTile = (tile, item) => {
     const selected = value === item.id;
-    tile.label.textContent = item.label;
-    tile.root.setAttribute("aria-label", item.label);
-    tile.root.setAttribute("aria-pressed", String(selected));
-    tile.root.toggleAttribute("data-active", selected);
+    setText(tile.label, item.label);
+    setAttr(tile.root, "aria-label", item.label);
+    setAttr(tile.root, "aria-pressed", String(selected));
+    setFlag(tile.root, "data-active", selected);
     setHint(tile.root, item.hint);
   };
   const buildFamily = (id) => {
@@ -340,7 +349,7 @@ function mountPictureListControl(host, initial) {
     }
   };
   function render() {
-    root.setAttribute("aria-label", props.label);
+    setAttr(root, "aria-label", props.label);
     setHint(root, props.hint);
     if (open !== null && !families.some((family) => family.id === open)) open = null;
     if (open !== null || chosen) rememberPictureFamily(open);
@@ -362,12 +371,12 @@ function mountPictureListControl(host, initial) {
       }
       const isOpen = open === family.id;
       const count = family.items.length;
-      entry.name.textContent = family.label;
-      entry.count.textContent = String(count);
-      entry.row.setAttribute("aria-label", `${family.label}, ${count} ${count === 1 ? "preset" : "presets"}`);
-      entry.row.setAttribute("aria-expanded", String(isOpen));
-      entry.root.toggleAttribute("data-open", isOpen);
-      entry.row.toggleAttribute("data-active", getActivePictureFamily() === family.id);
+      setText(entry.name, family.label);
+      setText(entry.count, String(count));
+      setAttr(entry.row, "aria-label", `${family.label}, ${count} ${count === 1 ? "preset" : "presets"}`);
+      setAttr(entry.row, "aria-expanded", String(isOpen));
+      setFlag(entry.root, "data-open", isOpen);
+      setFlag(entry.row, "data-active", getActivePictureFamily() === family.id);
       setHint(entry.row, family.hint);
       place(root, entry.root, previous);
       previous = entry.root;

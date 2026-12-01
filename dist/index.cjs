@@ -2838,10 +2838,8 @@ var TimelineStoreClass = class {
   setHighlight(id, clipKey) {
     const meta = this.timelines.get(id);
     if (!meta || (meta.highlightedClip ?? null) === clipKey) return;
-    this.timelines.set(id, { ...meta, highlightedClip: clipKey });
-    this.listCache = null;
+    meta.highlightedClip = clipKey;
     this.notify(id);
-    this.notifyGlobal();
   }
   seek(id, time) {
     const transport = this.transports.get(id);
@@ -3494,8 +3492,9 @@ function mountHints() {
 }
 var rows = /* @__PURE__ */ new WeakMap();
 function setHint(row, hint2) {
-  if (hint2) row.dataset.hint = hint2;
-  else delete row.dataset.hint;
+  if (hint2) {
+    if (row.dataset.hint !== hint2) row.dataset.hint = hint2;
+  } else if (row.dataset.hint !== void 0) delete row.dataset.hint;
   const hints = rows.get(row);
   if (hint2 && !hints) rows.set(row, mountHints());
   else if (!hint2 && hints) {
@@ -9012,6 +9011,15 @@ function element9(tag, className = "", text) {
     node.type = "button";
   return node;
 }
+function setAttr(node, name, value) {
+  if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+}
+function setText(node, text) {
+  if (node.textContent !== text) node.textContent = text;
+}
+function setFlag(node, name, on) {
+  if (node.hasAttribute(name) !== on) node.toggleAttribute(name, on);
+}
 function svg(tag, attrs = {}) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [key, value] of Object.entries(attrs))
@@ -10998,10 +11006,10 @@ function mountPictureListControl(host, initial) {
   };
   const paintTile = (tile, item) => {
     const selected = value === item.id;
-    tile.label.textContent = item.label;
-    tile.root.setAttribute("aria-label", item.label);
-    tile.root.setAttribute("aria-pressed", String(selected));
-    tile.root.toggleAttribute("data-active", selected);
+    setText(tile.label, item.label);
+    setAttr(tile.root, "aria-label", item.label);
+    setAttr(tile.root, "aria-pressed", String(selected));
+    setFlag(tile.root, "data-active", selected);
     setHint(tile.root, item.hint);
   };
   const buildFamily = (id) => {
@@ -11077,7 +11085,7 @@ function mountPictureListControl(host, initial) {
     }
   };
   function render() {
-    root.setAttribute("aria-label", props.label);
+    setAttr(root, "aria-label", props.label);
     setHint(root, props.hint);
     if (open !== null && !families.some((family) => family.id === open)) open = null;
     if (open !== null || chosen) rememberPictureFamily(open);
@@ -11099,12 +11107,12 @@ function mountPictureListControl(host, initial) {
       }
       const isOpen = open === family.id;
       const count = family.items.length;
-      entry.name.textContent = family.label;
-      entry.count.textContent = String(count);
-      entry.row.setAttribute("aria-label", `${family.label}, ${count} ${count === 1 ? "preset" : "presets"}`);
-      entry.row.setAttribute("aria-expanded", String(isOpen));
-      entry.root.toggleAttribute("data-open", isOpen);
-      entry.row.toggleAttribute("data-active", getActivePictureFamily() === family.id);
+      setText(entry.name, family.label);
+      setText(entry.count, String(count));
+      setAttr(entry.row, "aria-label", `${family.label}, ${count} ${count === 1 ? "preset" : "presets"}`);
+      setAttr(entry.row, "aria-expanded", String(isOpen));
+      setFlag(entry.root, "data-open", isOpen);
+      setFlag(entry.row, "data-active", getActivePictureFamily() === family.id);
       setHint(entry.row, family.hint);
       place(root, entry.root, previous);
       previous = entry.root;
@@ -12457,7 +12465,8 @@ function observeScrollEdges(scroller, paused = () => false) {
 
 // src/versions/grid.ts
 function syncVersionBadge(frame, name, badge) {
-  frame.setAttribute("aria-label", badge ? `${name} (${badge})` : name);
+  const label = badge ? `${name} (${badge})` : name;
+  if (frame.getAttribute("aria-label") !== label) frame.setAttribute("aria-label", label);
   let mark = frame.querySelector(":scope > .dialkit-version-badge");
   if (!badge) {
     mark?.remove();
@@ -15830,7 +15839,6 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
                 fixedDuration: stat.isPhysics,
                 single: true,
                 pinned: clip.key === pinnedKey,
-                highlighted: clip.key === meta.highlightedClip,
                 lifted: reorderCue?.keys.includes(clip.key) ?? false,
                 onLift: liftClip,
                 onReorderHover: hoverReorder,
@@ -16418,7 +16426,6 @@ function TimelineClip({
   composite = false,
   single = false,
   pinned = false,
-  highlighted = false,
   lifted = false,
   onLift,
   onReorderHover,
@@ -16439,6 +16446,12 @@ function TimelineClip({
   const dragRef = (0, import_react39.useRef)(null);
   const [dragging, setDragging] = (0, import_react39.useState)(false);
   const [hovered, setHovered] = (0, import_react39.useState)(false);
+  const subscribeTimeline = useTransportSubscribe(timelineId);
+  const getHighlighted = (0, import_react39.useCallback)(
+    () => single && TimelineStore.getTimeline(timelineId)?.highlightedClip === clip.key,
+    [single, timelineId, clip.key]
+  );
+  const highlighted = (0, import_react39.useSyncExternalStore)(subscribeTimeline, getHighlighted, getHighlighted);
   const isSteps = Boolean(steps?.length);
   const tail = single ? clip.tail ?? 0 : 0;
   const handlePointerDown = (0, import_react39.useCallback)(
@@ -17017,6 +17030,7 @@ function observeVersionReorder(list, reorder) {
 
 // src/versions/pictures.ts
 var PICTURE_PREFIX = "version:";
+var lockIcons = /* @__PURE__ */ new WeakMap();
 function versionPictureId(key) {
   return `${PICTURE_PREFIX}${key}`;
 }
@@ -17072,8 +17086,8 @@ function mountVersionActions(host, initial) {
     save.hidden = !DialStore.isPresetsEditable(panelId);
     save.disabled = gridOpen;
     toggle.hidden = !(versions.length > 1 && onToggleGrid);
-    toggle.setAttribute("aria-pressed", String(gridOpen));
-    toggle.setAttribute("aria-label", `All ${word.plural.toLowerCase()} (${versions.length})`);
+    setAttr(toggle, "aria-pressed", String(gridOpen));
+    setAttr(toggle, "aria-label", `All ${word.plural.toLowerCase()} (${versions.length})`);
     actions.hidden = save.hidden && toggle.hidden;
   }
   let stopStore = subscribeVersions(props.panelId, render);
@@ -17173,12 +17187,29 @@ function mountVersionPictures(host, initial) {
     input.focus();
     input.select();
   };
+  let geometry = null;
+  let scrollTop = 0;
+  const measure = () => {
+    const boxes = /* @__PURE__ */ new Map();
+    for (const thumb of thumbs.values()) boxes.set(thumb.node, { top: thumb.node.offsetTop, bottom: thumb.node.offsetTop + thumb.node.offsetHeight });
+    scrollTop = strip.scrollTop;
+    return { room: parseFloat(getComputedStyle(strip).paddingTop), height: strip.clientHeight, boxes };
+  };
+  const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(() => {
+    geometry = measure();
+  }) : null;
+  sizes?.observe(strip);
+  strip.addEventListener("scroll", () => {
+    scrollTop = strip.scrollTop;
+  }, { passive: true });
   const showActive = (node) => {
-    const room = parseFloat(getComputedStyle(strip).paddingTop);
-    const top = node.offsetTop - room;
-    const bottom = node.offsetTop + node.offsetHeight + room;
-    if (top < strip.scrollTop) strip.scrollTop = top;
-    else if (bottom > strip.scrollTop + strip.clientHeight) strip.scrollTop = bottom - strip.clientHeight;
+    const known = geometry?.boxes.get(node) ? geometry : geometry = measure();
+    const box = known.boxes.get(node);
+    if (!box) return;
+    const top = box.top - known.room;
+    const bottom = box.bottom + known.room;
+    if (top < scrollTop) strip.scrollTop = scrollTop = top;
+    else if (bottom > scrollTop + known.height) strip.scrollTop = scrollTop = bottom - known.height;
   };
   function render() {
     const { panelId, gridOpen = false } = props;
@@ -17189,37 +17220,45 @@ function mountVersionPictures(host, initial) {
     const word = DialStore.getPresetWord(panelId);
     const hints = presetHints(word);
     root.toggleAttribute("data-overview", gridOpen);
-    strip.setAttribute("aria-label", word.plural);
+    setAttr(strip, "aria-label", word.plural);
     strip.hidden = !showsVersionStrip(panelId, versions.length);
     const keys = new Set(versions.map((version) => version.key));
     for (const [key, thumb] of thumbs) {
       if (!keys.has(key)) {
         removeThumb(thumb);
         thumbs.delete(key);
+        geometry = null;
       }
     }
     versions.forEach((version, index) => {
+      if (!thumbs.has(version.key)) geometry = null;
       const thumb = thumbs.get(version.key) ?? createThumb(version.key);
       const active = version.key === activeKey;
       const locked = !!version.locked;
-      thumb.node.dataset.active = String(active);
-      thumb.node.dataset.locked = String(locked);
-      thumb.node.dataset.draggable = String(editable && version.key !== BASE_VERSION);
-      thumb.frame.setAttribute("aria-selected", String(active));
+      setAttr(thumb.node, "data-active", String(active));
+      setAttr(thumb.node, "data-locked", String(locked));
+      setAttr(thumb.node, "data-draggable", String(editable && version.key !== BASE_VERSION));
+      setAttr(thumb.frame, "aria-selected", String(active));
       syncVersionBadge(thumb.frame, version.name, version.badge);
       setHint(thumb.node, hints.version);
       if (thumb.remove) setHint(thumb.remove, hints.deleteVersion);
-      if (editing !== version.key) thumb.label.textContent = version.name;
+      if (editing !== version.key) setText(thumb.label, version.name);
       if (thumb.lock) {
         thumb.lock.hidden = !lockable;
-        thumb.lock.setAttribute("aria-label", `${locked ? "Unlock" : "Lock"} ${version.name}`);
-        thumb.lock.replaceChildren(icon2(locked ? ICON_LOCK : ICON_LOCK_OPEN));
+        setAttr(thumb.lock, "aria-label", `${locked ? "Unlock" : "Lock"} ${version.name}`);
+        if (lockIcons.get(thumb.lock) !== locked) {
+          lockIcons.set(thumb.lock, locked);
+          thumb.lock.replaceChildren(icon2(locked ? ICON_LOCK : ICON_LOCK_OPEN));
+        }
       }
       if (thumb.remove) {
         thumb.remove.hidden = !editable;
-        thumb.remove.setAttribute("aria-label", `Delete ${version.name}`);
+        setAttr(thumb.remove, "aria-label", `Delete ${version.name}`);
       }
-      if (strip.children[index] !== thumb.node) strip.insertBefore(thumb.node, strip.children[index] ?? null);
+      if (strip.children[index] !== thumb.node) {
+        strip.insertBefore(thumb.node, strip.children[index] ?? null);
+        geometry = null;
+      }
     });
     if (activeKey !== shownActive) {
       shownActive = activeKey;
@@ -17244,6 +17283,7 @@ function mountVersionPictures(host, initial) {
     },
     destroy() {
       stopStore();
+      sizes?.disconnect();
       stopReorder();
       stopEdges();
       thumbs.forEach(removeThumb);
