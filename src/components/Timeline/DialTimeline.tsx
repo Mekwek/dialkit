@@ -1228,7 +1228,6 @@ const TimelineSection = memo(function TimelineSection({
                 fixedDuration={stat.isPhysics}
                 single
                 pinned={clip.key === pinnedKey}
-                highlighted={clip.key === meta.highlightedClip}
                 lifted={reorderCue?.keys.includes(clip.key) ?? false}
                 onLift={liftClip}
                 onReorderHover={hoverReorder}
@@ -1922,7 +1921,6 @@ function TimelineClip({
   composite = false,
   single = false,
   pinned = false,
-  highlighted = false,
   lifted = false,
   onLift,
   onReorderHover,
@@ -1955,9 +1953,6 @@ function TimelineClip({
    * `pinStart` option): it does not move along the lane and has no start
    * handle. */
   pinned?: boolean;
-  /** Single track: the clip the host is editing (see
-   * `TimelineStore.setHighlight`), marked with a moving dashed ring. */
-  highlighted?: boolean;
   /** Single track: this bar is being lifted to a new place. */
   lifted?: boolean;
   /** Single track: a move lifted past LIFT_PX becomes a reorder. */
@@ -1985,6 +1980,15 @@ function TimelineClip({
   const dragRef = useRef<DragState | null>(null);
   const [dragging, setDragging] = useState(false);
   const [hovered, setHovered] = useState(false);
+  // Single track: the clip the host is editing (`TimelineStore.setHighlight`),
+  // marked with a moving dashed ring. Read here, so a change redraws only the
+  // bars it flips.
+  const subscribeTimeline = useTransportSubscribe(timelineId);
+  const getHighlighted = useCallback(
+    () => single && TimelineStore.getTimeline(timelineId)?.highlightedClip === clip.key,
+    [single, timelineId, clip.key]
+  );
+  const highlighted = useSyncExternalStore(subscribeTimeline, getHighlighted, getHighlighted);
   const isSteps = Boolean(steps?.length);
   const tail = single ? clip.tail ?? 0 : 0;
 

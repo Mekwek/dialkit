@@ -40,6 +40,23 @@ describe('TimelineStore', () => {
     }
   });
 
+  it('changes the highlight without a new timeline list or a dock-wide notify', () => {
+    const id = 'store-highlight-list';
+    TimelineStore.register(meta(id), { autoplay: false });
+    let global = 0;
+    const unsubscribe = TimelineStore.subscribeGlobal(() => global++);
+    try {
+      const list = TimelineStore.getTimelines();
+      TimelineStore.setHighlight(id, 'a');
+      assert.equal(TimelineStore.getTimelines(), list);
+      assert.equal(TimelineStore.getTimelines().find((t) => t.id === id)?.highlightedClip, 'a');
+      assert.equal(global, 0);
+    } finally {
+      unsubscribe();
+      TimelineStore.unregister(id);
+    }
+  });
+
   it('ignores non-finite seeks and sanitizes invalid durations', () => {
     const id = 'store-finite-values';
     TimelineStore.register(meta(id), { autoplay: false });

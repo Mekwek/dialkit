@@ -206,10 +206,11 @@ class TimelineStoreClass {
   setHighlight(id: string, clipKey: string | null): void {
     const meta = this.timelines.get(id);
     if (!meta || (meta.highlightedClip ?? null) === clipKey) return;
-    this.timelines.set(id, { ...meta, highlightedClip: clipKey });
-    this.listCache = null;
+    // Written on the store's own record, with no new meta: each clip reads
+    // its highlight from this timeline's listeners, so a playhead crossing
+    // redraws the two bars that change, not the section and all its bars.
+    meta.highlightedClip = clipKey;
     this.notify(id);
-    this.notifyGlobal();
   }
 
   seek(id: string, time: number): void {
