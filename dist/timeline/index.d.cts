@@ -846,6 +846,14 @@ interface DialTimelineOptions {
     /** Start playing on mount. Defaults to true. */
     autoplay?: boolean;
     /**
+     * `false` renders the host only when playback starts or stops, or a clip
+     * starts or ends, not on every playhead move. `time` and each clip's
+     * progress and values are then as of that render; read the live time from
+     * `TimelineStore.getTransport`. For a host that drives its own per-frame
+     * work outside React. Defaults to true. React only for now.
+     */
+    frame?: boolean;
+    /**
      * Loop when the playhead reaches the end. `true` restarts the whole
      * timeline; `{ from }` wraps back to that time instead, so clips before it
      * play once and looping clips keep cycling forever. Defaults to false.

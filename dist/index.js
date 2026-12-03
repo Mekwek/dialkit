@@ -14788,7 +14788,23 @@ function useDialTimeline(name, config, options) {
     (callback) => TimelineStore.subscribe(panelId, callback),
     [panelId]
   );
-  const getTransport = useCallback15(() => TimelineStore.getTransport(panelId), [panelId]);
+  const perFrame = options?.frame ?? true;
+  const edgesRef = useRef26(null);
+  const staticClipsRef = useRef26(staticClips);
+  staticClipsRef.current = staticClips;
+  const getTransport = useCallback15(() => {
+    const transport2 = TimelineStore.getTransport(panelId);
+    if (perFrame) return transport2;
+    const clips = staticClipsRef.current;
+    let key = `${transport2.playing ? "p" : "s"}${transport2.wraps}:`;
+    for (const clip of clips) {
+      key += transport2.time >= clip.end ? "2" : transport2.time >= clip.at ? "1" : "0";
+    }
+    const held = edgesRef.current;
+    if (held && held.clips === clips && held.key === key) return held.transport;
+    edgesRef.current = { clips, key, transport: transport2 };
+    return transport2;
+  }, [panelId, perFrame]);
   const transport = useSyncExternalStore9(subscribeTransport, getTransport, getTransport);
   const play = useCallback15(() => TimelineStore.play(panelId), [panelId]);
   const pause = useCallback15(() => TimelineStore.pause(panelId), [panelId]);
@@ -15090,13 +15106,22 @@ function LoopButton({ id, loop }) {
   );
 }
 function ClipFill({ id, at, duration }) {
-  const subscribe2 = useTransportSubscribe(id);
-  const getProgress = useCallback16(
-    () => timelineClipProgress(TimelineStore.getTransport(id).time, at, duration),
-    [at, duration, id]
-  );
-  const progress = useSyncExternalStore10(subscribe2, getProgress, getProgress);
-  return /* @__PURE__ */ jsx29("span", { className: "dialkit-timeline-clip-fill", style: { width: `${progress * 100}%` }, "aria-hidden": "true" });
+  const ref = useRef27(null);
+  const width = () => `${timelineClipProgress(TimelineStore.getTransport(id).time, at, duration) * 100}%`;
+  useLayoutEffect10(() => {
+    const el = ref.current;
+    if (!el) return;
+    let shown = "";
+    const write = () => {
+      const next = width();
+      if (next === shown) return;
+      shown = next;
+      el.style.width = next;
+    };
+    write();
+    return TimelineStore.subscribe(id, write);
+  }, [at, duration, id]);
+  return /* @__PURE__ */ jsx29("span", { ref, className: "dialkit-timeline-clip-fill", style: { width: width() }, "aria-hidden": "true" });
 }
 function ClipTail({ id, at, left, width, lit }) {
   const subscribe2 = useTransportSubscribe(id);
@@ -15114,9 +15139,47 @@ function TimelinePlayheadFlag({
   rulerRef,
   onResetView
 }) {
-  const subscribe2 = useTransportSubscribe(id);
-  const getTime = useCallback16(() => TimelineStore.getTransport(id).time, [id]);
-  const time = useSyncExternalStore10(subscribe2, getTime, getTime);
+  const controlRef = useRef27(null);
+  const flagRef = useRef27(null);
+  const place2 = (time) => {
+    const shown = time >= viewStart && time <= viewEnd && laneWidth > 0;
+    const x = clamp2((time - viewStart) * pxPerSecond, 0, laneWidth);
+    const flagCenter = clamp2(
+      x,
+      PLAYHEAD_FLAG_WIDTH / 2 - PLAYHEAD_FLAG_EDGE_OVERHANG,
+      laneWidth - PLAYHEAD_FLAG_WIDTH / 2 + PLAYHEAD_FLAG_EDGE_OVERHANG
+    );
+    const flagOffset = flagCenter - x;
+    const edge = flagOffset > 0.5 ? "start" : flagOffset < -0.5 ? "end" : "center";
+    return {
+      display: shown ? "" : "none",
+      left: `calc(var(--dial-timeline-label-w) + ${x}px)`,
+      flagOffset: `${flagOffset}px`,
+      edge,
+      value: String(time),
+      text: time.toFixed(2)
+    };
+  };
+  useLayoutEffect10(() => {
+    const control = controlRef.current;
+    const flag = flagRef.current;
+    if (!control || !flag) return;
+    let shown = place2(TimelineStore.getTransport(id).time);
+    const write = () => {
+      const next = place2(TimelineStore.getTransport(id).time);
+      if (next.display !== shown.display) control.style.display = next.display;
+      if (next.left !== shown.left) control.style.left = next.left;
+      if (next.flagOffset !== shown.flagOffset) {
+        control.style.setProperty("--dial-timeline-playhead-flag-offset", next.flagOffset);
+      }
+      if (next.edge !== shown.edge) control.dataset.edge = next.edge;
+      if (next.value !== shown.value) control.setAttribute("aria-valuenow", next.value);
+      if (next.text !== shown.text) flag.textContent = next.text;
+      shown = next;
+    };
+    write();
+    return TimelineStore.subscribe(id, write);
+  }, [id, viewStart, viewEnd, laneWidth, pxPerSecond]);
   const scrubRef = useRef27(null);
   const cleanupScrubRef = useRef27(null);
   const seekFromClientX = useCallback16((clientX) => {
@@ -15165,27 +15228,17 @@ function TimelinePlayheadFlag({
     cleanupScrubRef.current = finishWindowScrub;
   }, [duration, id, onResetView, rulerRef, seekFromClientX, viewEnd, viewStart]);
   useEffect24(() => () => cleanupScrubRef.current?.(), []);
-  if (time < viewStart || time > viewEnd || laneWidth <= 0) return null;
-  const x = clamp2(
-    (time - viewStart) * pxPerSecond,
-    0,
-    laneWidth
-  );
-  const flagCenter = clamp2(
-    x,
-    PLAYHEAD_FLAG_WIDTH / 2 - PLAYHEAD_FLAG_EDGE_OVERHANG,
-    laneWidth - PLAYHEAD_FLAG_WIDTH / 2 + PLAYHEAD_FLAG_EDGE_OVERHANG
-  );
-  const flagOffset = flagCenter - x;
-  const edge = flagOffset > 0.5 ? "start" : flagOffset < -0.5 ? "end" : "center";
+  const now2 = place2(TimelineStore.getTransport(id).time);
   return /* @__PURE__ */ jsxs14(
     "div",
     {
+      ref: controlRef,
       className: "dialkit-timeline-playhead-control",
-      "data-edge": edge,
+      "data-edge": now2.edge,
       style: {
-        left: `calc(var(--dial-timeline-label-w) + ${x}px)`,
-        "--dial-timeline-playhead-flag-offset": `${flagOffset}px`
+        display: now2.display || void 0,
+        left: now2.left,
+        "--dial-timeline-playhead-flag-offset": now2.flagOffset
       },
       onPointerDown: handlePointerDown,
       role: "slider",
@@ -15193,10 +15246,10 @@ function TimelinePlayheadFlag({
       "data-hint": TIMELINE_HINTS.playhead,
       "aria-valuemin": 0,
       "aria-valuemax": duration,
-      "aria-valuenow": time,
+      "aria-valuenow": Number(now2.value),
       children: [
         /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-playhead-stem" }),
-        /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-playhead-anchor", children: /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-playhead-flag", children: time.toFixed(2) }) })
+        /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-playhead-anchor", children: /* @__PURE__ */ jsx29("div", { ref: flagRef, className: "dialkit-timeline-playhead-flag", children: now2.text }) })
       ]
     }
   );

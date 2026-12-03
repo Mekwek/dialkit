@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { TimelineStore } from '../store/TimelineStore';
+import { TimelineStore, type TimelineTransport } from '../store/TimelineStore';
 import { computeStaticTimeline, parseTimelineConfig } from '../timeline-core';
-import type { DialTimelineValues, TimelineConfig } from '../timeline-core';
+import type { DialTimelineValues, TimelineClipStatic, TimelineConfig } from '../timeline-core';
 import {
   buildTimelineMeta,
   buildTimelineValues,
@@ -108,7 +108,26 @@ export function useDialTimeline<T extends TimelineConfig>(
     (callback: () => void) => TimelineStore.subscribe(panelId, callback),
     [panelId]
   );
-  const getTransport = useCallback(() => TimelineStore.getTransport(panelId), [panelId]);
+  // With `frame: false` the snapshot holds still between clip edges: it is
+  // replaced only when `playing` or a clip's started or done state flips.
+  const perFrame = options?.frame ?? true;
+  const edgesRef = useRef<{ clips: TimelineClipStatic[]; key: string; transport: TimelineTransport } | null>(null);
+  const staticClipsRef = useRef(staticClips);
+  staticClipsRef.current = staticClips;
+  const getTransport = useCallback(() => {
+    const transport = TimelineStore.getTransport(panelId);
+    if (perFrame) return transport;
+    const clips = staticClipsRef.current;
+    // Wraps too: after one, a looping clip counts as started before its `at`.
+    let key = `${transport.playing ? 'p' : 's'}${transport.wraps}:`;
+    for (const clip of clips) {
+      key += transport.time >= clip.end ? '2' : transport.time >= clip.at ? '1' : '0';
+    }
+    const held = edgesRef.current;
+    if (held && held.clips === clips && held.key === key) return held.transport;
+    edgesRef.current = { clips, key, transport };
+    return transport;
+  }, [panelId, perFrame]);
   const transport = useSyncExternalStore(subscribeTransport, getTransport, getTransport);
 
   const play = useCallback(() => TimelineStore.play(panelId), [panelId]);

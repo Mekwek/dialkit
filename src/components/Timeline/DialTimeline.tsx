@@ -408,16 +408,28 @@ function LoopButton({ id, loop }: { id: string; loop: boolean }) {
   );
 }
 
-// The part of a single-track bar the playhead has crossed. Re-renders only
-// while the playhead is inside the bar: before and after, the width holds.
+// The part of a single-track bar the playhead has crossed. The playhead
+// moves on every frame of a scrub or playback, so the width is written on
+// the element, never through a render; it changes only while the playhead
+// is inside the bar.
 function ClipFill({ id, at, duration }: { id: string; at: number; duration: number }) {
-  const subscribe = useTransportSubscribe(id);
-  const getProgress = useCallback(
-    () => timelineClipProgress(TimelineStore.getTransport(id).time, at, duration),
-    [at, duration, id]
-  );
-  const progress = useSyncExternalStore(subscribe, getProgress, getProgress);
-  return <span className="dialkit-timeline-clip-fill" style={{ width: `${progress * 100}%` }} aria-hidden="true" />;
+  const ref = useRef<HTMLSpanElement>(null);
+  const width = () => `${timelineClipProgress(TimelineStore.getTransport(id).time, at, duration) * 100}%`;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let shown = '';
+    const write = () => {
+      const next = width();
+      if (next === shown) return;
+      shown = next;
+      el.style.width = next;
+    };
+    write();
+    return TimelineStore.subscribe(id, write);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at, duration, id]);
+  return <span ref={ref} className="dialkit-timeline-clip-fill" style={{ width: width() }} aria-hidden="true" />;
 }
 
 // A single-track clip's tail: the settle window past its bar. It lights once
@@ -449,9 +461,51 @@ function TimelinePlayheadFlag({
   rulerRef: React.RefObject<HTMLDivElement>;
   onResetView: () => void;
 }) {
-  const subscribe = useTransportSubscribe(id);
-  const getTime = useCallback(() => TimelineStore.getTransport(id).time, [id]);
-  const time = useSyncExternalStore(subscribe, getTime, getTime);
+  // The playhead moves on every frame of a scrub or playback, so it is
+  // written on its elements, never through a render: this component renders
+  // only when the view, the lane or the duration changes.
+  const controlRef = useRef<HTMLDivElement>(null);
+  const flagRef = useRef<HTMLDivElement>(null);
+  const place = (time: number) => {
+    const shown = time >= viewStart && time <= viewEnd && laneWidth > 0;
+    const x = clamp((time - viewStart) * pxPerSecond, 0, laneWidth);
+    const flagCenter = clamp(
+      x,
+      PLAYHEAD_FLAG_WIDTH / 2 - PLAYHEAD_FLAG_EDGE_OVERHANG,
+      laneWidth - PLAYHEAD_FLAG_WIDTH / 2 + PLAYHEAD_FLAG_EDGE_OVERHANG
+    );
+    const flagOffset = flagCenter - x;
+    const edge = flagOffset > 0.5 ? 'start' : flagOffset < -0.5 ? 'end' : 'center';
+    return {
+      display: shown ? '' : 'none',
+      left: `calc(var(--dial-timeline-label-w) + ${x}px)`,
+      flagOffset: `${flagOffset}px`,
+      edge,
+      value: String(time),
+      text: time.toFixed(2),
+    };
+  };
+  useLayoutEffect(() => {
+    const control = controlRef.current;
+    const flag = flagRef.current;
+    if (!control || !flag) return;
+    let shown = place(TimelineStore.getTransport(id).time);
+    const write = () => {
+      const next = place(TimelineStore.getTransport(id).time);
+      if (next.display !== shown.display) control.style.display = next.display;
+      if (next.left !== shown.left) control.style.left = next.left;
+      if (next.flagOffset !== shown.flagOffset) {
+        control.style.setProperty('--dial-timeline-playhead-flag-offset', next.flagOffset);
+      }
+      if (next.edge !== shown.edge) control.dataset.edge = next.edge;
+      if (next.value !== shown.value) control.setAttribute('aria-valuenow', next.value);
+      if (next.text !== shown.text) flag.textContent = next.text;
+      shown = next;
+    };
+    write();
+    return TimelineStore.subscribe(id, write);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, viewStart, viewEnd, laneWidth, pxPerSecond]);
   const scrubRef = useRef<{
     wasPlaying: boolean;
     rect: DOMRect;
@@ -511,28 +565,17 @@ function TimelinePlayheadFlag({
 
   useEffect(() => () => cleanupScrubRef.current?.(), []);
 
-  if (time < viewStart || time > viewEnd || laneWidth <= 0) return null;
-
-  const x = clamp(
-    (time - viewStart) * pxPerSecond,
-    0,
-    laneWidth
-  );
-  const flagCenter = clamp(
-    x,
-    PLAYHEAD_FLAG_WIDTH / 2 - PLAYHEAD_FLAG_EDGE_OVERHANG,
-    laneWidth - PLAYHEAD_FLAG_WIDTH / 2 + PLAYHEAD_FLAG_EDGE_OVERHANG
-  );
-  const flagOffset = flagCenter - x;
-  const edge = flagOffset > 0.5 ? 'start' : flagOffset < -0.5 ? 'end' : 'center';
+  const now = place(TimelineStore.getTransport(id).time);
 
   return (
     <div
+      ref={controlRef}
       className="dialkit-timeline-playhead-control"
-      data-edge={edge}
+      data-edge={now.edge}
       style={{
-        left: `calc(var(--dial-timeline-label-w) + ${x}px)`,
-        '--dial-timeline-playhead-flag-offset': `${flagOffset}px`,
+        display: now.display || undefined,
+        left: now.left,
+        '--dial-timeline-playhead-flag-offset': now.flagOffset,
       } as CSSProperties}
       onPointerDown={handlePointerDown}
       role="slider"
@@ -540,11 +583,11 @@ function TimelinePlayheadFlag({
       data-hint={TIMELINE_HINTS.playhead}
       aria-valuemin={0}
       aria-valuemax={duration}
-      aria-valuenow={time}
+      aria-valuenow={Number(now.value)}
     >
       <div className="dialkit-timeline-playhead-stem" />
       <div className="dialkit-timeline-playhead-anchor">
-        <div className="dialkit-timeline-playhead-flag">{time.toFixed(2)}</div>
+        <div ref={flagRef} className="dialkit-timeline-playhead-flag">{now.text}</div>
       </div>
     </div>
   );
