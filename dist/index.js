@@ -14822,9 +14822,72 @@ function useDialTimeline(name, config, options) {
 }
 
 // src/components/Timeline/DialTimeline.tsx
-import { memo, useCallback as useCallback16, useEffect as useEffect24, useLayoutEffect as useLayoutEffect10, useRef as useRef27, useState as useState11, useSyncExternalStore as useSyncExternalStore10 } from "react";
+import { memo, useCallback as useCallback16, useEffect as useEffect24, useLayoutEffect as useLayoutEffect11, useRef as useRef28, useState as useState11, useSyncExternalStore as useSyncExternalStore10 } from "react";
 import { createPortal as createPortal4 } from "react-dom";
 import { AnimatePresence as AnimatePresence6, motion as motion8 } from "motion/react";
+
+// src/components/Timeline/transport-animation.ts
+import { useLayoutEffect as useLayoutEffect10, useRef as useRef27 } from "react";
+var TIME_PROPERTY = "--dial-timeline-hundredths";
+var registered2 = false;
+function registerTimeProperty() {
+  if (registered2 || typeof CSS === "undefined" || !("registerProperty" in CSS)) return;
+  registered2 = true;
+  try {
+    CSS.registerProperty({ name: TIME_PROPERTY, syntax: "<integer>", inherits: true, initialValue: "0" });
+  } catch {
+  }
+}
+function transportAnimation(node, total, frames) {
+  if (!(total > 0) || frames.length === 0) return null;
+  const tail = frames[frames.length - 1];
+  const all = tail && tail.at < total ? [...frames, { ...tail, at: total }] : frames;
+  const animation = node.animate(
+    all.map(({ at, ...frame }) => ({ ...frame, offset: Math.min(1, Math.max(0, at / total)) })),
+    { duration: total * 1e3, fill: "both", easing: "linear" }
+  );
+  animation.pause();
+  return animation;
+}
+function useTransportAnimations(id, build, deps, onTime, rest = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]) {
+  const buildRef = useRef27(build);
+  buildRef.current = build;
+  const onTimeRef = useRef27(onTime);
+  onTimeRef.current = onTime;
+  const restRef = useRef27(rest);
+  restRef.current = rest;
+  useLayoutEffect10(() => {
+    let total = TimelineStore.getTransport(id).duration;
+    let animations = buildRef.current(total);
+    let last = Number.NaN;
+    const seek = (initial) => {
+      let force = initial;
+      const transport = TimelineStore.getTransport(id);
+      if (transport.duration !== total) {
+        for (const a of animations) a?.cancel();
+        total = transport.duration;
+        animations = buildRef.current(total);
+        force = true;
+      }
+      const time = transport.time;
+      const [from, to] = restRef.current;
+      const resting = last < from && time < from || last > to && time > to;
+      if (force || !resting) {
+        for (const a of animations) if (a) a.currentTime = time * 1e3;
+        last = time;
+      }
+      onTimeRef.current?.(time);
+    };
+    seek(true);
+    const stop2 = TimelineStore.subscribe(id, () => seek(false));
+    return () => {
+      stop2();
+      for (const a of animations) a?.cancel();
+    };
+  }, [id, ...deps]);
+}
+
+// src/components/Timeline/DialTimeline.tsx
 import { Fragment as Fragment7, jsx as jsx29, jsxs as jsxs14 } from "react/jsx-runtime";
 var DRAG_THRESHOLD_PX2 = 3;
 var LIFT_PX = 12;
@@ -14917,9 +14980,9 @@ function DialTimelineDock({
   const [mounted, setMounted] = useState11(false);
   useHints(true);
   const [dockMaxHeight, setDockMaxHeight] = useState11(DEFAULT_DOCK_MAX_HEIGHT);
-  const visibilityControllerId = useRef27(/* @__PURE__ */ Symbol("dialkit-timeline-visibility"));
-  const dockRef = useRef27(null);
-  const resizeCleanupRef = useRef27(null);
+  const visibilityControllerId = useRef28(/* @__PURE__ */ Symbol("dialkit-timeline-visibility"));
+  const dockRef = useRef28(null);
+  const resizeCleanupRef = useRef28(null);
   useEffect24(() => TimelineUiStore.registerController(visibilityControllerId.current, {
     visible,
     defaultVisible,
@@ -15106,21 +15169,28 @@ function LoopButton({ id, loop }) {
   );
 }
 function ClipFill({ id, at, duration }) {
-  const ref = useRef27(null);
+  const ref = useRef28(null);
   const width = () => `${timelineClipProgress(TimelineStore.getTransport(id).time, at, duration) * 100}%`;
-  useLayoutEffect10(() => {
-    const el = ref.current;
-    if (!el) return;
-    let shown = "";
-    const write = () => {
-      const next = width();
-      if (next === shown) return;
-      shown = next;
-      el.style.width = next;
-    };
-    write();
-    return TimelineStore.subscribe(id, write);
-  }, [at, duration, id]);
+  useTransportAnimations(
+    id,
+    (total) => {
+      const el = ref.current;
+      if (!el) return [];
+      const frames = duration > 0 ? [
+        { at: 0, width: "0%" },
+        { at, width: "0%" },
+        { at: at + duration, width: "100%" }
+      ] : [
+        { at: 0, width: "0%" },
+        { at, width: "0%" },
+        { at, width: "100%" }
+      ];
+      return [transportAnimation(el, total, frames)];
+    },
+    [at, duration],
+    void 0,
+    [at, at + duration]
+  );
   return /* @__PURE__ */ jsx29("span", { ref, className: "dialkit-timeline-clip-fill", style: { width: width() }, "aria-hidden": "true" });
 }
 function ClipTail({ id, at, left, width, lit }) {
@@ -15139,49 +15209,58 @@ function TimelinePlayheadFlag({
   rulerRef,
   onResetView
 }) {
-  const controlRef = useRef27(null);
-  const flagRef = useRef27(null);
-  const place2 = (time) => {
-    const shown = time >= viewStart && time <= viewEnd && laneWidth > 0;
-    const x = clamp2((time - viewStart) * pxPerSecond, 0, laneWidth);
-    const flagCenter = clamp2(
-      x,
-      PLAYHEAD_FLAG_WIDTH / 2 - PLAYHEAD_FLAG_EDGE_OVERHANG,
-      laneWidth - PLAYHEAD_FLAG_WIDTH / 2 + PLAYHEAD_FLAG_EDGE_OVERHANG
-    );
-    const flagOffset = flagCenter - x;
-    const edge = flagOffset > 0.5 ? "start" : flagOffset < -0.5 ? "end" : "center";
-    return {
-      display: shown ? "" : "none",
-      left: `calc(var(--dial-timeline-label-w) + ${x}px)`,
-      flagOffset: `${flagOffset}px`,
-      edge,
-      value: String(time),
-      text: time.toFixed(2)
-    };
-  };
-  useLayoutEffect10(() => {
-    const control = controlRef.current;
-    const flag = flagRef.current;
-    if (!control || !flag) return;
-    let shown = place2(TimelineStore.getTransport(id).time);
-    const write = () => {
-      const next = place2(TimelineStore.getTransport(id).time);
-      if (next.display !== shown.display) control.style.display = next.display;
-      if (next.left !== shown.left) control.style.left = next.left;
-      if (next.flagOffset !== shown.flagOffset) {
-        control.style.setProperty("--dial-timeline-playhead-flag-offset", next.flagOffset);
-      }
-      if (next.edge !== shown.edge) control.dataset.edge = next.edge;
-      if (next.value !== shown.value) control.setAttribute("aria-valuenow", next.value);
-      if (next.text !== shown.text) flag.textContent = next.text;
-      shown = next;
-    };
-    write();
-    return TimelineStore.subscribe(id, write);
-  }, [id, viewStart, viewEnd, laneWidth, pxPerSecond]);
-  const scrubRef = useRef27(null);
-  const cleanupScrubRef = useRef27(null);
+  const controlRef = useRef28(null);
+  const flagRef = useRef28(null);
+  const settleRef = useRef28(void 0);
+  useTransportAnimations(
+    id,
+    (total) => {
+      const control = controlRef.current;
+      const flag = flagRef.current;
+      if (!control || !flag || !(laneWidth > 0) || !(pxPerSecond > 0)) return [];
+      registerTimeProperty();
+      const xAt = (time) => clamp2((time - viewStart) * pxPerSecond, 0, laneWidth);
+      const timeAt = (x) => clamp2(viewStart + x / pxPerSecond, viewStart, viewEnd);
+      const lastTime = timeAt(laneWidth);
+      const show = transportAnimation(control, total, [
+        { at: 0, visibility: "hidden" },
+        { at: viewStart, visibility: "hidden" },
+        { at: viewStart, visibility: "visible" },
+        { at: viewEnd, visibility: "visible" },
+        ...viewEnd < total ? [{ at: viewEnd, visibility: "hidden" }] : []
+      ]);
+      const leftAt = (x) => `calc(var(--dial-timeline-label-w) + ${x}px)`;
+      const place2 = transportAnimation(control, total, [
+        { at: 0, left: leftAt(0) },
+        { at: viewStart, left: leftAt(0) },
+        { at: lastTime, left: leftAt(xAt(lastTime)) }
+      ]);
+      const edge = PLAYHEAD_FLAG_WIDTH / 2 - PLAYHEAD_FLAG_EDGE_OVERHANG;
+      const offsetAt = (x) => clamp2(x, edge, laneWidth - edge) - x;
+      const corners = [0, edge, laneWidth - edge, laneWidth].map((x) => clamp2(x, 0, laneWidth)).sort((a, b) => a - b);
+      const flagPlace = transportAnimation(flag, total, [
+        { at: 0, translate: `${offsetAt(0)}px 0` },
+        ...corners.map((x) => ({ at: timeAt(x), translate: `${offsetAt(x)}px 0` }))
+      ]);
+      const label = transportAnimation(flag, total, [
+        { at: 0, [TIME_PROPERTY]: 0 },
+        { at: total, [TIME_PROPERTY]: Math.round(total * 100) }
+      ]);
+      return [show, place2, flagPlace, label];
+    },
+    [viewStart, viewEnd, laneWidth, pxPerSecond],
+    () => {
+      clearTimeout(settleRef.current);
+      settleRef.current = setTimeout(() => {
+        const control = controlRef.current;
+        const now2 = String(TimelineStore.getTransport(id).time);
+        if (control && control.getAttribute("aria-valuenow") !== now2) control.setAttribute("aria-valuenow", now2);
+      }, 150);
+    }
+  );
+  useEffect24(() => () => clearTimeout(settleRef.current), []);
+  const scrubRef = useRef28(null);
+  const cleanupScrubRef = useRef28(null);
   const seekFromClientX = useCallback16((clientX) => {
     const rect = scrubRef.current?.rect;
     const scrub = scrubRef.current;
@@ -15228,28 +15307,22 @@ function TimelinePlayheadFlag({
     cleanupScrubRef.current = finishWindowScrub;
   }, [duration, id, onResetView, rulerRef, seekFromClientX, viewEnd, viewStart]);
   useEffect24(() => () => cleanupScrubRef.current?.(), []);
-  const now2 = place2(TimelineStore.getTransport(id).time);
   return /* @__PURE__ */ jsxs14(
     "div",
     {
       ref: controlRef,
       className: "dialkit-timeline-playhead-control",
-      "data-edge": now2.edge,
-      style: {
-        display: now2.display || void 0,
-        left: now2.left,
-        "--dial-timeline-playhead-flag-offset": now2.flagOffset
-      },
+      style: { left: "var(--dial-timeline-label-w)" },
       onPointerDown: handlePointerDown,
       role: "slider",
       "aria-label": "Timeline current time",
       "data-hint": TIMELINE_HINTS.playhead,
       "aria-valuemin": 0,
       "aria-valuemax": duration,
-      "aria-valuenow": Number(now2.value),
+      "aria-valuenow": TimelineStore.getTransport(id).time,
       children: [
         /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-playhead-stem" }),
-        /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-playhead-anchor", children: /* @__PURE__ */ jsx29("div", { ref: flagRef, className: "dialkit-timeline-playhead-flag", children: now2.text }) })
+        /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-playhead-anchor", children: /* @__PURE__ */ jsx29("div", { ref: flagRef, className: "dialkit-timeline-playhead-flag", "data-counter": "" }) })
       ]
     }
   );
@@ -15261,10 +15334,28 @@ function TimelineOverview({
   viewEnd,
   onNavigate
 }) {
-  const subscribe2 = useTransportSubscribe(id);
-  const getTime = useCallback16(() => TimelineStore.getTransport(id).time, [id]);
-  const time = useSyncExternalStore10(subscribe2, getTime, getTime);
-  const scrubRef = useRef27(null);
+  const progressRef = useRef28(null);
+  const playheadRef = useRef28(null);
+  useTransportAnimations(
+    id,
+    (total) => {
+      const progress = progressRef.current;
+      const playhead = playheadRef.current;
+      if (!progress || !playhead) return [];
+      return [
+        transportAnimation(progress, total, [
+          { at: 0, width: "0%" },
+          { at: total, width: "100%" }
+        ]),
+        transportAnimation(playhead, total, [
+          { at: 0, left: "0%" },
+          { at: total, left: "100%" }
+        ])
+      ];
+    },
+    []
+  );
+  const scrubRef = useRef28(null);
   const seekFromClientX = useCallback16((clientX) => {
     const rect = scrubRef.current?.rect;
     if (!rect || rect.width <= 0 || duration <= 0) return;
@@ -15291,7 +15382,6 @@ function TimelineOverview({
   }, [id]);
   const viewportLeft = duration > 0 ? viewStart / duration * 100 : 0;
   const viewportWidth = duration > 0 ? (viewEnd - viewStart) / duration * 100 : 100;
-  const playheadLeft = duration > 0 ? time / duration * 100 : 0;
   return /* @__PURE__ */ jsxs14(
     "div",
     {
@@ -15311,8 +15401,8 @@ function TimelineOverview({
             style: { left: `${viewportLeft}%`, width: `${viewportWidth}%` }
           }
         ),
-        /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-overview-progress", style: { width: `${playheadLeft}%` } }),
-        /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-overview-playhead", style: { left: `${playheadLeft}%` } })
+        /* @__PURE__ */ jsx29("div", { ref: progressRef, className: "dialkit-timeline-overview-progress" }),
+        /* @__PURE__ */ jsx29("div", { ref: playheadRef, className: "dialkit-timeline-overview-playhead" })
       ]
     }
   );
@@ -15341,7 +15431,7 @@ var TimelineSection = memo(function TimelineSection2({
   const [copied, setCopied] = useState11(false);
   const [popover, setPopover] = useState11(null);
   const [selectedKeys, setSelectedKeys] = useState11(NO_SELECTION);
-  const selectedRef = useRef27(selectedKeys);
+  const selectedRef = useRef28(selectedKeys);
   selectedRef.current = selectedKeys;
   const [collapsedGroups, setCollapsedGroups] = useState11(() => /* @__PURE__ */ new Set());
   const [expandedTracks, setExpandedTracks] = useState11(() => /* @__PURE__ */ new Set());
@@ -15357,10 +15447,10 @@ var TimelineSection = memo(function TimelineSection2({
   const values = useSyncExternalStore10(subscribeValues, getValues, getValues);
   const presets = DialStore.getPresets(meta.id);
   const activePresetId = DialStore.getActivePresetId(meta.id);
-  const laneAreaRef = useRef27(null);
-  const horizontalScrollRef = useRef27(null);
+  const laneAreaRef = useRef28(null);
+  const horizontalScrollRef = useRef28(null);
   const [laneWidth, setLaneWidth] = useState11(0);
-  useLayoutEffect10(() => {
+  useLayoutEffect11(() => {
     if (!open) return;
     const ruler = laneAreaRef.current;
     if (!ruler) return;
@@ -15384,7 +15474,7 @@ var TimelineSection = memo(function TimelineSection2({
   useEffect24(() => {
     setViewStart((current2) => clampViewStart(current2, meta.duration, meta.duration / zoom));
   }, [meta.duration, zoom]);
-  useLayoutEffect10(() => {
+  useLayoutEffect11(() => {
     const scroller = horizontalScrollRef.current;
     if (!scroller || pxPerSecond <= 0) return;
     const nextScrollLeft = safeViewStart * pxPerSecond;
@@ -15421,8 +15511,8 @@ var TimelineSection = memo(function TimelineSection2({
     setZoom(nextZoom);
     setViewStart(clampViewStart(anchorTime - anchorRatio * nextVisibleDuration, meta.duration, nextVisibleDuration));
   }, [meta.duration]);
-  const bodyRef = useRef27(null);
-  const wheelRef = useRef27(() => {
+  const bodyRef = useRef28(null);
+  const wheelRef = useRef28(() => {
   });
   wheelRef.current = (e) => {
     if (e.altKey) {
@@ -15455,8 +15545,8 @@ var TimelineSection = memo(function TimelineSection2({
     body.addEventListener("wheel", onWheel, { passive: false });
     return () => body.removeEventListener("wheel", onWheel);
   }, [open]);
-  const zoomDragRef = useRef27(null);
-  const rulerScrubRef = useRef27(null);
+  const zoomDragRef = useRef28(null);
+  const rulerScrubRef = useRef28(null);
   const seekRulerFromClientX = useCallback16((clientX) => {
     const scrub = rulerScrubRef.current;
     const contentWidth = scrub?.rect.width ?? 0;
@@ -15530,7 +15620,7 @@ var TimelineSection = memo(function TimelineSection2({
     rulerScrubRef.current = null;
     zoomDragRef.current = null;
   }, [meta.id]);
-  const trackScrubRef = useRef27(null);
+  const trackScrubRef = useRef28(null);
   const seekTrackFromClientX = useCallback16((clientX) => {
     const scrub = trackScrubRef.current;
     const contentWidth = scrub?.rect.width ?? 0;
@@ -15587,7 +15677,7 @@ var TimelineSection = memo(function TimelineSection2({
     DialStore.setPanelInPopover(popoverPanel, true);
     return () => DialStore.setPanelInPopover(popoverPanel, false);
   }, [popoverPanel]);
-  const shownPanelRef = useRef27(void 0);
+  const shownPanelRef = useRef28(void 0);
   useEffect24(() => {
     const previous = shownPanelRef.current;
     shownPanelRef.current = popoverPanel;
@@ -15656,7 +15746,7 @@ var TimelineSection = memo(function TimelineSection2({
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [singleTrack]);
-  const blockRef = useRef27(null);
+  const blockRef = useRef28(null);
   const pressClip = (key, press) => {
     const next = pressTimelineSelection(selectedRef.current, key, press);
     if (next !== selectedRef.current) {
@@ -15690,7 +15780,7 @@ var TimelineSection = memo(function TimelineSection2({
     return true;
   };
   const [reorderCue, setReorderCue] = useState11(null);
-  const reorderRef = useRef27(null);
+  const reorderRef = useRef28(null);
   const liftClip = (clip) => {
     const block = blockRef.current?.key === clip.key ? blockRef.current : null;
     if (block) {
@@ -16154,7 +16244,7 @@ function ClipPopover({
   physicsSettleCap,
   onClose
 }) {
-  const ref = useRef27(null);
+  const ref = useRef28(null);
   const [naturalHeight, setNaturalHeight] = useState11(0);
   const [viewport, setViewport] = useState11(() => ({
     width: window.visualViewport?.width ?? window.innerWidth,
@@ -16164,7 +16254,7 @@ function ClipPopover({
   }));
   const hostPanels = useSyncExternalStore10(subscribePanels, readPanels, readPanels);
   const hostPanel = popover.clip.panel ? hostPanels.find((panel) => panel.name === popover.clip.panel) : void 0;
-  useLayoutEffect10(() => {
+  useLayoutEffect11(() => {
     const element11 = ref.current;
     if (!element11) return;
     const measure = () => setNaturalHeight(element11.scrollHeight + 2);
@@ -16383,7 +16473,7 @@ function TimelineClip({
   onClick,
   onDrag
 }) {
-  const dragRef = useRef27(null);
+  const dragRef = useRef28(null);
   const [dragging, setDragging] = useState11(false);
   const [hovered, setHovered] = useState11(false);
   const subscribeTimeline = useTransportSubscribe(timelineId);
@@ -16770,7 +16860,7 @@ function paintBackgroundPreview(canvas, value) {
 }
 
 // src/components/VersionPictures.tsx
-import { useLayoutEffect as useLayoutEffect11, useRef as useRef28 } from "react";
+import { useLayoutEffect as useLayoutEffect12, useRef as useRef29 } from "react";
 
 // src/versions/reorder.ts
 var ITEM = '.dialkit-version-thumb[data-draggable="true"]';
@@ -17262,9 +17352,9 @@ function openVersionPicturesGrid(panelId, options) {
 // src/components/VersionPictures.tsx
 import { jsx as jsx32 } from "react/jsx-runtime";
 function VersionPictures(props) {
-  const hostRef = useRef28(null);
-  const listRef = useRef28(null);
-  useLayoutEffect11(() => {
+  const hostRef = useRef29(null);
+  const listRef = useRef29(null);
+  useLayoutEffect12(() => {
     const list = mountVersionPictures(hostRef.current, props);
     listRef.current = list;
     return () => {
@@ -17272,15 +17362,15 @@ function VersionPictures(props) {
       listRef.current = null;
     };
   }, []);
-  useLayoutEffect11(() => {
+  useLayoutEffect12(() => {
     listRef.current?.update(props);
   }, [props.panelId, props.gridOpen]);
   return /* @__PURE__ */ jsx32("div", { ref: hostRef, className: "dialkit-versions-host" });
 }
 function VersionActions(props) {
-  const hostRef = useRef28(null);
-  const rowRef = useRef28(null);
-  useLayoutEffect11(() => {
+  const hostRef = useRef29(null);
+  const rowRef = useRef29(null);
+  useLayoutEffect12(() => {
     const row = mountVersionActions(hostRef.current, props);
     rowRef.current = row;
     return () => {
@@ -17288,14 +17378,14 @@ function VersionActions(props) {
       rowRef.current = null;
     };
   }, []);
-  useLayoutEffect11(() => {
+  useLayoutEffect12(() => {
     rowRef.current?.update(props);
   }, [props.panelId, props.gridOpen, props.onToggleGrid]);
   return /* @__PURE__ */ jsx32("div", { ref: hostRef, className: "dialkit-versions-host" });
 }
 
 // src/components/ShortcutsMenu.tsx
-import { useState as useState12, useRef as useRef29, useEffect as useEffect25, useCallback as useCallback17 } from "react";
+import { useState as useState12, useRef as useRef30, useEffect as useEffect25, useCallback as useCallback17 } from "react";
 import { createPortal as createPortal5 } from "react-dom";
 import { motion as motion9, AnimatePresence as AnimatePresence7 } from "motion/react";
 import { Fragment as Fragment9, jsx as jsx33, jsxs as jsxs16 } from "react/jsx-runtime";
@@ -17327,8 +17417,8 @@ function ShortcutsMenu({ panelId }) {
     update();
     return stop2;
   }, [panelId]);
-  const triggerRef = useRef29(null);
-  const dropdownRef = useRef29(null);
+  const triggerRef = useRef30(null);
+  const dropdownRef = useRef30(null);
   const [pos, setPos] = useState12({ top: 0, right: 0 });
   const open = useCallback17(() => {
     const rect = triggerRef.current?.getBoundingClientRect();

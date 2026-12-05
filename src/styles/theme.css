@@ -4357,6 +4357,18 @@
   transition: top 0.12s ease;
 }
 
+/* The React timeline's flag shows the time from an animated whole number of
+   hundredths (transport-animation.ts) through counters: a scrub changes no
+   element. */
+.dialkit-timeline-playhead-flag[data-counter] {
+  counter-reset: dial-seconds round(down, var(--dial-timeline-hundredths) / 100, 1)
+    dial-hundredths mod(var(--dial-timeline-hundredths), 100);
+}
+
+.dialkit-timeline-playhead-flag[data-counter]::after {
+  content: counter(dial-seconds) "." counter(dial-hundredths, decimal-leading-zero);
+}
+
 .dialkit-timeline-playhead-stem {
   position: absolute;
   top: 27px;

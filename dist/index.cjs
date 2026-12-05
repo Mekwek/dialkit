@@ -14935,9 +14935,72 @@ function useDialTimeline(name, config, options) {
 }
 
 // src/components/Timeline/DialTimeline.tsx
-var import_react39 = require("react");
+var import_react40 = require("react");
 var import_react_dom4 = require("react-dom");
-var import_react40 = require("motion/react");
+var import_react41 = require("motion/react");
+
+// src/components/Timeline/transport-animation.ts
+var import_react39 = require("react");
+var TIME_PROPERTY = "--dial-timeline-hundredths";
+var registered2 = false;
+function registerTimeProperty() {
+  if (registered2 || typeof CSS === "undefined" || !("registerProperty" in CSS)) return;
+  registered2 = true;
+  try {
+    CSS.registerProperty({ name: TIME_PROPERTY, syntax: "<integer>", inherits: true, initialValue: "0" });
+  } catch {
+  }
+}
+function transportAnimation(node, total, frames) {
+  if (!(total > 0) || frames.length === 0) return null;
+  const tail = frames[frames.length - 1];
+  const all = tail && tail.at < total ? [...frames, { ...tail, at: total }] : frames;
+  const animation = node.animate(
+    all.map(({ at, ...frame }) => ({ ...frame, offset: Math.min(1, Math.max(0, at / total)) })),
+    { duration: total * 1e3, fill: "both", easing: "linear" }
+  );
+  animation.pause();
+  return animation;
+}
+function useTransportAnimations(id, build, deps, onTime, rest = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]) {
+  const buildRef = (0, import_react39.useRef)(build);
+  buildRef.current = build;
+  const onTimeRef = (0, import_react39.useRef)(onTime);
+  onTimeRef.current = onTime;
+  const restRef = (0, import_react39.useRef)(rest);
+  restRef.current = rest;
+  (0, import_react39.useLayoutEffect)(() => {
+    let total = TimelineStore.getTransport(id).duration;
+    let animations = buildRef.current(total);
+    let last = Number.NaN;
+    const seek = (initial) => {
+      let force = initial;
+      const transport = TimelineStore.getTransport(id);
+      if (transport.duration !== total) {
+        for (const a of animations) a?.cancel();
+        total = transport.duration;
+        animations = buildRef.current(total);
+        force = true;
+      }
+      const time = transport.time;
+      const [from, to] = restRef.current;
+      const resting = last < from && time < from || last > to && time > to;
+      if (force || !resting) {
+        for (const a of animations) if (a) a.currentTime = time * 1e3;
+        last = time;
+      }
+      onTimeRef.current?.(time);
+    };
+    seek(true);
+    const stop2 = TimelineStore.subscribe(id, () => seek(false));
+    return () => {
+      stop2();
+      for (const a of animations) a?.cancel();
+    };
+  }, [id, ...deps]);
+}
+
+// src/components/Timeline/DialTimeline.tsx
 var import_jsx_runtime29 = require("react/jsx-runtime");
 var DRAG_THRESHOLD_PX2 = 3;
 var LIFT_PX = 12;
@@ -14987,7 +15050,7 @@ function runBarClick(clip, stepKey, clipPopover, actions) {
   if (clipPopover) actions.openPopover();
 }
 var EXPORT_HINT = "Exports the timeline.";
-var DialTimeline = (0, import_react39.memo)(function DialTimeline2({
+var DialTimeline = (0, import_react40.memo)(function DialTimeline2({
   theme = "system",
   defaultVisible = true,
   visible,
@@ -15027,30 +15090,30 @@ function DialTimelineDock({
   defaultOpen,
   ...host
 }) {
-  const [mounted, setMounted] = (0, import_react39.useState)(false);
+  const [mounted, setMounted] = (0, import_react40.useState)(false);
   useHints(true);
-  const [dockMaxHeight, setDockMaxHeight] = (0, import_react39.useState)(DEFAULT_DOCK_MAX_HEIGHT);
-  const visibilityControllerId = (0, import_react39.useRef)(/* @__PURE__ */ Symbol("dialkit-timeline-visibility"));
-  const dockRef = (0, import_react39.useRef)(null);
-  const resizeCleanupRef = (0, import_react39.useRef)(null);
-  (0, import_react39.useEffect)(() => TimelineUiStore.registerController(visibilityControllerId.current, {
+  const [dockMaxHeight, setDockMaxHeight] = (0, import_react40.useState)(DEFAULT_DOCK_MAX_HEIGHT);
+  const visibilityControllerId = (0, import_react40.useRef)(/* @__PURE__ */ Symbol("dialkit-timeline-visibility"));
+  const dockRef = (0, import_react40.useRef)(null);
+  const resizeCleanupRef = (0, import_react40.useRef)(null);
+  (0, import_react40.useEffect)(() => TimelineUiStore.registerController(visibilityControllerId.current, {
     visible,
     defaultVisible,
     onVisibilityChange
   }), []);
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     TimelineUiStore.updateController(visibilityControllerId.current, {
       visible,
       defaultVisible,
       onVisibilityChange
     });
   }, [defaultVisible, onVisibilityChange, visible]);
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     setMounted(true);
   }, []);
-  (0, import_react39.useEffect)(() => observePointerFocus(), []);
-  (0, import_react39.useEffect)(() => () => resizeCleanupRef.current?.(), []);
-  const handleResizePointerDown = (0, import_react39.useCallback)((e) => {
+  (0, import_react40.useEffect)(() => observePointerFocus(), []);
+  (0, import_react40.useEffect)(() => () => resizeCleanupRef.current?.(), []);
+  const handleResizePointerDown = (0, import_react40.useCallback)((e) => {
     const dock = dockRef.current;
     if (!dock) return;
     e.preventDefault();
@@ -15074,14 +15137,14 @@ function DialTimelineDock({
     window.addEventListener("pointercancel", finishResize);
     resizeCleanupRef.current = finishResize;
   }, []);
-  const timelines = (0, import_react39.useSyncExternalStore)(subscribeGlobalTimelines, getTimelines, getTimelines);
-  const dockVisible = (0, import_react39.useSyncExternalStore)(
+  const timelines = (0, import_react40.useSyncExternalStore)(subscribeGlobalTimelines, getTimelines, getTimelines);
+  const dockVisible = (0, import_react40.useSyncExternalStore)(
     subscribeTimelineVisibility,
     getTimelineVisibility,
     getTimelineVisibility
   );
   const hasTimelines = timelines.length > 0;
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     const dock = dockRef.current;
     if (!dock || typeof ResizeObserver === "undefined") return;
     const sheet = new CSSStyleSheet();
@@ -15141,14 +15204,14 @@ function DialTimelineDock({
   );
 }
 function useTransportSubscribe(id) {
-  return (0, import_react39.useCallback)((callback) => TimelineStore.subscribe(id, callback), [id]);
+  return (0, import_react40.useCallback)((callback) => TimelineStore.subscribe(id, callback), [id]);
 }
 function PlayPauseButton({ id }) {
   const subscribe2 = useTransportSubscribe(id);
-  const getPlaying = (0, import_react39.useCallback)(() => TimelineStore.getTransport(id).playing, [id]);
-  const playing = (0, import_react39.useSyncExternalStore)(subscribe2, getPlaying, getPlaying);
+  const getPlaying = (0, import_react40.useCallback)(() => TimelineStore.getTransport(id).playing, [id]);
+  const playing = (0, import_react40.useSyncExternalStore)(subscribe2, getPlaying, getPlaying);
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-    import_react40.motion.button,
+    import_react41.motion.button,
     {
       className: "dialkit-toolbar-add",
       onClick: () => playing ? TimelineStore.pause(id) : TimelineStore.play(id),
@@ -15156,8 +15219,8 @@ function PlayPauseButton({ id }) {
       "data-hint": TIMELINE_HINTS.play,
       whileTap: { scale: 0.9 },
       transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
-      children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react40.AnimatePresence, { initial: false, mode: "wait", children: playing ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-        import_react40.motion.svg,
+      children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react41.AnimatePresence, { initial: false, mode: "wait", children: playing ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+        import_react41.motion.svg,
         {
           viewBox: "0 0 24 24",
           fill: "none",
@@ -15171,7 +15234,7 @@ function PlayPauseButton({ id }) {
         },
         "pause"
       ) : /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-        import_react40.motion.svg,
+        import_react41.motion.svg,
         {
           viewBox: "0 0 24 24",
           fill: "none",
@@ -15190,7 +15253,7 @@ function PlayPauseButton({ id }) {
 }
 function ReplayButton({ onReplay }) {
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-    import_react40.motion.button,
+    import_react41.motion.button,
     {
       className: "dialkit-toolbar-add",
       onClick: onReplay,
@@ -15204,7 +15267,7 @@ function ReplayButton({ onReplay }) {
 }
 function LoopButton({ id, loop }) {
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-    import_react40.motion.button,
+    import_react41.motion.button,
     {
       className: "dialkit-toolbar-add dialkit-timeline-toolbar-toggle dialkit-timeline-loop",
       "data-active": loop || void 0,
@@ -15219,27 +15282,34 @@ function LoopButton({ id, loop }) {
   );
 }
 function ClipFill({ id, at, duration }) {
-  const ref = (0, import_react39.useRef)(null);
+  const ref = (0, import_react40.useRef)(null);
   const width = () => `${timelineClipProgress(TimelineStore.getTransport(id).time, at, duration) * 100}%`;
-  (0, import_react39.useLayoutEffect)(() => {
-    const el = ref.current;
-    if (!el) return;
-    let shown = "";
-    const write = () => {
-      const next = width();
-      if (next === shown) return;
-      shown = next;
-      el.style.width = next;
-    };
-    write();
-    return TimelineStore.subscribe(id, write);
-  }, [at, duration, id]);
+  useTransportAnimations(
+    id,
+    (total) => {
+      const el = ref.current;
+      if (!el) return [];
+      const frames = duration > 0 ? [
+        { at: 0, width: "0%" },
+        { at, width: "0%" },
+        { at: at + duration, width: "100%" }
+      ] : [
+        { at: 0, width: "0%" },
+        { at, width: "0%" },
+        { at, width: "100%" }
+      ];
+      return [transportAnimation(el, total, frames)];
+    },
+    [at, duration],
+    void 0,
+    [at, at + duration]
+  );
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { ref, className: "dialkit-timeline-clip-fill", style: { width: width() }, "aria-hidden": "true" });
 }
 function ClipTail({ id, at, left, width, lit }) {
   const subscribe2 = useTransportSubscribe(id);
-  const getPlayed = (0, import_react39.useCallback)(() => TimelineStore.getTransport(id).time >= at, [at, id]);
-  const played = (0, import_react39.useSyncExternalStore)(subscribe2, getPlayed, getPlayed);
+  const getPlayed = (0, import_react40.useCallback)(() => TimelineStore.getTransport(id).time >= at, [at, id]);
+  const played = (0, import_react40.useSyncExternalStore)(subscribe2, getPlayed, getPlayed);
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-clip-tail", "data-lit": lit || played || void 0, style: { left, width }, "aria-hidden": "true" });
 }
 function TimelinePlayheadFlag({
@@ -15252,50 +15322,59 @@ function TimelinePlayheadFlag({
   rulerRef,
   onResetView
 }) {
-  const controlRef = (0, import_react39.useRef)(null);
-  const flagRef = (0, import_react39.useRef)(null);
-  const place2 = (time) => {
-    const shown = time >= viewStart && time <= viewEnd && laneWidth > 0;
-    const x = clamp2((time - viewStart) * pxPerSecond, 0, laneWidth);
-    const flagCenter = clamp2(
-      x,
-      PLAYHEAD_FLAG_WIDTH / 2 - PLAYHEAD_FLAG_EDGE_OVERHANG,
-      laneWidth - PLAYHEAD_FLAG_WIDTH / 2 + PLAYHEAD_FLAG_EDGE_OVERHANG
-    );
-    const flagOffset = flagCenter - x;
-    const edge = flagOffset > 0.5 ? "start" : flagOffset < -0.5 ? "end" : "center";
-    return {
-      display: shown ? "" : "none",
-      left: `calc(var(--dial-timeline-label-w) + ${x}px)`,
-      flagOffset: `${flagOffset}px`,
-      edge,
-      value: String(time),
-      text: time.toFixed(2)
-    };
-  };
-  (0, import_react39.useLayoutEffect)(() => {
-    const control = controlRef.current;
-    const flag = flagRef.current;
-    if (!control || !flag) return;
-    let shown = place2(TimelineStore.getTransport(id).time);
-    const write = () => {
-      const next = place2(TimelineStore.getTransport(id).time);
-      if (next.display !== shown.display) control.style.display = next.display;
-      if (next.left !== shown.left) control.style.left = next.left;
-      if (next.flagOffset !== shown.flagOffset) {
-        control.style.setProperty("--dial-timeline-playhead-flag-offset", next.flagOffset);
-      }
-      if (next.edge !== shown.edge) control.dataset.edge = next.edge;
-      if (next.value !== shown.value) control.setAttribute("aria-valuenow", next.value);
-      if (next.text !== shown.text) flag.textContent = next.text;
-      shown = next;
-    };
-    write();
-    return TimelineStore.subscribe(id, write);
-  }, [id, viewStart, viewEnd, laneWidth, pxPerSecond]);
-  const scrubRef = (0, import_react39.useRef)(null);
-  const cleanupScrubRef = (0, import_react39.useRef)(null);
-  const seekFromClientX = (0, import_react39.useCallback)((clientX) => {
+  const controlRef = (0, import_react40.useRef)(null);
+  const flagRef = (0, import_react40.useRef)(null);
+  const settleRef = (0, import_react40.useRef)(void 0);
+  useTransportAnimations(
+    id,
+    (total) => {
+      const control = controlRef.current;
+      const flag = flagRef.current;
+      if (!control || !flag || !(laneWidth > 0) || !(pxPerSecond > 0)) return [];
+      registerTimeProperty();
+      const xAt = (time) => clamp2((time - viewStart) * pxPerSecond, 0, laneWidth);
+      const timeAt = (x) => clamp2(viewStart + x / pxPerSecond, viewStart, viewEnd);
+      const lastTime = timeAt(laneWidth);
+      const show = transportAnimation(control, total, [
+        { at: 0, visibility: "hidden" },
+        { at: viewStart, visibility: "hidden" },
+        { at: viewStart, visibility: "visible" },
+        { at: viewEnd, visibility: "visible" },
+        ...viewEnd < total ? [{ at: viewEnd, visibility: "hidden" }] : []
+      ]);
+      const leftAt = (x) => `calc(var(--dial-timeline-label-w) + ${x}px)`;
+      const place2 = transportAnimation(control, total, [
+        { at: 0, left: leftAt(0) },
+        { at: viewStart, left: leftAt(0) },
+        { at: lastTime, left: leftAt(xAt(lastTime)) }
+      ]);
+      const edge = PLAYHEAD_FLAG_WIDTH / 2 - PLAYHEAD_FLAG_EDGE_OVERHANG;
+      const offsetAt = (x) => clamp2(x, edge, laneWidth - edge) - x;
+      const corners = [0, edge, laneWidth - edge, laneWidth].map((x) => clamp2(x, 0, laneWidth)).sort((a, b) => a - b);
+      const flagPlace = transportAnimation(flag, total, [
+        { at: 0, translate: `${offsetAt(0)}px 0` },
+        ...corners.map((x) => ({ at: timeAt(x), translate: `${offsetAt(x)}px 0` }))
+      ]);
+      const label = transportAnimation(flag, total, [
+        { at: 0, [TIME_PROPERTY]: 0 },
+        { at: total, [TIME_PROPERTY]: Math.round(total * 100) }
+      ]);
+      return [show, place2, flagPlace, label];
+    },
+    [viewStart, viewEnd, laneWidth, pxPerSecond],
+    () => {
+      clearTimeout(settleRef.current);
+      settleRef.current = setTimeout(() => {
+        const control = controlRef.current;
+        const now2 = String(TimelineStore.getTransport(id).time);
+        if (control && control.getAttribute("aria-valuenow") !== now2) control.setAttribute("aria-valuenow", now2);
+      }, 150);
+    }
+  );
+  (0, import_react40.useEffect)(() => () => clearTimeout(settleRef.current), []);
+  const scrubRef = (0, import_react40.useRef)(null);
+  const cleanupScrubRef = (0, import_react40.useRef)(null);
+  const seekFromClientX = (0, import_react40.useCallback)((clientX) => {
     const rect = scrubRef.current?.rect;
     const scrub = scrubRef.current;
     const contentWidth = rect?.width ?? 0;
@@ -15307,7 +15386,7 @@ function TimelinePlayheadFlag({
     );
     TimelineStore.seek(id, nextTime);
   }, [id]);
-  const handlePointerDown = (0, import_react39.useCallback)((e) => {
+  const handlePointerDown = (0, import_react40.useCallback)((e) => {
     const rect = rulerRef.current?.getBoundingClientRect();
     if (!rect) return;
     e.preventDefault();
@@ -15340,29 +15419,23 @@ function TimelinePlayheadFlag({
     window.addEventListener("pointercancel", finishWindowScrub);
     cleanupScrubRef.current = finishWindowScrub;
   }, [duration, id, onResetView, rulerRef, seekFromClientX, viewEnd, viewStart]);
-  (0, import_react39.useEffect)(() => () => cleanupScrubRef.current?.(), []);
-  const now2 = place2(TimelineStore.getTransport(id).time);
+  (0, import_react40.useEffect)(() => () => cleanupScrubRef.current?.(), []);
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
     "div",
     {
       ref: controlRef,
       className: "dialkit-timeline-playhead-control",
-      "data-edge": now2.edge,
-      style: {
-        display: now2.display || void 0,
-        left: now2.left,
-        "--dial-timeline-playhead-flag-offset": now2.flagOffset
-      },
+      style: { left: "var(--dial-timeline-label-w)" },
       onPointerDown: handlePointerDown,
       role: "slider",
       "aria-label": "Timeline current time",
       "data-hint": TIMELINE_HINTS.playhead,
       "aria-valuemin": 0,
       "aria-valuemax": duration,
-      "aria-valuenow": Number(now2.value),
+      "aria-valuenow": TimelineStore.getTransport(id).time,
       children: [
         /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-playhead-stem" }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-playhead-anchor", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { ref: flagRef, className: "dialkit-timeline-playhead-flag", children: now2.text }) })
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-playhead-anchor", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { ref: flagRef, className: "dialkit-timeline-playhead-flag", "data-counter": "" }) })
       ]
     }
   );
@@ -15374,18 +15447,36 @@ function TimelineOverview({
   viewEnd,
   onNavigate
 }) {
-  const subscribe2 = useTransportSubscribe(id);
-  const getTime = (0, import_react39.useCallback)(() => TimelineStore.getTransport(id).time, [id]);
-  const time = (0, import_react39.useSyncExternalStore)(subscribe2, getTime, getTime);
-  const scrubRef = (0, import_react39.useRef)(null);
-  const seekFromClientX = (0, import_react39.useCallback)((clientX) => {
+  const progressRef = (0, import_react40.useRef)(null);
+  const playheadRef = (0, import_react40.useRef)(null);
+  useTransportAnimations(
+    id,
+    (total) => {
+      const progress = progressRef.current;
+      const playhead = playheadRef.current;
+      if (!progress || !playhead) return [];
+      return [
+        transportAnimation(progress, total, [
+          { at: 0, width: "0%" },
+          { at: total, width: "100%" }
+        ]),
+        transportAnimation(playhead, total, [
+          { at: 0, left: "0%" },
+          { at: total, left: "100%" }
+        ])
+      ];
+    },
+    []
+  );
+  const scrubRef = (0, import_react40.useRef)(null);
+  const seekFromClientX = (0, import_react40.useCallback)((clientX) => {
     const rect = scrubRef.current?.rect;
     if (!rect || rect.width <= 0 || duration <= 0) return;
     const nextTime = clamp2((clientX - rect.left) / rect.width * duration, 0, duration);
     TimelineStore.seek(id, nextTime);
     onNavigate(nextTime);
   }, [duration, id, onNavigate]);
-  const handlePointerDown = (0, import_react39.useCallback)((e) => {
+  const handlePointerDown = (0, import_react40.useCallback)((e) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     scrubRef.current = {
@@ -15395,16 +15486,15 @@ function TimelineOverview({
     TimelineStore.pause(id);
     seekFromClientX(e.clientX);
   }, [id, seekFromClientX]);
-  const handlePointerMove = (0, import_react39.useCallback)((e) => {
+  const handlePointerMove = (0, import_react40.useCallback)((e) => {
     if (scrubRef.current) seekFromClientX(e.clientX);
   }, [seekFromClientX]);
-  const finishScrub = (0, import_react39.useCallback)(() => {
+  const finishScrub = (0, import_react40.useCallback)(() => {
     if (scrubRef.current?.wasPlaying) TimelineStore.play(id);
     scrubRef.current = null;
   }, [id]);
   const viewportLeft = duration > 0 ? viewStart / duration * 100 : 0;
   const viewportWidth = duration > 0 ? (viewEnd - viewStart) / duration * 100 : 100;
-  const playheadLeft = duration > 0 ? time / duration * 100 : 0;
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
     "div",
     {
@@ -15424,8 +15514,8 @@ function TimelineOverview({
             style: { left: `${viewportLeft}%`, width: `${viewportWidth}%` }
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-overview-progress", style: { width: `${playheadLeft}%` } }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-overview-playhead", style: { left: `${playheadLeft}%` } })
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { ref: progressRef, className: "dialkit-timeline-overview-progress" }),
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { ref: playheadRef, className: "dialkit-timeline-overview-playhead" })
       ]
     }
   );
@@ -15438,7 +15528,7 @@ function formatRulerSeconds(time, step) {
   const decimals = Math.min(3, Math.max(1, Math.ceil(-Math.log10(step))));
   return `${time.toFixed(decimals)}s`;
 }
-var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
+var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
   meta,
   defaultOpen,
   theme,
@@ -15450,30 +15540,30 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
   onTrackPress,
   actionsStart
 }) {
-  const [open, setOpen] = (0, import_react39.useState)(defaultOpen);
-  const [copied, setCopied] = (0, import_react39.useState)(false);
-  const [popover, setPopover] = (0, import_react39.useState)(null);
-  const [selectedKeys, setSelectedKeys] = (0, import_react39.useState)(NO_SELECTION);
-  const selectedRef = (0, import_react39.useRef)(selectedKeys);
+  const [open, setOpen] = (0, import_react40.useState)(defaultOpen);
+  const [copied, setCopied] = (0, import_react40.useState)(false);
+  const [popover, setPopover] = (0, import_react40.useState)(null);
+  const [selectedKeys, setSelectedKeys] = (0, import_react40.useState)(NO_SELECTION);
+  const selectedRef = (0, import_react40.useRef)(selectedKeys);
   selectedRef.current = selectedKeys;
-  const [collapsedGroups, setCollapsedGroups] = (0, import_react39.useState)(() => /* @__PURE__ */ new Set());
-  const [expandedTracks, setExpandedTracks] = (0, import_react39.useState)(() => /* @__PURE__ */ new Set());
-  const [zoom, setZoom] = (0, import_react39.useState)(1);
-  const [viewStart, setViewStart] = (0, import_react39.useState)(0);
-  const [foldSettled, setFoldSettled] = (0, import_react39.useState)(false);
+  const [collapsedGroups, setCollapsedGroups] = (0, import_react40.useState)(() => /* @__PURE__ */ new Set());
+  const [expandedTracks, setExpandedTracks] = (0, import_react40.useState)(() => /* @__PURE__ */ new Set());
+  const [zoom, setZoom] = (0, import_react40.useState)(1);
+  const [viewStart, setViewStart] = (0, import_react40.useState)(0);
+  const [foldSettled, setFoldSettled] = (0, import_react40.useState)(false);
   if (!open && foldSettled) setFoldSettled(false);
-  const subscribeValues = (0, import_react39.useCallback)(
+  const subscribeValues = (0, import_react40.useCallback)(
     (callback) => DialStore.subscribe(meta.id, callback),
     [meta.id]
   );
-  const getValues = (0, import_react39.useCallback)(() => DialStore.getValues(meta.id), [meta.id]);
-  const values = (0, import_react39.useSyncExternalStore)(subscribeValues, getValues, getValues);
+  const getValues = (0, import_react40.useCallback)(() => DialStore.getValues(meta.id), [meta.id]);
+  const values = (0, import_react40.useSyncExternalStore)(subscribeValues, getValues, getValues);
   const presets = DialStore.getPresets(meta.id);
   const activePresetId = DialStore.getActivePresetId(meta.id);
-  const laneAreaRef = (0, import_react39.useRef)(null);
-  const horizontalScrollRef = (0, import_react39.useRef)(null);
-  const [laneWidth, setLaneWidth] = (0, import_react39.useState)(0);
-  (0, import_react39.useLayoutEffect)(() => {
+  const laneAreaRef = (0, import_react40.useRef)(null);
+  const horizontalScrollRef = (0, import_react40.useRef)(null);
+  const [laneWidth, setLaneWidth] = (0, import_react40.useState)(0);
+  (0, import_react40.useLayoutEffect)(() => {
     if (!open) return;
     const ruler = laneAreaRef.current;
     if (!ruler) return;
@@ -15491,13 +15581,13 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
   const pxPerSecond = visibleDuration > 0 && laneWidth > 0 ? laneWidth / visibleDuration : 0;
   const millisecondReadableZoom = laneWidth > 0 && meta.duration > 0 ? MAJOR_TICK_TARGET_PX * meta.duration / (MILLISECOND_STEP * 10 * laneWidth) : MIN_TIMELINE_MAX_ZOOM;
   const maxZoom = Math.max(MIN_TIMELINE_MAX_ZOOM, millisecondReadableZoom);
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     setZoom((current2) => clamp2(current2, 1, maxZoom));
   }, [maxZoom]);
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     setViewStart((current2) => clampViewStart(current2, meta.duration, meta.duration / zoom));
   }, [meta.duration, zoom]);
-  (0, import_react39.useLayoutEffect)(() => {
+  (0, import_react40.useLayoutEffect)(() => {
     const scroller = horizontalScrollRef.current;
     if (!scroller || pxPerSecond <= 0) return;
     const nextScrollLeft = safeViewStart * pxPerSecond;
@@ -15505,23 +15595,23 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
       scroller.scrollLeft = nextScrollLeft;
     }
   }, [open, pxPerSecond, safeViewStart]);
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     if (!dockVisible) setPopover(null);
   }, [dockVisible]);
-  const centerViewAt = (0, import_react39.useCallback)((time) => {
+  const centerViewAt = (0, import_react40.useCallback)((time) => {
     if (zoom <= 1 || meta.duration <= 0) return;
     const windowDuration = meta.duration / zoom;
     setViewStart(clampViewStart(time - windowDuration / 2, meta.duration, windowDuration));
   }, [meta.duration, zoom]);
-  const resetView = (0, import_react39.useCallback)(() => {
+  const resetView = (0, import_react40.useCallback)(() => {
     setZoom(1);
     setViewStart(0);
   }, []);
-  const handleReplay = (0, import_react39.useCallback)(() => {
+  const handleReplay = (0, import_react40.useCallback)(() => {
     setViewStart(0);
     TimelineStore.replay(meta.id);
   }, [meta.id]);
-  const handleHorizontalScroll = (0, import_react39.useCallback)((e) => {
+  const handleHorizontalScroll = (0, import_react40.useCallback)((e) => {
     if (pxPerSecond <= 0) return;
     setViewStart(clampViewStart(
       e.currentTarget.scrollLeft / pxPerSecond,
@@ -15529,13 +15619,13 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
       visibleDuration
     ));
   }, [meta.duration, pxPerSecond, visibleDuration]);
-  const applyAnchoredZoom = (0, import_react39.useCallback)((nextZoom, anchorRatio, anchorTime) => {
+  const applyAnchoredZoom = (0, import_react40.useCallback)((nextZoom, anchorRatio, anchorTime) => {
     const nextVisibleDuration = meta.duration / nextZoom;
     setZoom(nextZoom);
     setViewStart(clampViewStart(anchorTime - anchorRatio * nextVisibleDuration, meta.duration, nextVisibleDuration));
   }, [meta.duration]);
-  const bodyRef = (0, import_react39.useRef)(null);
-  const wheelRef = (0, import_react39.useRef)(() => {
+  const bodyRef = (0, import_react40.useRef)(null);
+  const wheelRef = (0, import_react40.useRef)(() => {
   });
   wheelRef.current = (e) => {
     if (e.altKey) {
@@ -15561,16 +15651,16 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
     e.preventDefault();
     scroller.scrollLeft += horizontalDelta;
   };
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     const body = bodyRef.current;
     if (!open || !body) return;
     const onWheel = (e) => wheelRef.current(e);
     body.addEventListener("wheel", onWheel, { passive: false });
     return () => body.removeEventListener("wheel", onWheel);
   }, [open]);
-  const zoomDragRef = (0, import_react39.useRef)(null);
-  const rulerScrubRef = (0, import_react39.useRef)(null);
-  const seekRulerFromClientX = (0, import_react39.useCallback)((clientX) => {
+  const zoomDragRef = (0, import_react40.useRef)(null);
+  const rulerScrubRef = (0, import_react40.useRef)(null);
+  const seekRulerFromClientX = (0, import_react40.useCallback)((clientX) => {
     const scrub = rulerScrubRef.current;
     const contentWidth = scrub?.rect.width ?? 0;
     if (!scrub || contentWidth <= 0) return;
@@ -15583,7 +15673,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
       )
     );
   }, [meta.id]);
-  const handleRulerPointerDown = (0, import_react39.useCallback)((e) => {
+  const handleRulerPointerDown = (0, import_react40.useCallback)((e) => {
     e.preventDefault();
     e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
@@ -15617,7 +15707,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
       moved: false
     };
   }, [meta.duration, meta.id, safeViewStart, seekRulerFromClientX, visibleDuration, zoom]);
-  const handleRulerPointerMove = (0, import_react39.useCallback)((e) => {
+  const handleRulerPointerMove = (0, import_react40.useCallback)((e) => {
     if (rulerScrubRef.current) {
       seekRulerFromClientX(e.clientX);
       return;
@@ -15633,18 +15723,18 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
       drag.anchorTime
     );
   }, [applyAnchoredZoom, maxZoom, meta.duration, seekRulerFromClientX]);
-  const handleRulerPointerUp = (0, import_react39.useCallback)(() => {
+  const handleRulerPointerUp = (0, import_react40.useCallback)(() => {
     if (rulerScrubRef.current?.wasPlaying) TimelineStore.play(meta.id);
     rulerScrubRef.current = null;
     zoomDragRef.current = null;
   }, [meta.id]);
-  const handleRulerPointerCancel = (0, import_react39.useCallback)(() => {
+  const handleRulerPointerCancel = (0, import_react40.useCallback)(() => {
     if (rulerScrubRef.current?.wasPlaying) TimelineStore.play(meta.id);
     rulerScrubRef.current = null;
     zoomDragRef.current = null;
   }, [meta.id]);
-  const trackScrubRef = (0, import_react39.useRef)(null);
-  const seekTrackFromClientX = (0, import_react39.useCallback)((clientX) => {
+  const trackScrubRef = (0, import_react40.useRef)(null);
+  const seekTrackFromClientX = (0, import_react40.useCallback)((clientX) => {
     const scrub = trackScrubRef.current;
     const contentWidth = scrub?.rect.width ?? 0;
     if (!scrub || contentWidth <= 0) return;
@@ -15655,7 +15745,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
     );
     TimelineStore.seek(meta.id, nextTime);
   }, [meta.id]);
-  const handleTrackPointerDown = (0, import_react39.useCallback)((e) => {
+  const handleTrackPointerDown = (0, import_react40.useCallback)((e) => {
     const target = e.target;
     if (target.closest(".dialkit-timeline-label, button, .dialkit-timeline-join")) return;
     if (target.closest(".dialkit-timeline-scroll-row")) return;
@@ -15680,35 +15770,35 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
     TimelineStore.pause(meta.id);
     seekTrackFromClientX(e.clientX);
   }, [meta.duration, meta.id, safeViewStart, seekTrackFromClientX, visibleDuration]);
-  const handleTrackPointerMove = (0, import_react39.useCallback)((e) => {
+  const handleTrackPointerMove = (0, import_react40.useCallback)((e) => {
     if (trackScrubRef.current) seekTrackFromClientX(e.clientX);
   }, [seekTrackFromClientX]);
-  const finishTrackScrub = (0, import_react39.useCallback)(() => {
+  const finishTrackScrub = (0, import_react40.useCallback)(() => {
     if (trackScrubRef.current?.wasPlaying) TimelineStore.play(meta.id);
     trackScrubRef.current = null;
   }, [meta.id]);
-  const handleCopy = (0, import_react39.useCallback)(() => {
+  const handleCopy = (0, import_react40.useCallback)(() => {
     const normalized = normalizeTimelineValuesForCopy(DialStore.getValues(meta.id), meta.clips);
     navigator.clipboard.writeText(buildCopyInstruction("useDialTimeline", meta.name, normalized));
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }, [meta.clips, meta.id, meta.name]);
-  const closePopover = (0, import_react39.useCallback)(() => setPopover(null), []);
+  const closePopover = (0, import_react40.useCallback)(() => setPopover(null), []);
   const popoverPanel = popover?.clip.panel;
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     if (!popoverPanel) return;
     DialStore.setPanelInPopover(popoverPanel, true);
     return () => DialStore.setPanelInPopover(popoverPanel, false);
   }, [popoverPanel]);
-  const shownPanelRef = (0, import_react39.useRef)(void 0);
-  (0, import_react39.useEffect)(() => {
+  const shownPanelRef = (0, import_react40.useRef)(void 0);
+  (0, import_react40.useEffect)(() => {
     const previous = shownPanelRef.current;
     shownPanelRef.current = popoverPanel;
     if (!previous || previous === popoverPanel) return;
     const shown = DialStore.getPanels("panel").find((panel) => panel.name === previous);
     if (shown && "onClose" in shown && typeof shown.onClose === "function") shown.onClose();
   }, [popoverPanel]);
-  const openClipPopover = (0, import_react39.useCallback)(
+  const openClipPopover = (0, import_react40.useCallback)(
     (clip, rect, stepKey) => {
       const targetPath = stepKey ? `${clip.key}.${stepKey}` : clip.key;
       const exclude = stepKey ? void 0 : clipPopoverExclusions(clip);
@@ -15730,7 +15820,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
     },
     [meta.id]
   );
-  const toggleTracks = (0, import_react39.useCallback)((clipKey) => {
+  const toggleTracks = (0, import_react40.useCallback)((clipKey) => {
     setExpandedTracks((prev) => {
       const next = new Set(prev);
       if (next.has(clipKey)) next.delete(clipKey);
@@ -15739,7 +15829,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
     });
   }, []);
   const onClipClick = meta.onClipClick;
-  const handleBarClick = (0, import_react39.useCallback)(
+  const handleBarClick = (0, import_react40.useCallback)(
     (clip, rect, stepKey) => {
       runBarClick(clip, stepKey, clipPopover, {
         onClipClick,
@@ -15750,7 +15840,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
     [clipPopover, onClipClick, openClipPopover, toggleTracks]
   );
   const singleTrack = meta.track === "single";
-  const getDragBounds = (0, import_react39.useCallback)((clipKey) => {
+  const getDragBounds = (0, import_react40.useCallback)((clipKey) => {
     const transport = TimelineStore.getTransport(meta.id);
     return timelineClipDragBounds(
       timelineClipSpans(DialStore.getValues(meta.id), meta.clips, meta.duration),
@@ -15759,7 +15849,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
       { singleTrack, playhead: transport.playing ? void 0 : transport.time }
     );
   }, [meta.clips, meta.duration, meta.id, singleTrack]);
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     if (!singleTrack) return;
     const onPointerDown = (e) => {
       const target = e.target;
@@ -15769,7 +15859,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [singleTrack]);
-  const blockRef = (0, import_react39.useRef)(null);
+  const blockRef = (0, import_react40.useRef)(null);
   const pressClip = (key, press) => {
     const next = pressTimelineSelection(selectedRef.current, key, press);
     if (next !== selectedRef.current) {
@@ -15802,8 +15892,8 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
     DialStore.updateValues(meta.id, writes);
     return true;
   };
-  const [reorderCue, setReorderCue] = (0, import_react39.useState)(null);
-  const reorderRef = (0, import_react39.useRef)(null);
+  const [reorderCue, setReorderCue] = (0, import_react40.useState)(null);
+  const reorderRef = (0, import_react40.useRef)(null);
   const liftClip = (clip) => {
     const block = blockRef.current?.key === clip.key ? blockRef.current : null;
     if (block) {
@@ -15840,7 +15930,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
     }
     DialStore.updateValues(meta.id, writes);
   };
-  const toggleGroup = (0, import_react39.useCallback)((group) => {
+  const toggleGroup = (0, import_react40.useCallback)((group) => {
     setCollapsedGroups((prev) => {
       const next = new Set(prev);
       if (next.has(group)) next.delete(group);
@@ -16082,7 +16172,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
               }
             ),
             /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-              import_react40.motion.button,
+              import_react41.motion.button,
               {
                 className: "dialkit-toolbar-add",
                 onClick: handleCopy,
@@ -16090,8 +16180,8 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
                 "data-hint": TIMELINE_HINTS.copy,
                 whileTap: { scale: 0.9 },
                 transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
-                children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react40.AnimatePresence, { initial: false, mode: "wait", children: copied ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-                  import_react40.motion.svg,
+                children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react41.AnimatePresence, { initial: false, mode: "wait", children: copied ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+                  import_react41.motion.svg,
                   {
                     viewBox: "0 0 24 24",
                     fill: "none",
@@ -16109,7 +16199,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
                   },
                   "check"
                 ) : /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
-                  import_react40.motion.svg,
+                  import_react41.motion.svg,
                   {
                     viewBox: "0 0 24 24",
                     fill: "none",
@@ -16129,7 +16219,7 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
               }
             ),
             onExport && /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
-              import_react40.motion.button,
+              import_react41.motion.button,
               {
                 className: "dialkit-toolbar-add dialkit-timeline-export",
                 onClick: onExport,
@@ -16161,8 +16251,8 @@ var TimelineSection = (0, import_react39.memo)(function TimelineSection2({
             )
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react40.AnimatePresence, { initial: false, children: open && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-          import_react40.motion.div,
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react41.AnimatePresence, { initial: false, children: open && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+          import_react41.motion.div,
           {
             className: "dialkit-timeline-fold",
             initial: { height: 0, overflow: "clip" },
@@ -16267,17 +16357,17 @@ function ClipPopover({
   physicsSettleCap,
   onClose
 }) {
-  const ref = (0, import_react39.useRef)(null);
-  const [naturalHeight, setNaturalHeight] = (0, import_react39.useState)(0);
-  const [viewport, setViewport] = (0, import_react39.useState)(() => ({
+  const ref = (0, import_react40.useRef)(null);
+  const [naturalHeight, setNaturalHeight] = (0, import_react40.useState)(0);
+  const [viewport, setViewport] = (0, import_react40.useState)(() => ({
     width: window.visualViewport?.width ?? window.innerWidth,
     height: window.visualViewport?.height ?? window.innerHeight,
     offsetLeft: window.visualViewport?.offsetLeft ?? 0,
     offsetTop: window.visualViewport?.offsetTop ?? 0
   }));
-  const hostPanels = (0, import_react39.useSyncExternalStore)(subscribePanels, readPanels, readPanels);
+  const hostPanels = (0, import_react40.useSyncExternalStore)(subscribePanels, readPanels, readPanels);
   const hostPanel = popover.clip.panel ? hostPanels.find((panel) => panel.name === popover.clip.panel) : void 0;
-  (0, import_react39.useLayoutEffect)(() => {
+  (0, import_react40.useLayoutEffect)(() => {
     const element11 = ref.current;
     if (!element11) return;
     const measure = () => setNaturalHeight(element11.scrollHeight + 2);
@@ -16287,7 +16377,7 @@ function ClipPopover({
     observer.observe(body ?? element11);
     return () => observer.disconnect();
   }, [popover.clip.key, popover.stepKey, hostPanel?.id]);
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     const updateViewport = () => setViewport({
       width: window.visualViewport?.width ?? window.innerWidth,
       height: window.visualViewport?.height ?? window.innerHeight,
@@ -16303,7 +16393,7 @@ function ClipPopover({
       window.visualViewport?.removeEventListener("scroll", updateViewport);
     };
   }, []);
-  (0, import_react39.useEffect)(() => {
+  (0, import_react40.useEffect)(() => {
     const handlePointerDown = (e) => {
       const target = e.target;
       if (target.closest?.("[data-timeline-popover]")) return;
@@ -16422,12 +16512,12 @@ function ClipPopover({
 var subscribePanels = (listener) => DialStore.subscribeGlobal(listener);
 var readPanels = () => DialStore.getPanels("panel");
 function PopoverPanelControls({ panelId }) {
-  const subscribe2 = (0, import_react39.useCallback)((listener) => DialStore.subscribe(panelId, listener), [panelId]);
-  const readPanel = (0, import_react39.useCallback)(() => DialStore.getPanel(panelId), [panelId]);
-  const readValues = (0, import_react39.useCallback)(() => DialStore.getValues(panelId), [panelId]);
-  const panel = (0, import_react39.useSyncExternalStore)(subscribe2, readPanel, readPanel);
-  const values = (0, import_react39.useSyncExternalStore)(subscribe2, readValues, readValues);
-  const [openFolder, setOpenFolder] = (0, import_react39.useState)(void 0);
+  const subscribe2 = (0, import_react40.useCallback)((listener) => DialStore.subscribe(panelId, listener), [panelId]);
+  const readPanel = (0, import_react40.useCallback)(() => DialStore.getPanel(panelId), [panelId]);
+  const readValues = (0, import_react40.useCallback)(() => DialStore.getValues(panelId), [panelId]);
+  const panel = (0, import_react40.useSyncExternalStore)(subscribe2, readPanel, readPanel);
+  const values = (0, import_react40.useSyncExternalStore)(subscribe2, readValues, readValues);
+  const [openFolder, setOpenFolder] = (0, import_react40.useState)(void 0);
   if (!panel) return null;
   const accordion = isAccordionPanel(panel, false);
   return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
@@ -16496,18 +16586,18 @@ function TimelineClip({
   onClick,
   onDrag
 }) {
-  const dragRef = (0, import_react39.useRef)(null);
-  const [dragging, setDragging] = (0, import_react39.useState)(false);
-  const [hovered, setHovered] = (0, import_react39.useState)(false);
+  const dragRef = (0, import_react40.useRef)(null);
+  const [dragging, setDragging] = (0, import_react40.useState)(false);
+  const [hovered, setHovered] = (0, import_react40.useState)(false);
   const subscribeTimeline = useTransportSubscribe(timelineId);
-  const getHighlighted = (0, import_react39.useCallback)(
+  const getHighlighted = (0, import_react40.useCallback)(
     () => single && TimelineStore.getTimeline(timelineId)?.highlightedClip === clip.key,
     [single, timelineId, clip.key]
   );
-  const highlighted = (0, import_react39.useSyncExternalStore)(subscribeTimeline, getHighlighted, getHighlighted);
+  const highlighted = (0, import_react40.useSyncExternalStore)(subscribeTimeline, getHighlighted, getHighlighted);
   const isSteps = Boolean(steps?.length);
   const tail = single ? clip.tail ?? 0 : 0;
-  const handlePointerDown = (0, import_react39.useCallback)(
+  const handlePointerDown = (0, import_react40.useCallback)(
     (e) => {
       if (e.shiftKey && !onPress) return;
       e.stopPropagation();
@@ -16544,7 +16634,7 @@ function TimelineClip({
     },
     [at, clip.key, duration, fixedDuration, getDragBounds, onPress, pinned, steps]
   );
-  const handlePointerMove = (0, import_react39.useCallback)(
+  const handlePointerMove = (0, import_react40.useCallback)(
     (e) => {
       const drag = dragRef.current;
       if (!drag || pxPerSecond <= 0 || drag.locked) return;
@@ -16620,7 +16710,7 @@ function TimelineClip({
     },
     [baseAt, clip, delayMode, onBlockMove, onDrag, onLift, onReorderHover, pxPerSecond, steps, tail, timelineId, timelineDuration]
   );
-  const handlePointerUp = (0, import_react39.useCallback)(
+  const handlePointerUp = (0, import_react40.useCallback)(
     (e) => {
       const drag = dragRef.current;
       dragRef.current = null;
@@ -16637,7 +16727,7 @@ function TimelineClip({
     },
     [clip, onClick, onReorderDrop]
   );
-  const handlePointerCancel = (0, import_react39.useCallback)(() => {
+  const handlePointerCancel = (0, import_react40.useCallback)(() => {
     const drag = dragRef.current;
     dragRef.current = null;
     setDragging(false);
@@ -16883,7 +16973,7 @@ function paintBackgroundPreview(canvas, value) {
 }
 
 // src/components/VersionPictures.tsx
-var import_react41 = require("react");
+var import_react42 = require("react");
 
 // src/versions/reorder.ts
 var ITEM = '.dialkit-version-thumb[data-draggable="true"]';
@@ -17375,9 +17465,9 @@ function openVersionPicturesGrid(panelId, options) {
 // src/components/VersionPictures.tsx
 var import_jsx_runtime32 = require("react/jsx-runtime");
 function VersionPictures(props) {
-  const hostRef = (0, import_react41.useRef)(null);
-  const listRef = (0, import_react41.useRef)(null);
-  (0, import_react41.useLayoutEffect)(() => {
+  const hostRef = (0, import_react42.useRef)(null);
+  const listRef = (0, import_react42.useRef)(null);
+  (0, import_react42.useLayoutEffect)(() => {
     const list = mountVersionPictures(hostRef.current, props);
     listRef.current = list;
     return () => {
@@ -17385,15 +17475,15 @@ function VersionPictures(props) {
       listRef.current = null;
     };
   }, []);
-  (0, import_react41.useLayoutEffect)(() => {
+  (0, import_react42.useLayoutEffect)(() => {
     listRef.current?.update(props);
   }, [props.panelId, props.gridOpen]);
   return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { ref: hostRef, className: "dialkit-versions-host" });
 }
 function VersionActions(props) {
-  const hostRef = (0, import_react41.useRef)(null);
-  const rowRef = (0, import_react41.useRef)(null);
-  (0, import_react41.useLayoutEffect)(() => {
+  const hostRef = (0, import_react42.useRef)(null);
+  const rowRef = (0, import_react42.useRef)(null);
+  (0, import_react42.useLayoutEffect)(() => {
     const row = mountVersionActions(hostRef.current, props);
     rowRef.current = row;
     return () => {
@@ -17401,16 +17491,16 @@ function VersionActions(props) {
       rowRef.current = null;
     };
   }, []);
-  (0, import_react41.useLayoutEffect)(() => {
+  (0, import_react42.useLayoutEffect)(() => {
     rowRef.current?.update(props);
   }, [props.panelId, props.gridOpen, props.onToggleGrid]);
   return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { ref: hostRef, className: "dialkit-versions-host" });
 }
 
 // src/components/ShortcutsMenu.tsx
-var import_react42 = require("react");
+var import_react43 = require("react");
 var import_react_dom5 = require("react-dom");
-var import_react43 = require("motion/react");
+var import_react44 = require("motion/react");
 var import_jsx_runtime33 = require("react/jsx-runtime");
 function formatShortcutKey(sc) {
   if (!sc.key) return "\u2014";
@@ -17431,31 +17521,31 @@ function formatInteraction(sc) {
   }
 }
 function ShortcutsMenu({ panelId }) {
-  const [isOpen, setIsOpen] = (0, import_react42.useState)(false);
+  const [isOpen, setIsOpen] = (0, import_react43.useState)(false);
   const resyncPresence = usePresenceResync();
-  const [panel, setPanel] = (0, import_react42.useState)(() => DialStore.getPanel(panelId));
-  (0, import_react42.useEffect)(() => {
+  const [panel, setPanel] = (0, import_react43.useState)(() => DialStore.getPanel(panelId));
+  (0, import_react43.useEffect)(() => {
     const update = () => setPanel(DialStore.getPanel(panelId));
     const stop2 = DialStore.subscribeGlobal(update);
     update();
     return stop2;
   }, [panelId]);
-  const triggerRef = (0, import_react42.useRef)(null);
-  const dropdownRef = (0, import_react42.useRef)(null);
-  const [pos, setPos] = (0, import_react42.useState)({ top: 0, right: 0 });
-  const open = (0, import_react42.useCallback)(() => {
+  const triggerRef = (0, import_react43.useRef)(null);
+  const dropdownRef = (0, import_react43.useRef)(null);
+  const [pos, setPos] = (0, import_react43.useState)({ top: 0, right: 0 });
+  const open = (0, import_react43.useCallback)(() => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
       setPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
     }
     setIsOpen(true);
   }, []);
-  const close2 = (0, import_react42.useCallback)(() => setIsOpen(false), []);
-  const toggle = (0, import_react42.useCallback)(() => {
+  const close2 = (0, import_react43.useCallback)(() => setIsOpen(false), []);
+  const toggle = (0, import_react43.useCallback)(() => {
     if (isOpen) close2();
     else open();
   }, [isOpen, open, close2]);
-  (0, import_react42.useEffect)(() => {
+  (0, import_react43.useEffect)(() => {
     if (!isOpen) return;
     const handler = (e) => {
       const target = e.target;
@@ -17479,7 +17569,7 @@ function ShortcutsMenu({ panelId }) {
   }));
   return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
     /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
-      import_react43.motion.button,
+      import_react44.motion.button,
       {
         ref: triggerRef,
         className: "dialkit-shortcuts-trigger",
@@ -17501,8 +17591,8 @@ function ShortcutsMenu({ panelId }) {
       }
     ),
     (0, import_react_dom5.createPortal)(
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(import_react43.AnimatePresence, { onExitComplete: resyncPresence, children: isOpen && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
-        import_react43.motion.div,
+      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(import_react44.AnimatePresence, { onExitComplete: resyncPresence, children: isOpen && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+        import_react44.motion.div,
         {
           ref: dropdownRef,
           className: "dialkit-root dialkit-shortcuts-dropdown",
