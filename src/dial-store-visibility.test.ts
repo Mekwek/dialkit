@@ -60,16 +60,16 @@ describe('DialStore conditional controls', () => {
     const unsubscribe = DialStore.subscribeGlobal(() => { global += 1; });
     const before = DialStore.getPanels('panel');
 
-    DialStore.updateValue(id, 'shape', 'sphere');
+    DialStore.updateValue(id, 'shape', 'sphere', { source: 'user' });
     assert.deepEqual(visiblePaths(id), ['shape', 'radius', 'opacity', 'orbit', 'orbit.speed', 'orbit.wobble', 'orbit.wobbleAmount']);
     assert.equal(global, 1);
     assert.notEqual(DialStore.getPanels('panel'), before);
 
     // A write that leaves every rule as it was keeps the tree.
-    DialStore.updateValue(id, 'radius', 4);
+    DialStore.updateValue(id, 'radius', 4, { source: 'user' });
     assert.equal(global, 1);
 
-    DialStore.updateValue(id, 'shape', 'ring');
+    DialStore.updateValue(id, 'shape', 'ring', { source: 'user' });
     assert.deepEqual(visiblePaths(id), ['shape', 'radius', 'opacity']);
     assert.equal(global, 2);
 
@@ -80,10 +80,10 @@ describe('DialStore conditional controls', () => {
   it('applies a rule inside a folder that is itself conditional', () => {
     const id = 'visibility-nested';
     DialStore.registerPanel(id, id, config);
-    DialStore.updateValues(id, { shape: 'sphere', 'orbit.wobble': false });
+    DialStore.updateValues(id, { shape: 'sphere', 'orbit.wobble': false }, { source: 'user' });
 
     assert.deepEqual(visiblePaths(id), ['shape', 'radius', 'opacity', 'orbit', 'orbit.speed', 'orbit.wobble']);
-    DialStore.updateValue(id, 'orbit.wobble', true);
+    DialStore.updateValue(id, 'orbit.wobble', true, { source: 'user' });
     assert.ok(visiblePaths(id).includes('orbit.wobbleAmount'));
 
     DialStore.unregisterPanel(id);
@@ -97,7 +97,7 @@ describe('DialStore conditional controls', () => {
     });
 
     assert.deepEqual(visiblePaths(id), ['outline', 'style', 'style.width']);
-    DialStore.updateValue(id, 'outline', false);
+    DialStore.updateValue(id, 'outline', false, { source: 'user' });
     assert.deepEqual(visiblePaths(id), ['outline']);
 
     DialStore.unregisterPanel(id);
@@ -108,7 +108,7 @@ describe('DialStore conditional controls', () => {
     DialStore.registerPanel(id, id, config);
 
     const sphere = DialStore.savePreset(id, 'Sphere');
-    DialStore.updateValue(id, 'shape', 'sphere');
+    DialStore.updateValue(id, 'shape', 'sphere', { source: 'user' });
     assert.ok(visiblePaths(id).includes('radius'));
 
     DialStore.clearActivePreset(id);
@@ -120,7 +120,7 @@ describe('DialStore conditional controls', () => {
     DialStore.resetValues(id);
     assert.deepEqual(visiblePaths(id), ['shape', 'columns', 'opacity']);
 
-    DialStore.updateValue(id, 'shape', 'sphere');
+    DialStore.updateValue(id, 'shape', 'sphere', { source: 'user' });
     DialStore.updatePanel(id, id, { ...config, glow: withVisibility(true, { field: 'shape', is: 'sphere' }) });
     assert.ok(visiblePaths(id).includes('glow'));
     assert.ok(!visiblePaths(id).includes('columns'));
@@ -143,7 +143,7 @@ describe('DialStore conditional controls', () => {
     assert.equal(DialStore.resolveShortcutTarget('w')?.path, 'outlineWidth');
     assert.equal(scrollOnly().length, 1);
 
-    DialStore.updateValue(id, 'outline', false);
+    DialStore.updateValue(id, 'outline', false, { source: 'user' });
     assert.equal(DialStore.resolveShortcutTarget('w'), null);
     assert.equal(scrollOnly().length, 0);
     assert.equal(DialStore.getControl(id, 'outlineWidth')?.label, 'Outline Width');
@@ -158,8 +158,8 @@ describe('DialStore conditional controls', () => {
     console.warn = (message: unknown) => { warnings.push(message); };
     try {
       DialStore.registerPanel(id, id, { width: withVisibility([2, 0, 8], { field: 'outlin', is: true }) });
-      DialStore.updateValue(id, 'width', 4);
-      DialStore.updateValue(id, 'width', 5);
+      DialStore.updateValue(id, 'width', 4, { source: 'user' });
+      DialStore.updateValue(id, 'width', 5, { source: 'user' });
     } finally {
       console.warn = warn;
       DialStore.unregisterPanel(id);

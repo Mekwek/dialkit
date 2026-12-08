@@ -159,7 +159,8 @@
       DialStore.updateValue(
         timelineId,
         `${clip.key}.${steps[index].key ?? ''}.duration`,
-        clampStepResize(drag.stepDurations[index] + dt, drag.at, others, timelineDuration)
+        clampStepResize(drag.stepDurations[index] + dt, drag.at, others, timelineDuration),
+        { source: 'user' }
       );
     } else if (!delayMode && drag.mode !== 'boundary' && !(drag.mode === 'start' && steps)) {
       // Clip bars. Cmd (Ctrl elsewhere) snaps to other clips and the playhead.
@@ -167,24 +168,24 @@
       DialStore.updateValues(timelineId, {
         ...(drag.mode !== 'end' && { [`${clip.key}.at`]: next.at }),
         ...(drag.mode !== 'move' && { [`${clip.key}.duration`]: next.duration }),
-      });
+      }, { source: 'user' });
     } else if (drag.mode === 'move' && delayMode) {
       // Track rows: moving the bar shifts the property's phase.
-      DialStore.updateValue(timelineId, `${clip.key}.delay`, clampTrackDelay(drag.at + dt - baseAt, baseAt, drag.duration, timelineDuration));
+      DialStore.updateValue(timelineId, `${clip.key}.delay`, clampTrackDelay(drag.at + dt - baseAt, baseAt, drag.duration, timelineDuration), { source: 'user' });
     } else if (drag.mode === 'end') {
-      DialStore.updateValue(timelineId, `${clip.key}.duration`, clampClipResizeEnd(drag.duration + dt, drag.at, timelineDuration));
+      DialStore.updateValue(timelineId, `${clip.key}.duration`, clampClipResizeEnd(drag.duration + dt, drag.at, timelineDuration), { source: 'user' });
     } else if (steps && drag.stepDurations) {
       const next = clampClipResizeStart(Math.max(drag.at + dt, Math.max(baseAt, 0)), drag.at, drag.stepDurations[0]);
       DialStore.updateValues(timelineId, {
         [delayMode ? `${clip.key}.delay` : `${clip.key}.at`]: delayMode ? Math.max(0, next.at - baseAt) : next.at,
         [`${clip.key}.${steps[0].key ?? ''}.duration`]: next.duration,
-      });
+      }, { source: 'user' });
     } else {
       const next = clampClipResizeStart(Math.max(drag.at + dt, Math.max(baseAt, 0)), drag.at, drag.duration);
       DialStore.updateValues(timelineId, {
         [delayMode ? `${clip.key}.delay` : `${clip.key}.at`]: delayMode ? Math.max(0, next.at - baseAt) : next.at,
         [`${clip.key}.duration`]: next.duration,
-      });
+      }, { source: 'user' });
     }
   }
 

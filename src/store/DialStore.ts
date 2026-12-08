@@ -452,6 +452,34 @@ type Listener = () => void;
 type ActionListener = (action: string) => void;
 type ResetListener = (folderPath: string) => void;
 
+/**
+ * Who made a write. `'user'` is a person editing through a control (a
+ * widget, a reset button, a keyboard shortcut, a timeline drag). `'host'` is
+ * everything else: the app mirroring its own state into the panel, applying
+ * a saved look, following a value the app computed. Only a user write is
+ * saved into the active preset (or the base values) and persisted, and only
+ * a user write reaches `subscribeUserChanges`. A host write changes the
+ * panel and notifies `subscribe` listeners as before.
+ */
+export type WriteSource = 'user' | 'host';
+
+export type WriteOptions = {
+  /** Defaults to `'host'`: a write that names no source is the app's own. */
+  source?: WriteSource;
+};
+
+/** One user write, as `subscribeUserChanges` hears it. */
+export type UserChange = {
+  panelId: string;
+  /** The values the write changed, by path (a transition's `.__mode` included). */
+  changes: Record<string, DialValue>;
+  /** The panel's active preset when the write was made: the look the edit
+   *  belongs to, even if a listener runs after a switch. Null for the base. */
+  activePresetId: string | null;
+};
+
+export type UserChangeListener = (change: UserChange) => void;
+
 export type Preset = {
   id: string;
   name: string;
@@ -876,6 +904,8 @@ class DialStoreClass {
   private snapshots: Map<string, Record<string, DialValue>> = new Map();
   private actionListeners: Map<string, Set<ActionListener>> = new Map();
   private resetListeners: Map<string, Set<ResetListener>> = new Map();
+  /** User-write listeners by panel id, and `'*'` for every panel. */
+  private userListeners: Map<string, Set<UserChangeListener>> = new Map();
   private presets: Map<string, Preset[]> = new Map();
   private activePreset: Map<string, string | null> = new Map();
   private gradients: Map<string, SavedGradient[]> = new Map();
@@ -1131,19 +1161,28 @@ class DialStoreClass {
     this.panelOpenListeners.forEach(listener => listener(panelId, open));
   }
 
-  updateValue(panelId: string, path: string, value: DialValue): void {
-    this.updateValues(panelId, { [path]: value });
+  updateValue(panelId: string, path: string, value: DialValue, options?: WriteOptions): void {
+    this.updateValues(panelId, { [path]: value }, options);
   }
 
-  updateValues(panelId: string, updates: Record<string, DialValue>): void {
+  /**
+   * Writes values into a panel. A user write (`{ source: 'user' }`, what
+   * every DialKit control passes) is also saved into the active preset, or
+   * the base values, persisted, and heard by `subscribeUserChanges`. A host
+   * write, the default, only changes the panel and notifies.
+   */
+  updateValues(panelId: string, updates: Record<string, DialValue>, options?: WriteOptions): void {
     const panel = this.panels.get(panelId);
     if (!panel) return;
 
+    const user = options?.source === 'user';
     const validUpdates: Record<string, DialValue> = {};
-    const activeId = this.activePreset.get(panelId);
+    const activeId = this.activePreset.get(panelId) ?? null;
     const active = activeId ? this.presets.get(panelId)?.find(preset => preset.id === activeId) : undefined;
     // A locked version keeps its saved values; edits still apply to the panel.
-    const target = activeId ? (active?.locked ? undefined : active?.values) : this.baseValues.get(panelId);
+    // A host write saves nowhere.
+    const target = !user ? undefined
+      : activeId ? (active?.locked ? undefined : active?.values) : this.baseValues.get(panelId);
 
     for (const [path, value] of Object.entries(updates)) {
       if (!Object.prototype.hasOwnProperty.call(panel.values, path)) {
@@ -1184,23 +1223,57 @@ class DialStoreClass {
       return;
     }
 
-    // Auto-save to active preset or base values
+    // Auto-save to active preset or base values (user writes only)
     if (target) Object.assign(target, validUpdates);
 
     // Create a new snapshot reference so useSyncExternalStore detects the change
     this.snapshots.set(panelId, { ...panel.values });
     this.updateVisibility(panel);
-    this.persistPanel(panelId);
+    if (user) this.persistPanel(panelId);
     this.notify(panelId);
+    if (user) this.notifyUserChange({ panelId, changes: validUpdates, activePresetId: activeId });
   }
 
-  resetValues(panelId: string): void {
+  /**
+   * Hear every user write to a panel, or to any panel with `'*'`: an edit a
+   * person made through a control, never the app's own writes. The listener
+   * runs after the panel's `subscribe` listeners, with the changed values and
+   * the preset that was active when the edit was made.
+   */
+  subscribeUserChanges(panelId: string, listener: UserChangeListener): () => void {
+    let listeners = this.userListeners.get(panelId);
+    if (!listeners) {
+      listeners = new Set();
+      this.userListeners.set(panelId, listeners);
+    }
+    listeners.add(listener);
+
+    return () => {
+      const current = this.userListeners.get(panelId);
+      current?.delete(listener);
+      if (current?.size === 0) this.userListeners.delete(panelId);
+    };
+  }
+
+  private notifyUserChange(change: UserChange): void {
+    this.userListeners.get(change.panelId)?.forEach(fn => fn(change));
+    this.userListeners.get('*')?.forEach(fn => fn(change));
+  }
+
+  /**
+   * Puts every value back to its default, clears the base values and the
+   * active preset. With `{ source: 'user' }` (a reset a person asked for),
+   * `subscribeUserChanges` hears the values it changed.
+   */
+  resetValues(panelId: string, options?: WriteOptions): void {
     const panel = this.panels.get(panelId);
     const defaults = this.defaultValues.get(panelId);
     if (!panel || !defaults) return;
 
     this.resetCount++;
     this.lastResetAt = now();
+    const previous = panel.values;
+    const activePresetId = this.activePreset.get(panelId) ?? null;
     panel.values = { ...defaults };
     this.snapshots.set(panelId, { ...panel.values });
     this.updateVisibility(panel);
@@ -1208,6 +1281,13 @@ class DialStoreClass {
     this.activePreset.set(panelId, null);
     this.persistPanel(panelId);
     this.notify(panelId);
+    if (options?.source === 'user') {
+      const changes: Record<string, DialValue> = {};
+      for (const [path, value] of Object.entries(panel.values)) {
+        if (!sameValue(previous[path], value)) changes[path] = value;
+      }
+      if (Object.keys(changes).length > 0) this.notifyUserChange({ panelId, changes, activePresetId });
+    }
   }
 
   /**
@@ -1219,13 +1299,13 @@ class DialStoreClass {
    * before any value changes, so a host can start its own motion from the
    * values the reset is about to replace.
    */
-  resetFolder(panelId: string, path: string): void {
+  resetFolder(panelId: string, path: string, options?: WriteOptions): void {
     const panel = this.panels.get(panelId);
     const keys = panel && this.resetKeysByPanel.get(panel)?.get(path);
     const targets = this.resetTargets(panelId);
     if (!keys || !targets) return;
     this.notifyReset(panelId, path);
-    this.writeResetValues(panelId, keys, targets);
+    this.writeResetValues(panelId, keys, targets, options);
   }
 
   /** True when a value that `resetFolder` restores differs from its reset value, so the reset button shows. */
@@ -1243,11 +1323,11 @@ class DialStoreClass {
    * no reset value is left as it is. With `folder`, reset listeners hear
    * that folder's path first, as they do for `resetFolder`.
    */
-  resetPaths(panelId: string, paths: string[], options: { folder?: string } = {}): void {
+  resetPaths(panelId: string, paths: string[], options: { folder?: string } & WriteOptions = {}): void {
     const targets = this.resetTargets(panelId);
     if (!this.panels.has(panelId) || !targets) return;
     if (options.folder !== undefined) this.notifyReset(panelId, options.folder);
-    this.writeResetValues(panelId, paths, targets);
+    this.writeResetValues(panelId, paths, targets, options);
   }
 
   /** True when a value at one of the paths differs from its reset value. */
@@ -1306,14 +1386,14 @@ class DialStoreClass {
   }
 
   /** Writes the reset value of each listed path that has one, and counts the reset. */
-  private writeResetValues(panelId: string, paths: string[], targets: Record<string, DialValue>): void {
+  private writeResetValues(panelId: string, paths: string[], targets: Record<string, DialValue>, options?: WriteOptions): void {
     this.resetCount++;
     this.lastResetAt = now();
     const updates: Record<string, DialValue> = {};
     for (const path of paths) {
       if (path in targets) updates[path] = targets[path];
     }
-    this.updateValues(panelId, updates);
+    this.updateValues(panelId, updates, options?.source ? { source: options.source } : undefined);
   }
 
   updateSpringMode(panelId: string, path: string, mode: 'simple' | 'advanced'): void {

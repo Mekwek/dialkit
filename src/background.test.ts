@@ -176,11 +176,11 @@ describe('Background control store', () => {
       assert.deepEqual(DialStore.getValue(id, 'backdrop'), backdrop);
       let calls = 0;
       const stop = DialStore.subscribe(id, () => calls++);
-      DialStore.updateValue(id, 'backdrop', { ...backdrop });
+      DialStore.updateValue(id, 'backdrop', { ...backdrop }, { source: 'user' });
       assert.equal(calls, 0);
-      DialStore.updateValues(id, { backdrop: { color: '#123456' } as BackgroundValue });
+      DialStore.updateValues(id, { backdrop: { color: '#123456' } as BackgroundValue }, { source: 'user' });
       assert.deepEqual(DialStore.getValue(id, 'backdrop'), { ...backdrop, color: '#123456' });
-      DialStore.updateValues(id, { backdrop: { gradient: { shape: 'linear' } } as BackgroundValue });
+      DialStore.updateValues(id, { backdrop: { gradient: { shape: 'linear' } } as BackgroundValue }, { source: 'user' });
       assert.deepEqual((DialStore.getValue(id, 'backdrop') as BackgroundValue).gradient.handles, defaultBackgroundValue().gradient.handles);
       stop();
       DialStore.resetValues(id);
@@ -195,9 +195,9 @@ describe('Background control store', () => {
       const initial = DialStore.getValue(id, 'backdrop');
       assert.equal(DialStore.getPanel(id)!.controls[0].reset, true);
       assert.equal(DialStore.isFolderChanged(id, 'backdrop'), false);
-      DialStore.updateValues(id, { backdrop: { mode: 'solid', color: '#123456' } as BackgroundValue });
+      DialStore.updateValues(id, { backdrop: { mode: 'solid', color: '#123456' } as BackgroundValue }, { source: 'user' });
       assert.equal(DialStore.isFolderChanged(id, 'backdrop'), true);
-      DialStore.resetFolder(id, 'backdrop');
+      DialStore.resetFolder(id, 'backdrop', { source: 'user' });
       assert.deepEqual(DialStore.getValue(id, 'backdrop'), initial);
       assert.equal(DialStore.isFolderChanged(id, 'backdrop'), false);
     } finally { DialStore.unregisterPanel(id); }
@@ -224,7 +224,7 @@ describe('Background control store', () => {
     try {
       DialStore.registerPanel(id, 'Background', config, undefined, { persist: { key: id, presets: false } });
       DialStore.saveGradient(id, gradient('angular'));
-      DialStore.updateValue(id, 'backdrop', { ...defaultBackgroundValue(), mode: 'gradient' });
+      DialStore.updateValue(id, 'backdrop', { ...defaultBackgroundValue(), mode: 'gradient' }, { source: 'user' });
     } finally { DialStore.unregisterPanel(id); }
     const saved = JSON.parse(storage.get(id)!);
     assert.equal(saved.gradients.length, 1);

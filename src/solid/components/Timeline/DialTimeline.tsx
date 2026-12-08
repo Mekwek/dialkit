@@ -1118,7 +1118,8 @@ function ClipPopover(props: {
           onChange: (next: number) => DialStore.updateValue(
             props.panelId,
             durationMeta.path,
-            durationMax === undefined ? next : Math.min(next, durationMax)
+            durationMax === undefined ? next : Math.min(next, durationMax),
+            { source: 'user' }
           ),
           min: durationMin,
           max: durationMax,
@@ -1316,7 +1317,8 @@ function TimelineClip(props: {
       DialStore.updateValue(
         props.timelineId,
         `${props.clip.key}.${props.steps[index].key ?? ''}.duration`,
-        clampStepResize(drag.stepDurations[index] + dt, drag.at, others, props.timelineDuration)
+        clampStepResize(drag.stepDurations[index] + dt, drag.at, others, props.timelineDuration),
+        { source: 'user' }
       );
     } else if (!props.delayMode && drag.mode !== 'boundary' && !(drag.mode === 'start' && props.steps)) {
       // Clip bars. Cmd (Ctrl elsewhere) snaps to other clips and the playhead.
@@ -1324,32 +1326,34 @@ function TimelineClip(props: {
       DialStore.updateValues(props.timelineId, {
         ...(drag.mode !== 'end' && { [`${props.clip.key}.at`]: next.at }),
         ...(drag.mode !== 'move' && { [`${props.clip.key}.duration`]: next.duration }),
-      });
+      }, { source: 'user' });
     } else if (drag.mode === 'move' && props.delayMode) {
       // Track rows: moving the bar shifts the property's phase.
       DialStore.updateValue(
         props.timelineId,
         `${props.clip.key}.delay`,
-        clampTrackDelay(drag.at + dt - baseAt, baseAt, drag.duration, props.timelineDuration)
+        clampTrackDelay(drag.at + dt - baseAt, baseAt, drag.duration, props.timelineDuration),
+        { source: 'user' }
       );
     } else if (drag.mode === 'end') {
       DialStore.updateValue(
         props.timelineId,
         `${props.clip.key}.duration`,
-        clampClipResizeEnd(drag.duration + dt, drag.at, props.timelineDuration)
+        clampClipResizeEnd(drag.duration + dt, drag.at, props.timelineDuration),
+        { source: 'user' }
       );
     } else if (props.steps && drag.stepDurations) {
       const next = clampClipResizeStart(Math.max(drag.at + dt, Math.max(baseAt, 0)), drag.at, drag.stepDurations[0]);
       DialStore.updateValues(props.timelineId, {
         [props.delayMode ? `${props.clip.key}.delay` : `${props.clip.key}.at`]: props.delayMode ? Math.max(0, next.at - baseAt) : next.at,
         [`${props.clip.key}.${props.steps[0].key ?? ''}.duration`]: next.duration,
-      });
+      }, { source: 'user' });
     } else {
       const next = clampClipResizeStart(Math.max(drag.at + dt, Math.max(baseAt, 0)), drag.at, drag.duration);
       DialStore.updateValues(props.timelineId, {
         [props.delayMode ? `${props.clip.key}.delay` : `${props.clip.key}.at`]: props.delayMode ? Math.max(0, next.at - baseAt) : next.at,
         [`${props.clip.key}.duration`]: next.duration,
-      });
+      }, { source: 'user' });
     }
   };
 

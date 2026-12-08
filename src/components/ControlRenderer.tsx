@@ -120,7 +120,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
   const value = values ? values[control.path] : stored;
   // The reset button of the folder a control draws: a spring, a transition, or a background.
   const changed = useFolderChanged(panelId, control.reset ? control.path : undefined);
-  const reset = control.reset ? { changed, onReset: () => DialStore.resetFolder(panelId, control.path) } : {};
+  const reset = control.reset ? { changed, onReset: () => DialStore.resetFolder(panelId, control.path, { source: 'user' }) } : {};
 
   switch (control.type) {
     case 'slider':
@@ -130,7 +130,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           label={control.label}
           hint={control.hint}
           value={value as number}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
           min={control.min}
           max={control.max}
           step={control.step}
@@ -147,7 +147,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           label={control.label}
           hint={control.hint}
           checked={value as boolean}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
           shortcut={control.shortcut}
           shortcutActive={shortcutCtx.activePanelId === panelId && shortcutCtx.activePath === control.path}
         />
@@ -162,7 +162,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           label={control.label}
           hint={control.hint}
           spring={value as SpringConfig}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
           {...reset}
         />
       );
@@ -176,7 +176,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           label={control.label}
           hint={control.hint}
           value={value as TransitionConfig}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
           durationControl={transitionDuration}
           physicsSettleCap={physicsSettleCap}
           bare={bare}
@@ -191,7 +191,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           label={control.label}
           hint={control.hint}
           value={value as string}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
           placeholder={control.placeholder}
         />
       );
@@ -206,7 +206,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
             multiple
             value={Array.isArray(value) ? value : []}
             options={control.options ?? []}
-            onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+            onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
             display={control.display === 'rows' ? 'rows' : undefined}
           />
         );
@@ -218,7 +218,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           hint={control.hint}
           value={value as string}
           options={control.options ?? []}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
           display={control.display === 'rows' ? undefined : control.display}
           hideLabel={control.hideLabel}
           add={control.add ? { ...control.add, onClick: () => DialStore.triggerAction(panelId, `${control.path}.add`) } : undefined}
@@ -232,7 +232,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           label={control.label}
           hint={control.hint}
           value={value as string}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
         />
       );
 
@@ -244,7 +244,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           label={control.label}
           hint={control.hint}
           value={value as string}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
         />
       );
 
@@ -261,7 +261,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           mapping={control.pad?.mapping}
           hideLabel={control.pad?.hideLabel}
           dragLabels={control.pad?.dragLabels}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
         />
       );
 
@@ -272,7 +272,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           label={control.label}
           hint={control.hint}
           value={value as AnchorValue | null}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
         />
       );
 
@@ -286,7 +286,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           addLabel={control.layers?.addLabel}
           addDisabled={control.layers?.addDisabled}
           empty={control.layers?.empty}
-          onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+          onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
           onAction={(kind, id) => DialStore.triggerAction(panelId, layerAction(control.path, kind, id))}
         />
       );
@@ -311,7 +311,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
             label={control.label}
             value={value as BackgroundValue}
             upload={control.background?.upload}
-            onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+            onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
           />
         </Folder>
       );
@@ -345,7 +345,7 @@ function FieldsRow({ panelId, control, values }: RowProps) {
       hint={control.hint}
       decimals={control.decimals}
       trim={control.trim}
-      onChange={(v) => DialStore.updateValues(panelId, v)}
+      onChange={(v) => DialStore.updateValues(panelId, v, { source: 'user' })}
     />
   );
 }
@@ -369,7 +369,7 @@ function ControlFolder({ panelId, control, values, only, open, onOpenChange, chi
       title={control.label}
       defaultOpen={DialStore.isFolderOpen(panelId, control.path, control.defaultOpen ?? true)}
       hint={control.hint ?? only?.hint}
-      {...(owner.reset ? { changed, onReset: () => DialStore.resetFolder(panelId, owner.path) } : {})}
+      {...(owner.reset ? { changed, onReset: () => DialStore.resetFolder(panelId, owner.path, { source: 'user' }) } : {})}
       actions={only ? <TransitionCopyMenu panelId={panelId} path={only.path} value={onlyValue as TransitionConfig} /> : undefined}
       open={open}
       onOpenChange={onOpenChange}

@@ -56,7 +56,7 @@ export function mountControlRenderer(host: HTMLElement, initial: ControlRenderer
     changed: DialStore.isFolderChanged(props.panelId, control.path),
     onReset: () => {
       resetCount++;
-      DialStore.resetFolder(props.panelId, control.path);
+      DialStore.resetFolder(props.panelId, control.path, { source: 'user' });
     },
   } : {};
   let mounted: Entry[] = [];
@@ -65,7 +65,7 @@ export function mountControlRenderer(host: HTMLElement, initial: ControlRenderer
   // Mounts one control into `target` and returns a folder's body for its children.
   function mountControl(control: ControlMeta, target: HTMLElement, entries: Entry[], topLevel = false): HTMLElement | undefined {
     const value = () => props.values[control.path];
-    const change = (v: DialValue) => DialStore.updateValue(props.panelId, control.path, v);
+    const change = (v: DialValue) => DialStore.updateValue(props.panelId, control.path, v, { source: 'user' });
     const shortcut = () => ({ shortcut: control.shortcut, shortcutActive: active?.panelId === props.panelId && active?.path === control.path });
     function mount<P>(factory: (host: HTMLElement, props: P) => Mounted<P>, getProps: () => P) {
       const instance = factory(target, getProps());
@@ -74,7 +74,7 @@ export function mountControlRenderer(host: HTMLElement, initial: ControlRenderer
     switch (control.type) {
       case 'folder': {
         if (control.fields) {
-          mount(mountFields, () => ({ label: control.label, controls: control.children ?? [], values: props.values, defaults: DialStore.getDefaultValues(props.panelId), hint: control.hint, onChange: (v: Record<string, DialValue>) => DialStore.updateValues(props.panelId, v) }));
+          mount(mountFields, () => ({ label: control.label, controls: control.children ?? [], values: props.values, defaults: DialStore.getDefaultValues(props.panelId), hint: control.hint, onChange: (v: Record<string, DialValue>) => DialStore.updateValues(props.panelId, v, { source: 'user' }) }));
           return undefined;
         }
         // Accordion mode controls top-level folders; nested folders keep their own state.

@@ -1141,6 +1141,8 @@ var DialStoreClass = class {
     this.snapshots = /* @__PURE__ */ new Map();
     this.actionListeners = /* @__PURE__ */ new Map();
     this.resetListeners = /* @__PURE__ */ new Map();
+    /** User-write listeners by panel id, and `'*'` for every panel. */
+    this.userListeners = /* @__PURE__ */ new Map();
     this.presets = /* @__PURE__ */ new Map();
     this.activePreset = /* @__PURE__ */ new Map();
     this.gradients = /* @__PURE__ */ new Map();
@@ -1366,16 +1368,23 @@ var DialStoreClass = class {
     }
     this.panelOpenListeners.forEach((listener) => listener(panelId, open));
   }
-  updateValue(panelId, path, value) {
-    this.updateValues(panelId, { [path]: value });
+  updateValue(panelId, path, value, options) {
+    this.updateValues(panelId, { [path]: value }, options);
   }
-  updateValues(panelId, updates) {
+  /**
+   * Writes values into a panel. A user write (`{ source: 'user' }`, what
+   * every DialKit control passes) is also saved into the active preset, or
+   * the base values, persisted, and heard by `subscribeUserChanges`. A host
+   * write, the default, only changes the panel and notifies.
+   */
+  updateValues(panelId, updates, options) {
     const panel = this.panels.get(panelId);
     if (!panel) return;
+    const user = options?.source === "user";
     const validUpdates = {};
-    const activeId = this.activePreset.get(panelId);
+    const activeId = this.activePreset.get(panelId) ?? null;
     const active = activeId ? this.presets.get(panelId)?.find((preset) => preset.id === activeId) : void 0;
-    const target = activeId ? active?.locked ? void 0 : active?.values : this.baseValues.get(panelId);
+    const target = !user ? void 0 : activeId ? active?.locked ? void 0 : active?.values : this.baseValues.get(panelId);
     for (const [path, value] of Object.entries(updates)) {
       if (!Object.prototype.hasOwnProperty.call(panel.values, path)) {
         continue;
@@ -1402,15 +1411,46 @@ var DialStoreClass = class {
     if (target) Object.assign(target, validUpdates);
     this.snapshots.set(panelId, { ...panel.values });
     this.updateVisibility(panel);
-    this.persistPanel(panelId);
+    if (user) this.persistPanel(panelId);
     this.notify(panelId);
+    if (user) this.notifyUserChange({ panelId, changes: validUpdates, activePresetId: activeId });
   }
-  resetValues(panelId) {
+  /**
+   * Hear every user write to a panel, or to any panel with `'*'`: an edit a
+   * person made through a control, never the app's own writes. The listener
+   * runs after the panel's `subscribe` listeners, with the changed values and
+   * the preset that was active when the edit was made.
+   */
+  subscribeUserChanges(panelId, listener) {
+    let listeners = this.userListeners.get(panelId);
+    if (!listeners) {
+      listeners = /* @__PURE__ */ new Set();
+      this.userListeners.set(panelId, listeners);
+    }
+    listeners.add(listener);
+    return () => {
+      const current2 = this.userListeners.get(panelId);
+      current2?.delete(listener);
+      if (current2?.size === 0) this.userListeners.delete(panelId);
+    };
+  }
+  notifyUserChange(change) {
+    this.userListeners.get(change.panelId)?.forEach((fn) => fn(change));
+    this.userListeners.get("*")?.forEach((fn) => fn(change));
+  }
+  /**
+   * Puts every value back to its default, clears the base values and the
+   * active preset. With `{ source: 'user' }` (a reset a person asked for),
+   * `subscribeUserChanges` hears the values it changed.
+   */
+  resetValues(panelId, options) {
     const panel = this.panels.get(panelId);
     const defaults = this.defaultValues.get(panelId);
     if (!panel || !defaults) return;
     this.resetCount++;
     this.lastResetAt = now();
+    const previous = panel.values;
+    const activePresetId = this.activePreset.get(panelId) ?? null;
     panel.values = { ...defaults };
     this.snapshots.set(panelId, { ...panel.values });
     this.updateVisibility(panel);
@@ -1418,6 +1458,13 @@ var DialStoreClass = class {
     this.activePreset.set(panelId, null);
     this.persistPanel(panelId);
     this.notify(panelId);
+    if (options?.source === "user") {
+      const changes = {};
+      for (const [path, value] of Object.entries(panel.values)) {
+        if (!sameValue(previous[path], value)) changes[path] = value;
+      }
+      if (Object.keys(changes).length > 0) this.notifyUserChange({ panelId, changes, activePresetId });
+    }
   }
   /**
    * Restore the defaults behind a folder's reset button: every value inside a
@@ -1428,13 +1475,13 @@ var DialStoreClass = class {
    * before any value changes, so a host can start its own motion from the
    * values the reset is about to replace.
    */
-  resetFolder(panelId, path) {
+  resetFolder(panelId, path, options) {
     const panel = this.panels.get(panelId);
     const keys = panel && this.resetKeysByPanel.get(panel)?.get(path);
     const targets = this.resetTargets(panelId);
     if (!keys || !targets) return;
     this.notifyReset(panelId, path);
-    this.writeResetValues(panelId, keys, targets);
+    this.writeResetValues(panelId, keys, targets, options);
   }
   /** True when a value that `resetFolder` restores differs from its reset value, so the reset button shows. */
   isFolderChanged(panelId, path) {
@@ -1454,7 +1501,7 @@ var DialStoreClass = class {
     const targets = this.resetTargets(panelId);
     if (!this.panels.has(panelId) || !targets) return;
     if (options.folder !== void 0) this.notifyReset(panelId, options.folder);
-    this.writeResetValues(panelId, paths, targets);
+    this.writeResetValues(panelId, paths, targets, options);
   }
   /** True when a value at one of the paths differs from its reset value. */
   hasChanges(panelId, paths) {
@@ -1504,14 +1551,14 @@ var DialStoreClass = class {
     return this.hostResetValues.get(panelId) ?? this.defaultValues.get(panelId);
   }
   /** Writes the reset value of each listed path that has one, and counts the reset. */
-  writeResetValues(panelId, paths, targets) {
+  writeResetValues(panelId, paths, targets, options) {
     this.resetCount++;
     this.lastResetAt = now();
     const updates = {};
     for (const path of paths) {
       if (path in targets) updates[path] = targets[path];
     }
-    this.updateValues(panelId, updates);
+    this.updateValues(panelId, updates, options?.source ? { source: options.source } : void 0);
   }
   updateSpringMode(panelId, path, mode) {
     this.updateTransitionMode(panelId, path, mode);
@@ -2420,14 +2467,14 @@ function useDialKitController(name, config, options) {
     getOpen() {
       return DialStore.getPanelOpen(panelId);
     },
-    setValue(path, value) {
-      DialStore.updateValue(panelId, path, value);
+    setValue(path, value, options2) {
+      DialStore.updateValue(panelId, path, value, options2);
     },
-    setValues(nextValues) {
-      DialStore.updateValues(panelId, flattenDialValueUpdates(config, nextValues));
+    setValues(nextValues, options2) {
+      DialStore.updateValues(panelId, flattenDialValueUpdates(config, nextValues), options2);
     },
-    resetValues() {
-      DialStore.resetValues(panelId);
+    resetValues(options2) {
+      DialStore.resetValues(panelId, options2);
     },
     getValues() {
       return resolveDialValues(config, DialStore.getValues(panelId));
@@ -8007,7 +8054,7 @@ function applySliderDelta(panelId, path, control, effectiveStep, direction) {
   const min = control.min ?? 0;
   const max = control.max ?? 1;
   const newValue = Math.max(min, Math.min(max, currentValue + direction * effectiveStep));
-  DialStore.updateValue(panelId, path, roundValue(newValue, effectiveStep, min, max));
+  DialStore.updateValue(panelId, path, roundValue(newValue, effectiveStep, min, max), { source: "user" });
 }
 function snapToDecile(rawValue, min, max) {
   const normalized = (rawValue - min) / (max - min);
@@ -10053,7 +10100,7 @@ var ShortcutListener = defineComponent11({
         activePath.value = target.path;
         if (!wasAlreadyHeld && target.control.type === "toggle") {
           const currentValue = DialStore.getValue(target.panelId, target.path);
-          DialStore.updateValue(target.panelId, target.path, !currentValue);
+          DialStore.updateValue(target.panelId, target.path, !currentValue, { source: "user" });
         }
       }
       if (!wasAlreadyHeld) {
@@ -11884,7 +11931,7 @@ var ControlRenderer = defineComponent19({
       changed: DialStore.isFolderChanged(props.panelId, control.path),
       onReset: () => {
         resetCount.value++;
-        DialStore.resetFolder(props.panelId, control.path);
+        DialStore.resetFolder(props.panelId, control.path, { source: "user" });
       }
     } : {};
     const renderControls = (controls, topLevel = false) => props.animateControls ? [h19(AnimatePresence3, { initial: false }, {
@@ -11914,7 +11961,7 @@ var ControlRenderer = defineComponent19({
             shortcut: control.shortcut,
             shortcutActive: shortcut?.activePanelId.value === props.panelId && shortcut.activePath.value === control.path,
             resetCount: resetCount.value,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next)
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" })
           });
         case "toggle":
           return h19(Toggle, {
@@ -11924,7 +11971,7 @@ var ControlRenderer = defineComponent19({
             checked: value,
             shortcut: control.shortcut,
             shortcutActive: shortcut?.activePanelId.value === props.panelId && shortcut.activePath.value === control.path,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next)
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" })
           });
         case "spring":
           return h19(SpringControl, {
@@ -11934,7 +11981,7 @@ var ControlRenderer = defineComponent19({
             label: control.label,
             hint: control.hint,
             spring: value,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" }),
             ...resetProps(control)
           });
         case "transition":
@@ -11946,7 +11993,7 @@ var ControlRenderer = defineComponent19({
             hint: control.hint,
             value,
             durationControl: props.transitionDuration,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" }),
             ...resetProps(control)
           });
         case "folder": {
@@ -11958,7 +12005,7 @@ var ControlRenderer = defineComponent19({
               values: props.values,
               defaults: DialStore.getDefaultValues(props.panelId),
               hint: control.hint,
-              onChange: (next) => DialStore.updateValues(props.panelId, next)
+              onChange: (next) => DialStore.updateValues(props.panelId, next, { source: "user" })
             });
           }
           const accordion = topLevel && props.openFolder !== void 0;
@@ -11979,7 +12026,7 @@ var ControlRenderer = defineComponent19({
             hint: control.hint,
             value,
             placeholder: control.placeholder,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next)
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" })
           });
         case "select":
           return h19(SelectControl, {
@@ -11990,7 +12037,7 @@ var ControlRenderer = defineComponent19({
             options: control.options ?? [],
             display: control.display,
             hideLabel: control.hideLabel,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, control.multiple ? [next] : next)
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, control.multiple ? [next] : next, { source: "user" })
           });
         case "color":
           return h19(ColorControl, {
@@ -11998,7 +12045,7 @@ var ControlRenderer = defineComponent19({
             label: control.label,
             hint: control.hint,
             value,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next)
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" })
           });
         case "image":
           return h19(ImageControl, {
@@ -12007,7 +12054,7 @@ var ControlRenderer = defineComponent19({
             label: control.label,
             hint: control.hint,
             value,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next)
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" })
           });
         case "pad":
           return h19(DialPad, {
@@ -12020,7 +12067,7 @@ var ControlRenderer = defineComponent19({
             labels: control.pad?.labels,
             hideLabel: control.pad?.hideLabel,
             dragLabels: control.pad?.dragLabels,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next)
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" })
           });
         case "background":
           return h19(Folder, {
@@ -12036,7 +12083,7 @@ var ControlRenderer = defineComponent19({
               label: control.label,
               value,
               upload: control.background?.upload,
-              onChange: (next) => DialStore.updateValue(props.panelId, control.path, next)
+              onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" })
             })
           });
         case "anchor":
@@ -12045,7 +12092,7 @@ var ControlRenderer = defineComponent19({
             label: control.label,
             hint: control.hint,
             value,
-            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next)
+            onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" })
           });
         case "pictures":
           return h19(PictureListControl, {
@@ -15400,7 +15447,8 @@ var ClipPopover = defineComponent26({
         onChange: (next) => DialStore.updateValue(
           props.panelId,
           durationMeta.path,
-          durationMax === void 0 ? next : Math.min(next, durationMax)
+          durationMax === void 0 ? next : Math.min(next, durationMax),
+          { source: "user" }
         ),
         min: durationMin,
         max: durationMax,
@@ -15603,29 +15651,29 @@ var TimelineClip = defineComponent26({
           if (drag.mode === "boundary" && props.steps && drag.stepDurations) {
             const index = drag.boundaryIndex ?? 0;
             const others = drag.stepDurations.reduce((sum, duration, stepIndex) => stepIndex === index ? sum : sum + duration, 0);
-            DialStore.updateValue(props.timelineId, `${props.clip.key}.${props.steps[index].key ?? ""}.duration`, clampStepResize(drag.stepDurations[index] + dt, drag.at, others, props.timelineDuration));
+            DialStore.updateValue(props.timelineId, `${props.clip.key}.${props.steps[index].key ?? ""}.duration`, clampStepResize(drag.stepDurations[index] + dt, drag.at, others, props.timelineDuration), { source: "user" });
           } else if (!props.delayMode && drag.mode !== "boundary" && !(drag.mode === "start" && props.steps)) {
             const next = dragTimelineClip(drag.mode, drag, dt, drag.bounds, event.metaKey || event.ctrlKey);
             DialStore.updateValues(props.timelineId, {
               ...drag.mode !== "end" && { [`${props.clip.key}.at`]: next.at },
               ...drag.mode !== "move" && { [`${props.clip.key}.duration`]: next.duration }
-            });
+            }, { source: "user" });
           } else if (drag.mode === "move" && props.delayMode) {
-            DialStore.updateValue(props.timelineId, `${props.clip.key}.delay`, clampTrackDelay(drag.at + dt - props.baseAt, props.baseAt, drag.duration, props.timelineDuration));
+            DialStore.updateValue(props.timelineId, `${props.clip.key}.delay`, clampTrackDelay(drag.at + dt - props.baseAt, props.baseAt, drag.duration, props.timelineDuration), { source: "user" });
           } else if (drag.mode === "end") {
-            DialStore.updateValue(props.timelineId, `${props.clip.key}.duration`, clampClipResizeEnd(drag.duration + dt, drag.at, props.timelineDuration));
+            DialStore.updateValue(props.timelineId, `${props.clip.key}.duration`, clampClipResizeEnd(drag.duration + dt, drag.at, props.timelineDuration), { source: "user" });
           } else if (props.steps && drag.stepDurations) {
             const next = clampClipResizeStart(Math.max(drag.at + dt, Math.max(props.baseAt, 0)), drag.at, drag.stepDurations[0]);
             DialStore.updateValues(props.timelineId, {
               [props.delayMode ? `${props.clip.key}.delay` : `${props.clip.key}.at`]: props.delayMode ? Math.max(0, next.at - props.baseAt) : next.at,
               [`${props.clip.key}.${props.steps[0].key ?? ""}.duration`]: next.duration
-            });
+            }, { source: "user" });
           } else {
             const next = clampClipResizeStart(Math.max(drag.at + dt, Math.max(props.baseAt, 0)), drag.at, drag.duration);
             DialStore.updateValues(props.timelineId, {
               [props.delayMode ? `${props.clip.key}.delay` : `${props.clip.key}.at`]: props.delayMode ? Math.max(0, next.at - props.baseAt) : next.at,
               [`${props.clip.key}.duration`]: next.duration
-            });
+            }, { source: "user" });
           }
         },
         onPointerup: finish,

@@ -34,7 +34,7 @@ export function TransitionCopyMenu({ panelId, path, value }: TransitionCopyMenuP
   const mode = useSyncExternalStore(subscribe, getMode, getMode);
   const paste = (copied: CopiedTransition) => {
     DialStore.updateTransitionMode(panelId, path, copied.mode);
-    DialStore.updateValue(panelId, path, copied.value);
+    DialStore.updateValue(panelId, path, copied.value, { source: 'user' });
   };
   return <TransitionCopy mode={mode} value={value} onPaste={paste} />;
 }

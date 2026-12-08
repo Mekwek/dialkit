@@ -604,22 +604,22 @@ function mountSection(host: HTMLElement, initial: TimelineMeta, options: DialTim
         const dt = dx / px;
         if (mode === 'boundary' && steps && durations) {
           const index = Number(boundary);
-          DialStore.updateValue(meta.id, `${clip.key}.${steps[index].key}.duration`, clampStepResize(durations[index] + dt, at, durations.reduce((sum, d, i) => sum + (i === index ? 0 : d), 0), meta.duration));
+          DialStore.updateValue(meta.id, `${clip.key}.${steps[index].key}.duration`, clampStepResize(durations[index] + dt, at, durations.reduce((sum, d, i) => sum + (i === index ? 0 : d), 0), meta.duration), { source: 'user' });
         }
         else if (!delayMode && (mode === 'move' || mode === 'end' || (mode === 'start' && !steps))) {
           // Clip bars. Cmd (Ctrl elsewhere) snaps to other clips and the playhead.
           const result = dragTimelineClip(mode, { at, duration }, dt, bounds, next.metaKey || next.ctrlKey);
-          DialStore.updateValues(meta.id, { ...(mode !== 'end' && { [`${clip.key}.at`]: result.at }), ...(mode !== 'move' && { [`${clip.key}.duration`]: result.duration }) });
+          DialStore.updateValues(meta.id, { ...(mode !== 'end' && { [`${clip.key}.at`]: result.at }), ...(mode !== 'move' && { [`${clip.key}.duration`]: result.duration }) }, { source: 'user' });
         }
         else if (mode === 'move' && delayMode) {
           // Track rows: moving the bar shifts the property's phase.
-          DialStore.updateValue(meta.id, `${clip.key}.delay`, clampTrackDelay(at + dt - baseAt, baseAt, duration, meta.duration));
+          DialStore.updateValue(meta.id, `${clip.key}.delay`, clampTrackDelay(at + dt - baseAt, baseAt, duration, meta.duration), { source: 'user' });
         }
         else if (mode === 'end')
-          DialStore.updateValue(meta.id, `${clip.key}.duration`, clampClipResizeEnd(duration + dt, at, meta.duration));
+          DialStore.updateValue(meta.id, `${clip.key}.duration`, clampClipResizeEnd(duration + dt, at, meta.duration), { source: 'user' });
         else {
           const result = clampClipResizeStart(Math.max(at + dt, baseAt, 0), at, durations?.[0] ?? duration);
-          DialStore.updateValues(meta.id, { [`${clip.key}.${delayMode ? 'delay' : 'at'}`]: delayMode ? Math.max(0, result.at - baseAt) : result.at, [`${clip.key}.${steps?.length ? `${steps[0].key}.` : ''}duration`]: result.duration });
+          DialStore.updateValues(meta.id, { [`${clip.key}.${delayMode ? 'delay' : 'at'}`]: delayMode ? Math.max(0, result.at - baseAt) : result.at, [`${clip.key}.${steps?.length ? `${steps[0].key}.` : ''}duration`]: result.duration }, { source: 'user' });
         }
       }, cancelled => {
         if (!destroyed && !moved && !cancelled)
@@ -671,7 +671,7 @@ function mountSection(host: HTMLElement, initial: TimelineMeta, options: DialTim
       const min = Math.max(TIMELINE_MIN_CLIP_DURATION, durationMeta?.min ?? 0);
       const room = meta.track === 'single' && !stepKey ? dragBounds(clip.key).end - computeClipStaticFromValues(values, clip, meta.duration).at : undefined;
       const max = room === undefined ? durationMeta?.max : Math.max(min, Math.min(durationMeta?.max ?? room, room));
-      return { panelId: meta.id, controls, values: timelinePopoverDisplayValues(values, clip.key, clip.stepKeys, stepKey), transitionDuration: durationMeta?.type === 'slider' && typeof duration === 'number' ? { value: duration, onChange: (v: number) => DialStore.updateValue(meta.id, `${path}.duration`, max === undefined ? v : Math.min(v, max)), min, max, step: durationMeta.step } : undefined };
+      return { panelId: meta.id, controls, values: timelinePopoverDisplayValues(values, clip.key, clip.stepKeys, stepKey), transitionDuration: durationMeta?.type === 'slider' && typeof duration === 'number' ? { value: duration, onChange: (v: number) => DialStore.updateValue(meta.id, `${path}.duration`, max === undefined ? v : Math.min(v, max), { source: 'user' }), min, max, step: durationMeta.step } : undefined };
     };
     const renderer = mountControlRenderer(content, rendererProps());
     const rect = target.getBoundingClientRect();

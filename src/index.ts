@@ -145,4 +145,8 @@ export type {
   VisibleWhen,
   VisibleWhenValue,
   ControlWithVisibility,
+  WriteSource,
+  WriteOptions,
+  UserChange,
+  UserChangeListener,
 } from './store/DialStore';

@@ -397,7 +397,24 @@ Use `useDialKitController` in React and Vue, or `createDialKitController` in Sol
 | `setOpen(open)` | Open or close this panel; opening also reveals its containing root |
 | `getOpen()` | Read open state; `undefined` means the root default has not been initialized |
 
-Programmatic edits update the active preset, or the base values when V1 is selected. `setValues` does not trigger actions. Update an XY pad as a pair: `setValue("position", { x: 0.5, y: -0.25 })`.
+Programmatic edits are host writes: they change the panel and notify its subscribers, but are not saved into the active preset (or the base values when V1 is selected), are not persisted, and do not reach `subscribeUserChanges`. Pass `{ source: "user" }` as the last argument of `setValue`, `setValues` or `resetValues` for an edit a person made through your own control; it is then saved like an edit in the panel. `setValues` does not trigger actions.
+
+### Write source
+
+Every write to the store has a source. DialKit's own controls (sliders, toggles, pads, reset buttons, keyboard shortcuts, timeline drags and the clip popover) write with `{ source: "user" }`. Any other write, including `DialStore.updateValue(panelId, path, value)` with no options, is a host write. Only a user write is saved into the active preset or the base values and persisted.
+
+```ts
+DialStore.updateValue(panelId, "radius", 12);                      // host: the app's own state
+DialStore.updateValue(panelId, "radius", 12, { source: "user" });  // a person's edit
+
+const stop = DialStore.subscribeUserChanges(panelId, ({ changes, activePresetId }) => {
+  // Only user writes, after the panel's subscribers. `activePresetId` is the
+  // preset the edit was made on (null for the base values).
+});
+DialStore.subscribeUserChanges("*", listener); // every panel
+```
+
+`resetFolder`, `resetPaths` and `resetValues` take the same option. Update an XY pad as a pair: `setValue("position", { x: 0.5, y: -0.25 })`.
 
 ### Vanilla lifecycle
 

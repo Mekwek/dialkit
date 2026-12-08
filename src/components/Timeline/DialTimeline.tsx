@@ -1204,7 +1204,7 @@ const TimelineSection = memo(function TimelineSection({
     for (const span of block.spans) {
       if (block.keys.has(span.key)) writes[`${span.key}.at`] = round2(span.at + delta);
     }
-    DialStore.updateValues(meta.id, writes);
+    DialStore.updateValues(meta.id, writes, { source: 'user' });
     return true;
   };
 
@@ -1219,7 +1219,7 @@ const TimelineSection = memo(function TimelineSection({
     if (block) {
       const restore: Record<string, DialValue> = {};
       for (const span of block.spans) if (block.keys.has(span.key)) restore[`${span.key}.at`] = span.at;
-      DialStore.updateValues(meta.id, restore);
+      DialStore.updateValues(meta.id, restore, { source: 'user' });
     }
     const laneClips = meta.clips.filter((other) => other.lane === clip.lane);
     const spans = timelineClipSpans(DialStore.getValues(meta.id), laneClips, meta.duration).sort((a, b) => a.at - b.at);
@@ -1248,7 +1248,7 @@ const TimelineSection = memo(function TimelineSection({
     for (const [key, at] of Object.entries(timelineReorderAts(reorder.spans, reorder.keys, reorder.slot))) {
       writes[`${key}.at`] = at;
     }
-    DialStore.updateValues(meta.id, writes);
+    DialStore.updateValues(meta.id, writes, { source: 'user' });
   };
 
   const toggleGroup = useCallback((group: string) => {
@@ -1825,7 +1825,8 @@ function ClipPopover({
           panelId,
           durationMeta.path,
           // A typed value skips the slider's own bounds.
-          clamp(next, durationMin, durationMax ?? Number.POSITIVE_INFINITY)
+          clamp(next, durationMin, durationMax ?? Number.POSITIVE_INFINITY),
+          { source: 'user' }
         ),
         min: durationMin,
         max: durationMax,
@@ -2144,7 +2145,7 @@ function TimelineClip({
         // the cue follows the pointer.
         if (!drag.lifted && Math.abs(dy) > LIFT_PX) {
           drag.lifted = true;
-          DialStore.updateValue(timelineId, `${clip.key}.at`, drag.at);
+          DialStore.updateValue(timelineId, `${clip.key}.at`, drag.at, { source: 'user' });
           onLift(clip);
         }
         if (drag.lifted) {
@@ -2161,7 +2162,8 @@ function TimelineClip({
         DialStore.updateValue(
           timelineId,
           `${clip.key}.${steps[index].key ?? ''}.duration`,
-          clampStepResize(drag.stepDurations[index] + dt, drag.at, others, timelineDuration)
+          clampStepResize(drag.stepDurations[index] + dt, drag.at, others, timelineDuration),
+          { source: 'user' }
         );
       } else if (drag.mode === 'move' && onBlockMove?.(clip.key, dt, e.metaKey || e.ctrlKey)) {
         // The selected bars moved together.
@@ -2177,19 +2179,21 @@ function TimelineClip({
         DialStore.updateValues(timelineId, {
           ...(drag.mode !== 'end' && { [`${clip.key}.at`]: next.at }),
           ...(drag.mode !== 'move' && { [`${clip.key}.duration`]: next.duration }),
-        });
+        }, { source: 'user' });
       } else if (drag.mode === 'move' && delayMode) {
         // Track rows: moving the bar shifts the property's phase.
         DialStore.updateValue(
           timelineId,
           `${clip.key}.delay`,
-          clampTrackDelay(drag.at + dt - baseAt, baseAt, drag.duration, timelineDuration)
+          clampTrackDelay(drag.at + dt - baseAt, baseAt, drag.duration, timelineDuration),
+          { source: 'user' }
         );
       } else if (drag.mode === 'end') {
         DialStore.updateValue(
           timelineId,
           `${clip.key}.duration`,
-          clampClipResizeEnd(drag.duration + dt, drag.at, timelineDuration)
+          clampClipResizeEnd(drag.duration + dt, drag.at, timelineDuration),
+          { source: 'user' }
         );
       } else if (steps && drag.stepDurations) {
         // Start edge of a sequence: trade time between position and the
@@ -2199,14 +2203,14 @@ function TimelineClip({
         DialStore.updateValues(timelineId, {
           [delayMode ? `${clip.key}.delay` : `${clip.key}.at`]: delayMode ? Math.max(0, next.at - baseAt) : next.at,
           [`${clip.key}.${steps[0].key ?? ''}.duration`]: next.duration,
-        });
+        }, { source: 'user' });
       } else {
         const limit = Math.max(baseAt, 0);
         const next = clampClipResizeStart(Math.max(drag.at + dt, limit), drag.at, drag.duration);
         DialStore.updateValues(timelineId, {
           [delayMode ? `${clip.key}.delay` : `${clip.key}.at`]: delayMode ? Math.max(0, next.at - baseAt) : next.at,
           [`${clip.key}.duration`]: next.duration,
-        });
+        }, { source: 'user' });
       }
     },
     [baseAt, clip, delayMode, onBlockMove, onDrag, onLift, onReorderHover, pxPerSecond, steps, tail, timelineId, timelineDuration]

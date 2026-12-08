@@ -69,7 +69,8 @@
           onChange: (next: number) => DialStore.updateValue(
             panelId,
             durationMeta.path,
-            durationMax === undefined ? next : Math.min(next, durationMax)
+            durationMax === undefined ? next : Math.min(next, durationMax),
+            { source: 'user' }
           ),
           min: durationMin,
           max: durationMax,

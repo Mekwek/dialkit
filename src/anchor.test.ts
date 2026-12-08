@@ -70,18 +70,18 @@ describe('anchor controls', () => {
       DialStore.registerPanel(id, 'Anchor', config);
       const updates: AnchorValue[] = [];
       const unsubscribe = DialStore.subscribe(id, () => updates.push(DialStore.getValue(id, 'origin') as AnchorValue));
-      DialStore.updateValues(id, flattenDialValueUpdates(config, { origin: { x: 'left', y: 'bottom' } }));
-      DialStore.updateValue(id, 'origin', { x: 'left', y: 'bottom' });
+      DialStore.updateValues(id, flattenDialValueUpdates(config, { origin: { x: 'left', y: 'bottom' } }), { source: 'user' });
+      DialStore.updateValue(id, 'origin', { x: 'left', y: 'bottom' }, { source: 'user' });
       unsubscribe();
       assert.deepEqual(updates, [{ x: 'left', y: 'bottom' }]);
-      DialStore.updateValue(id, 'origin', { x: 'right' } as AnchorValue);
+      DialStore.updateValue(id, 'origin', { x: 'right' } as AnchorValue, { source: 'user' });
       assert.deepEqual(DialStore.getValue(id, 'origin'), { x: 'right', y: 'top' });
-      DialStore.updateValue(id, 'origin', { x: 'nowhere', y: 'bottom' } as never);
+      DialStore.updateValue(id, 'origin', { x: 'nowhere', y: 'bottom' } as never, { source: 'user' });
       assert.deepEqual(DialStore.getValue(id, 'origin'), { x: 'center', y: 'bottom' });
-      DialStore.updateValue(id, 'origin', { x: 'right', y: 'top' });
+      DialStore.updateValue(id, 'origin', { x: 'right', y: 'top' }, { source: 'user' });
       const preset = DialStore.savePreset(id, 'Corner');
       DialStore.clearActivePreset(id);
-      DialStore.updateValue(id, 'origin', { x: 'center', y: 'center' });
+      DialStore.updateValue(id, 'origin', { x: 'center', y: 'center' }, { source: 'user' });
       DialStore.loadPreset(id, preset);
       assert.deepEqual(DialStore.getValue(id, 'origin'), { x: 'right', y: 'top' });
       DialStore.updatePanel(id, 'Updated anchor', { origin: { type: 'anchor', default: { x: 'left', y: 'top' } } });
@@ -106,7 +106,7 @@ describe('anchor controls', () => {
     const options = { persist: { key: 'anchor-test-storage' } };
     try {
       DialStore.registerPanel('anchor-persist-source', 'Anchor', config, undefined, options);
-      DialStore.updateValue('anchor-persist-source', 'origin', { x: 'right', y: 'bottom' });
+      DialStore.updateValue('anchor-persist-source', 'origin', { x: 'right', y: 'bottom' }, { source: 'user' });
       DialStore.unregisterPanel('anchor-persist-source');
       DialStore.registerPanel('anchor-persist-restored', 'Anchor', config, undefined, options);
       assert.deepEqual(DialStore.getValue('anchor-persist-restored', 'origin'), { x: 'right', y: 'bottom' });
@@ -133,19 +133,19 @@ describe('anchor controls', () => {
       assert.deepEqual(resolveDialValues(config, DialStore.getValues(id)), { align: null, fixed: { x: 'center', y: 'center' } });
 
       // The middle cell is a pick like any other.
-      DialStore.updateValues(id, flattenDialValueUpdates(config, { align: { x: 'center', y: 'center' } }));
+      DialStore.updateValues(id, flattenDialValueUpdates(config, { align: { x: 'center', y: 'center' } }), { source: 'user' });
       assert.deepEqual(DialStore.getValue(id, 'align'), { x: 'center', y: 'center' });
       assert.equal(DialStore.hasChanges(id, ['align']), true);
 
-      DialStore.updateValues(id, flattenDialValueUpdates(config, { align: null }));
+      DialStore.updateValues(id, flattenDialValueUpdates(config, { align: null }), { source: 'user' });
       assert.equal(DialStore.getValue(id, 'align'), null);
       assert.equal(DialStore.hasChanges(id, ['align']), false);
 
       // A stored null survives a new registration and a reset to it.
-      DialStore.updateValue(id, 'align', { x: 'left', y: 'top' });
+      DialStore.updateValue(id, 'align', { x: 'left', y: 'top' }, { source: 'user' });
       DialStore.resetValues(id);
       assert.equal(DialStore.getValue(id, 'align'), null);
-      DialStore.updateValue(id, 'fixed', null);
+      DialStore.updateValue(id, 'fixed', null, { source: 'user' });
       DialStore.updatePanel(id, 'Anchor', { ...config, extra: 1 });
       assert.equal(DialStore.getValue(id, 'fixed'), null);
     } finally { DialStore.unregisterPanel(id); }

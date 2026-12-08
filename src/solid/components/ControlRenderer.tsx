@@ -115,7 +115,7 @@ export function ControlRenderer(props: ControlRendererProps) {
       // One batch, so sliders see the new count with their new values.
       onReset: () => batch(() => {
         setResetCount((count) => count + 1);
-        DialStore.resetFolder(props.panelId, control.path);
+        DialStore.resetFolder(props.panelId, control.path, { source: 'user' });
       }),
     };
   };
@@ -137,7 +137,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             label={control.label}
             hint={control.hint}
             value={value() as number}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
             min={control.min}
             max={control.max}
             step={control.step}
@@ -153,7 +153,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             label={control.label}
             hint={control.hint}
             checked={value() as boolean}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
             shortcut={control.shortcut}
             shortcutActive={shortcut().activePanelId === props.panelId && shortcut().activePath === control.path}
           />
@@ -166,7 +166,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             label={control.label}
             hint={control.hint}
             spring={value() as SpringConfig}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
             {...reset}
           />
         );
@@ -178,7 +178,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             label={control.label}
             hint={control.hint}
             value={value() as TransitionConfig}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
             durationControl={props.transitionDuration}
             {...reset}
           />
@@ -192,7 +192,7 @@ export function ControlRenderer(props: ControlRendererProps) {
               values={props.values}
               defaults={DialStore.getDefaultValues(props.panelId)}
               hint={control.hint}
-              onChange={(next) => DialStore.updateValues(props.panelId, next)}
+              onChange={(next) => DialStore.updateValues(props.panelId, next, { source: 'user' })}
             />
           );
         }
@@ -217,7 +217,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             label={control.label}
             hint={control.hint}
             value={value() as string}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
             placeholder={control.placeholder}
           />
         );
@@ -229,7 +229,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             hint={control.hint}
             value={control.multiple ? (Array.isArray(value()) ? (value() as string[])[0] ?? '' : '') : value() as string}
             options={control.options ?? []}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, control.multiple ? [next] : next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, control.multiple ? [next] : next, { source: 'user' })}
             display={control.display}
             hideLabel={control.hideLabel}
           />
@@ -240,7 +240,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             label={control.label}
             hint={control.hint}
             value={value() as string}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
           />
         );
       case 'image':
@@ -250,7 +250,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             label={control.label}
             hint={control.hint}
             value={value() as string}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
           />
         );
       case 'pad':
@@ -264,7 +264,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             labels={control.pad?.labels}
             hideLabel={control.pad?.hideLabel}
             dragLabels={control.pad?.dragLabels}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
           />
         );
       case 'anchor':
@@ -273,7 +273,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             label={control.label}
             hint={control.hint}
             value={value() as AnchorValue}
-            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+            onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
           />
         );
       case 'pictures':
@@ -294,7 +294,7 @@ export function ControlRenderer(props: ControlRendererProps) {
               label={control.label}
               value={value() as BackgroundValue}
               upload={control.background?.upload}
-              onChange={(next) => DialStore.updateValue(props.panelId, control.path, next)}
+              onChange={(next) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' })}
             />
           </Folder>
         );

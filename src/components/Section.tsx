@@ -86,7 +86,7 @@ export function Section({
     ? { onReset, changed }
     : lone
       ? {
-          onReset: () => DialStore.resetFolder(lone.panelId, lone.control.path),
+          onReset: () => DialStore.resetFolder(lone.panelId, lone.control.path, { source: 'user' }),
           changed: loneChanged,
         }
       : {};
@@ -102,7 +102,7 @@ export function Section({
       label={lone.control.label}
       hint={lone.control.hint}
       value={loneValue}
-      onChange={(value) => DialStore.updateValue(lone.panelId, lone.control.path, value)}
+      onChange={(value) => DialStore.updateValue(lone.panelId, lone.control.path, value, { source: 'user' })}
       bare
     />
   ) : null;

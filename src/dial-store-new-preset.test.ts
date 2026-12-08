@@ -10,7 +10,7 @@ describe('new version creation', () => {
       const version = DialStore.saveNewPreset(id);
       assert.equal(DialStore.getActivePresetId(id), version);
       assert.equal(DialStore.getPresets(id)[0].name, 'V2');
-      DialStore.updateValue(id, 'amount', 42);
+      DialStore.updateValue(id, 'amount', 42, { source: 'user' });
       DialStore.clearActivePreset(id);
       assert.equal(DialStore.getValues(id).amount, 1);
       DialStore.loadPreset(id, version);

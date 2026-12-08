@@ -651,6 +651,30 @@ type PanelConfig = {
 type Listener$4 = () => void;
 type ActionListener = (action: string) => void;
 type ResetListener = (folderPath: string) => void;
+/**
+ * Who made a write. `'user'` is a person editing through a control (a
+ * widget, a reset button, a keyboard shortcut, a timeline drag). `'host'` is
+ * everything else: the app mirroring its own state into the panel, applying
+ * a saved look, following a value the app computed. Only a user write is
+ * saved into the active preset (or the base values) and persisted, and only
+ * a user write reaches `subscribeUserChanges`. A host write changes the
+ * panel and notifies `subscribe` listeners as before.
+ */
+type WriteSource = 'user' | 'host';
+type WriteOptions = {
+    /** Defaults to `'host'`: a write that names no source is the app's own. */
+    source?: WriteSource;
+};
+/** One user write, as `subscribeUserChanges` hears it. */
+type UserChange = {
+    panelId: string;
+    /** The values the write changed, by path (a transition's `.__mode` included). */
+    changes: Record<string, DialValue>;
+    /** The panel's active preset when the write was made: the look the edit
+     *  belongs to, even if a listener runs after a switch. Null for the base. */
+    activePresetId: string | null;
+};
+type UserChangeListener = (change: UserChange) => void;
 type Preset = {
     id: string;
     name: string;
@@ -751,6 +775,8 @@ declare class DialStoreClass {
     private snapshots;
     private actionListeners;
     private resetListeners;
+    /** User-write listeners by panel id, and `'*'` for every panel. */
+    private userListeners;
     private presets;
     private activePreset;
     private gradients;
@@ -794,9 +820,28 @@ declare class DialStoreClass {
     /** Observe open requests so a containing toolkit can reveal its requested panel. */
     subscribePanelOpen(listener: (panelId: string, open: boolean) => void): () => void;
     setPanelOpen(panelId: string, open: boolean): void;
-    updateValue(panelId: string, path: string, value: DialValue): void;
-    updateValues(panelId: string, updates: Record<string, DialValue>): void;
-    resetValues(panelId: string): void;
+    updateValue(panelId: string, path: string, value: DialValue, options?: WriteOptions): void;
+    /**
+     * Writes values into a panel. A user write (`{ source: 'user' }`, what
+     * every DialKit control passes) is also saved into the active preset, or
+     * the base values, persisted, and heard by `subscribeUserChanges`. A host
+     * write, the default, only changes the panel and notifies.
+     */
+    updateValues(panelId: string, updates: Record<string, DialValue>, options?: WriteOptions): void;
+    /**
+     * Hear every user write to a panel, or to any panel with `'*'`: an edit a
+     * person made through a control, never the app's own writes. The listener
+     * runs after the panel's `subscribe` listeners, with the changed values and
+     * the preset that was active when the edit was made.
+     */
+    subscribeUserChanges(panelId: string, listener: UserChangeListener): () => void;
+    private notifyUserChange;
+    /**
+     * Puts every value back to its default, clears the base values and the
+     * active preset. With `{ source: 'user' }` (a reset a person asked for),
+     * `subscribeUserChanges` hears the values it changed.
+     */
+    resetValues(panelId: string, options?: WriteOptions): void;
     /**
      * Restore the defaults behind a folder's reset button: every value inside a
      * `_reset` folder, nested folders included, or a spring, transition or
@@ -806,7 +851,7 @@ declare class DialStoreClass {
      * before any value changes, so a host can start its own motion from the
      * values the reset is about to replace.
      */
-    resetFolder(panelId: string, path: string): void;
+    resetFolder(panelId: string, path: string, options?: WriteOptions): void;
     /** True when a value that `resetFolder` restores differs from its reset value, so the reset button shows. */
     isFolderChanged(panelId: string, path: string): boolean;
     /**
@@ -817,7 +862,7 @@ declare class DialStoreClass {
      */
     resetPaths(panelId: string, paths: string[], options?: {
         folder?: string;
-    }): void;
+    } & WriteOptions): void;
     /** True when a value at one of the paths differs from its reset value. */
     hasChanges(panelId: string, paths: string[]): boolean;
     /**
@@ -1072,9 +1117,9 @@ interface UseDialOptions extends PresetOptions {
 }
 interface DialKitController<T extends DialConfig> {
     values: ResolvedValues<T>;
-    setValue: (path: string, value: DialValue) => void;
-    setValues: (values: DialKitValueUpdates<T>) => void;
-    resetValues: () => void;
+    setValue: (path: string, value: DialValue, options?: WriteOptions) => void;
+    setValues: (values: DialKitValueUpdates<T>, options?: WriteOptions) => void;
+    resetValues: (options?: WriteOptions) => void;
     setOpen: (open: boolean) => void;
     getOpen: () => boolean | undefined;
     getValues: () => ResolvedValues<T>;
@@ -2228,4 +2273,4 @@ declare function HintTip({ always }: {
  */
 declare function HintTooltip(): null;
 
-export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorControlProps, type AnchorValue, BASE_VERSION, type BackgroundConfig, BackgroundControl, type BackgroundControlProps, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, type FieldsConfig, Folder, type FolderMode, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, HintStore, HintTip, HintTooltip, type ImageConfig, ImageControl, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, LayerListControl, type LayerListControlProps, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureListControlProps, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, Section, type SectionProps, type SectionRow, type SelectAddConfig, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, ShortcutsMenu, type SingleSelectConfig, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipMeta, type TimelineClipTrackMeta, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelineMeta, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, TimelineStore, type TimelineTransport, Toggle, type TransitionConfig, TransitionControl, TransitionCopyMenu, type TransitionCopyMenuProps, type TransitionMode, type TransitionPreset, type UseDialOptions, type UseDialTimelineOptions, VersionActions, type VersionActionsProps, VersionGallery, type VersionGridHandle, VersionPictures, type VersionPicturesGridOptions, type VersionPicturesProps, type VisibleWhen, type VisibleWhenValue, backgroundGradientCss, backgroundMediaCss, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatClock, formatGizmoAngle, getActivePictureFamily, getBackgroundHost, getPictureHost, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, layerAction, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizeLayersValue, normalizePictureFamilies, normalizePicturesValue, observeScrollEdges, openVersionPicturesGrid, paintBackgroundPreview, paintGradient, parseLayerAction, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setPictureHost, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, useDialKit, useDialKitController, useDialTimeline, versionOfPicture, versionPictureId, withVisibility };
+export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorControlProps, type AnchorValue, BASE_VERSION, type BackgroundConfig, BackgroundControl, type BackgroundControlProps, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, type FieldsConfig, Folder, type FolderMode, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, HintStore, HintTip, HintTooltip, type ImageConfig, ImageControl, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, LayerListControl, type LayerListControlProps, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureListControlProps, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, Section, type SectionProps, type SectionRow, type SelectAddConfig, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, ShortcutsMenu, type SingleSelectConfig, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipMeta, type TimelineClipTrackMeta, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelineMeta, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, TimelineStore, type TimelineTransport, Toggle, type TransitionConfig, TransitionControl, TransitionCopyMenu, type TransitionCopyMenuProps, type TransitionMode, type TransitionPreset, type UseDialOptions, type UseDialTimelineOptions, type UserChange, type UserChangeListener, VersionActions, type VersionActionsProps, VersionGallery, type VersionGridHandle, VersionPictures, type VersionPicturesGridOptions, type VersionPicturesProps, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, backgroundGradientCss, backgroundMediaCss, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatClock, formatGizmoAngle, getActivePictureFamily, getBackgroundHost, getPictureHost, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, layerAction, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizeLayersValue, normalizePictureFamilies, normalizePicturesValue, observeScrollEdges, openVersionPicturesGrid, paintBackgroundPreview, paintGradient, parseLayerAction, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setPictureHost, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, useDialKit, useDialKitController, useDialTimeline, versionOfPicture, versionPictureId, withVisibility };

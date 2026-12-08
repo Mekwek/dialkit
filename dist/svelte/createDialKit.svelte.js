@@ -31,14 +31,14 @@ export function createDialKitController(name, config, options) {
         values: buildReactiveValues(config, () => values, ''),
         setOpen(open) { DialStore.setPanelOpen(panelId, open); },
         getOpen() { return DialStore.getPanelOpen(panelId); },
-        setValue(path, value) {
-            DialStore.updateValue(panelId, path, value);
+        setValue(path, value, options) {
+            DialStore.updateValue(panelId, path, value, options);
         },
-        setValues(nextValues) {
-            DialStore.updateValues(panelId, flattenDialValueUpdates(config, nextValues));
+        setValues(nextValues, options) {
+            DialStore.updateValues(panelId, flattenDialValueUpdates(config, nextValues), options);
         },
-        resetValues() {
-            DialStore.resetValues(panelId);
+        resetValues(options) {
+            DialStore.resetValues(panelId, options);
         },
         getValues() {
             return resolve();
