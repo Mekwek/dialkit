@@ -71,7 +71,7 @@ function listen() {
     if (target) {
       setActive(target);
       if (!held && target.control.type === 'toggle')
-        DialStore.updateValue(target.panelId, target.path, !DialStore.getValue(target.panelId, target.path));
+        DialStore.updateValue(target.panelId, target.path, !DialStore.getValue(target.panelId, target.path), { source: 'user' });
     }
     if (!held) {
       lastX = undefined;

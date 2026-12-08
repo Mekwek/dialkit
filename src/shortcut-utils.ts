@@ -29,7 +29,7 @@ export function applySliderDelta(
   const min = control.min ?? 0;
   const max = control.max ?? 1;
   const newValue = Math.max(min, Math.min(max, currentValue + direction * effectiveStep));
-  DialStore.updateValue(panelId, path, roundValue(newValue, effectiveStep, min, max));
+  DialStore.updateValue(panelId, path, roundValue(newValue, effectiveStep, min, max), { source: 'user' });
 }
 
 export function snapToDecile(rawValue: number, min: number, max: number): number {

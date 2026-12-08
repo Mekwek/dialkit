@@ -79,13 +79,13 @@ describe('DialStore persistence', () => {
     try {
       DialStore.registerPanel(id, 'Config', config, undefined, { persist: { key: id } });
       const initialWrites = writes();
-      DialStore.updateValues(id, { amount: 1, enabled: true });
+      DialStore.updateValues(id, { amount: 1, enabled: true }, { source: 'user' });
       assert.equal(writes(), initialWrites);
-      DialStore.updateValues(id, { amount: 2, enabled: false });
+      DialStore.updateValues(id, { amount: 2, enabled: false }, { source: 'user' });
       assert.equal(writes(), initialWrites + 1);
       const saved = storage.get(id);
       DialStore.updatePanel(id, 'Config', config, undefined, { persist: false });
-      DialStore.updateValue(id, 'amount', 3);
+      DialStore.updateValue(id, 'amount', 3, { source: 'user' });
       assert.equal(writes(), initialWrites + 1);
       assert.equal(storage.get(id), saved);
       assert.equal(DialStore.getValue(id, 'amount'), 3);

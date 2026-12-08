@@ -53,7 +53,7 @@
   });
   const onReset = $derived(control.reset ? () => {
     folderResets++;
-    DialStore.resetFolder(panelId, control.path);
+    DialStore.resetFolder(panelId, control.path, { source: 'user' });
   } : undefined);
 
   // Accordion mode controls top-level folders; nested ones are rendered without openFolder.
@@ -68,7 +68,7 @@
     label={control.label}
     hint={control.hint}
     value={controlValue as number}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
     min={control.min}
     max={control.max}
     step={control.step}
@@ -82,7 +82,7 @@
     label={control.label}
     hint={control.hint}
     checked={controlValue as boolean}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
     shortcut={control.shortcut}
     shortcutActive={isShortcutActive}
   />
@@ -93,7 +93,7 @@
     label={control.label}
     hint={control.hint}
     spring={controlValue as SpringConfig}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
     {onReset}
     {changed}
   />
@@ -104,7 +104,7 @@
     label={control.label}
     hint={control.hint}
     value={controlValue as TransitionConfig}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
     durationControl={transitionDuration}
     {onReset}
     {changed}
@@ -116,7 +116,7 @@
     {values}
     defaults={DialStore.getDefaultValues(panelId)}
     hint={control.hint}
-    onChange={(v) => DialStore.updateValues(panelId, v)}
+    onChange={(v) => DialStore.updateValues(panelId, v, { source: 'user' })}
   />
 {:else if control.type === 'folder'}
   <Folder
@@ -145,7 +145,7 @@
     label={control.label}
     hint={control.hint}
     value={controlValue as string}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
     placeholder={control.placeholder}
   />
 {:else if control.type === 'select'}
@@ -154,7 +154,7 @@
     hint={control.hint}
     value={controlValue as string}
     options={control.options ?? []}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
     display={control.display}
     hideLabel={control.hideLabel}
   />
@@ -163,7 +163,7 @@
     label={control.label}
     hint={control.hint}
     value={controlValue as string}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
   />
 {:else if control.type === 'image'}
   <ImageControl
@@ -171,7 +171,7 @@
     label={control.label}
     hint={control.hint}
     value={controlValue as string}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
   />
 {:else if control.type === 'pad'}
   <DialPad
@@ -183,14 +183,14 @@
     labels={control.pad?.labels}
     hideLabel={control.pad?.hideLabel}
     dragLabels={control.pad?.dragLabels}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
   />
 {:else if control.type === 'anchor'}
   <AnchorControl
     label={control.label}
     hint={control.hint}
     value={controlValue as AnchorValue}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
   />
 {:else if control.type === 'pictures'}
   <PictureListControl
@@ -207,7 +207,7 @@
       label={control.label}
       value={controlValue as BackgroundValue}
       upload={control.background?.upload}
-      onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+      onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
     />
   </Folder>
 {:else if control.type === 'action'}

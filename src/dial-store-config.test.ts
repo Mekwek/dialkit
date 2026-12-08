@@ -54,7 +54,7 @@ describe('DialStore config lifecycle', () => {
       assert.deepEqual(resolveDialValues(config, DialStore.getValues(id)), expected);
       assert.equal(DialStore.getTransitionMode(id, 'group.spring'), 'advanced');
       assert.equal(DialStore.getTransitionMode(id, 'group.easing'), 'easing');
-      DialStore.updateValues(id, flattenDialValueUpdates(config, { amount: 0, enabled: true, group: { text: 'Edited' } }));
+      DialStore.updateValues(id, flattenDialValueUpdates(config, { amount: 0, enabled: true, group: { text: 'Edited' } }), { source: 'user' });
       assert.equal(resolveDialValues(config, DialStore.getValues(id)).amount, 0);
       DialStore.resetValues(id);
       assert.deepEqual(resolveDialValues(config, DialStore.getValues(id)), expected);
@@ -70,9 +70,9 @@ describe('DialStore config lifecycle', () => {
     const unsubscribe = DialStore.subscribeActions(id, action => actions.push(action));
     try {
       DialStore.registerPanel(id, 'Config', config, undefined, { retainOnUnmount: true });
-      DialStore.updateValue(id, 'amount', 4);
+      DialStore.updateValue(id, 'amount', 4, { source: 'user' });
       const preset = DialStore.savePreset(id, 'Variant');
-      DialStore.updateValues(id, { amount: 8, 'group.enabled': false, 'group.run': 123, unknown: 1 });
+      DialStore.updateValues(id, { amount: 8, 'group.enabled': false, 'group.run': 123, unknown: 1 }, { source: 'user' });
       DialStore.clearActivePreset(id);
       assert.equal(DialStore.getValue(id, 'amount'), 4);
       assert.equal(DialStore.getValue(id, 'group.enabled'), true);
@@ -99,10 +99,10 @@ describe('DialStore config lifecycle', () => {
     const unsubscribe = DialStore.subscribe(id, () => calls++);
     try {
       const before = DialStore.getValues(id);
-      DialStore.updateValues(id, { amount: 1, enabled: true, position: { x: 0, y: 0 }, unknown: 1 });
+      DialStore.updateValues(id, { amount: 1, enabled: true, position: { x: 0, y: 0 }, unknown: 1 }, { source: 'user' });
       assert.equal(calls, 0);
       assert.equal(DialStore.getValues(id), before);
-      DialStore.updateValues(id, { amount: 0.5, enabled: false });
+      DialStore.updateValues(id, { amount: 0.5, enabled: false }, { source: 'user' });
       assert.equal(calls, 1);
       assert.notEqual(DialStore.getValues(id), before);
       assert.equal(before.amount, 1);
@@ -121,12 +121,12 @@ describe('DialStore config lifecycle', () => {
       DialStore.registerPanel(id, 'Second', config);
       DialStore.unregisterPanel(id);
       assert.ok(DialStore.getPanel(id));
-      DialStore.updateValue(id, 'amount', 0.5);
+      DialStore.updateValue(id, 'amount', 0.5, { source: 'user' });
       assert.equal(calls, 3);
       DialStore.unregisterPanel(id);
       assert.equal(DialStore.getPanel(id), undefined);
       DialStore.registerPanel(id, 'Remounted', config);
-      DialStore.updateValue(id, 'amount', 0.25);
+      DialStore.updateValue(id, 'amount', 0.25, { source: 'user' });
       assert.equal(calls, 5);
     } finally { unsubscribe(); DialStore.unregisterPanel(id); }
   });
@@ -177,7 +177,7 @@ describe('DialStore config lifecycle', () => {
       assert.equal(layout.hideLabel, undefined);
       assert.deepEqual(ratio, { type: 'select', path: 'ratio', label: 'Ratio', options: ['1:1', viewport], display: 'segmented', hideLabel: true });
       assert.deepEqual(DialStore.getValues(id), { layout: 'stack', ratio: '1:1' });
-      DialStore.updateValue(id, 'ratio', 'viewport');
+      DialStore.updateValue(id, 'ratio', 'viewport', { source: 'user' });
       assert.deepEqual(resolveDialValues(config, DialStore.getValues(id)), { layout: 'stack', ratio: 'viewport' });
     } finally { DialStore.unregisterPanel(id); }
   });
@@ -203,11 +203,11 @@ describe('DialStore config lifecycle', () => {
       });
       assert.equal(DialStore.isFolderChanged(id, 'layout'), false);
 
-      DialStore.updateValues(id, { 'layout.grid.columns': 5, 'layout.grid.dense': true, 'motion.speed': 2 });
+      DialStore.updateValues(id, { 'layout.grid.columns': 5, 'layout.grid.dense': true, 'motion.speed': 2 }, { source: 'user' });
       assert.equal(DialStore.isFolderChanged(id, 'layout'), true);
       assert.equal(DialStore.isFolderChanged(id, 'motion'), true);
 
-      DialStore.resetFolder(id, 'layout');
+      DialStore.resetFolder(id, 'layout', { source: 'user' });
       assert.deepEqual(resolveDialValues(config, DialStore.getValues(id)), {
         layout: { gap: 16, grid: { columns: 3, dense: false } },
         motion: { speed: 2 },
@@ -215,7 +215,7 @@ describe('DialStore config lifecycle', () => {
       assert.equal(DialStore.isFolderChanged(id, 'layout'), false);
       assert.equal(DialStore.isFolderChanged(id, 'motion'), true);
 
-      DialStore.updateValue(id, 'motion.speed', 1);
+      DialStore.updateValue(id, 'motion.speed', 1, { source: 'user' });
       assert.equal(DialStore.isFolderChanged(id, 'motion'), false);
     } finally { DialStore.unregisterPanel(id); }
   });
@@ -231,11 +231,11 @@ describe('DialStore config lifecycle', () => {
     } satisfies DialConfig;
     try {
       DialStore.registerPanel(id, 'Config', config);
-      DialStore.updateValue(id, 'motion.speed', 2);
+      DialStore.updateValue(id, 'motion.speed', 2, { source: 'user' });
       const preset = DialStore.savePreset(id, 'Variant');
       DialStore.updateTransitionMode(id, 'motion.spring', 'easing');
-      DialStore.updateValue(id, 'motion.spring', { type: 'easing', duration: 0.4, ease: [0.4, 0, 0.2, 1] });
-      DialStore.resetFolder(id, 'motion');
+      DialStore.updateValue(id, 'motion.spring', { type: 'easing', duration: 0.4, ease: [0.4, 0, 0.2, 1] }, { source: 'user' });
+      DialStore.resetFolder(id, 'motion', { source: 'user' });
       assert.equal(DialStore.getValue(id, 'motion.speed'), 1);
       assert.deepEqual(DialStore.getValue(id, 'motion.spring'), config.motion.spring);
       assert.equal(DialStore.getTransitionMode(id, 'motion.spring'), 'simple');
@@ -247,7 +247,7 @@ describe('DialStore config lifecycle', () => {
       assert.equal(DialStore.getValue(id, 'motion.speed'), 1);
 
       // A new object with the default's content counts as unchanged.
-      DialStore.updateValue(id, 'motion.spring', { type: 'spring', bounce: 0.2, visualDuration: 0.3 });
+      DialStore.updateValue(id, 'motion.spring', { type: 'spring', bounce: 0.2, visualDuration: 0.3 }, { source: 'user' });
       assert.equal(DialStore.isFolderChanged(id, 'motion'), false);
     } finally { DialStore.unregisterPanel(id); }
   });
@@ -264,11 +264,11 @@ describe('DialStore config lifecycle', () => {
       assert.equal(DialStore.isFolderChanged(id, 'enter'), false);
 
       DialStore.updateTransitionMode(id, 'enter', 'advanced');
-      DialStore.updateValue(id, 'enter', { type: 'spring', stiffness: 300, damping: 20, mass: 1 });
-      DialStore.updateValue(id, 'enterOut', { type: 'easing', duration: 0.5, ease: [0.4, 0, 0.2, 1] });
+      DialStore.updateValue(id, 'enter', { type: 'spring', stiffness: 300, damping: 20, mass: 1 }, { source: 'user' });
+      DialStore.updateValue(id, 'enterOut', { type: 'easing', duration: 0.5, ease: [0.4, 0, 0.2, 1] }, { source: 'user' });
       assert.equal(DialStore.isFolderChanged(id, 'enter'), true);
 
-      DialStore.resetFolder(id, 'enter');
+      DialStore.resetFolder(id, 'enter', { source: 'user' });
       assert.deepEqual(DialStore.getValue(id, 'enter'), config.enter);
       assert.equal(DialStore.getTransitionMode(id, 'enter'), 'simple');
       assert.equal(DialStore.isFolderChanged(id, 'enter'), false);
@@ -290,21 +290,21 @@ describe('DialStore config lifecycle', () => {
       const unsubscribe = DialStore.subscribeResets(id, (folderPath) => {
         heard.push([folderPath, DialStore.getValue(id, 'camera.distance')]);
       });
-      DialStore.updateValue(id, 'camera.distance', 30);
-      DialStore.resetFolder(id, 'camera');
+      DialStore.updateValue(id, 'camera.distance', 30, { source: 'user' });
+      DialStore.resetFolder(id, 'camera', { source: 'user' });
       // The listener read the value the reset was about to replace.
       assert.deepEqual(heard, [['camera', 30]]);
       assert.equal(DialStore.getValue(id, 'camera.distance'), 10);
       // A reset with nothing changed still fires, and a transition's own reset names its path.
-      DialStore.resetFolder(id, 'camera');
-      DialStore.resetFolder(id, 'enter');
+      DialStore.resetFolder(id, 'camera', { source: 'user' });
+      DialStore.resetFolder(id, 'enter', { source: 'user' });
       assert.deepEqual(heard.map(([path]) => path), ['camera', 'camera', 'enter']);
       // A path with no reset button is not a reset.
-      DialStore.resetFolder(id, 'camera.distance');
+      DialStore.resetFolder(id, 'camera.distance', { source: 'user' });
       assert.equal(heard.length, 3);
       unsubscribe();
-      DialStore.updateValue(id, 'camera.distance', 30);
-      DialStore.resetFolder(id, 'camera');
+      DialStore.updateValue(id, 'camera.distance', 30, { source: 'user' });
+      DialStore.resetFolder(id, 'camera', { source: 'user' });
       assert.equal(heard.length, 3);
     } finally { DialStore.unregisterPanel(id); }
   });
@@ -321,24 +321,24 @@ describe('DialStore config lifecycle', () => {
       DialStore.registerPanel(id, 'Config', config);
       assert.equal(DialStore.isFolderChanged(id, 'layout'), false);
       DialStore.setResetValues(id, { 'layout.gap': 4, 'layout.ease': ease });
-      DialStore.updateValue(id, 'layout.gap', -0);
+      DialStore.updateValue(id, 'layout.gap', -0, { source: 'user' });
       DialStore.setResetValues(id, { 'layout.gap': 0, 'layout.ease': ease });
-      DialStore.updateValue(id, 'layout.ease', { ...ease });
+      DialStore.updateValue(id, 'layout.ease', { ...ease }, { source: 'user' });
       assert.equal(DialStore.isFolderChanged(id, 'layout'), false);
       DialStore.setResetValues(id, { 'layout.gap': 4, 'layout.ease': ease });
       assert.equal(DialStore.isFolderChanged(id, 'layout'), true);
       assert.equal(DialStore.getResetValue(id, 'layout.gap'), 4);
       // A path the reset values leave out is never reset and never changed.
       assert.equal(DialStore.getResetValue(id, 'layout.count'), undefined);
-      DialStore.updateValue(id, 'layout.count', 80);
+      DialStore.updateValue(id, 'layout.count', 80, { source: 'user' });
       const resets = DialStore.getResetCount();
-      DialStore.resetFolder(id, 'layout');
+      DialStore.resetFolder(id, 'layout', { source: 'user' });
       assert.equal(DialStore.getResetCount(), resets + 1);
       assert.equal(DialStore.getValue(id, 'layout.gap'), 4);
       assert.equal(DialStore.getValue(id, 'layout.count'), 80);
       assert.equal(DialStore.isFolderChanged(id, 'layout'), false);
       // A new object with the same content counts as unchanged.
-      DialStore.updateValue(id, 'layout.ease', { ...ease, ease: [...ease.ease] });
+      DialStore.updateValue(id, 'layout.ease', { ...ease, ease: [...ease.ease] }, { source: 'user' });
       assert.equal(DialStore.isFolderChanged(id, 'layout'), false);
       // The values a fields row resets to follow the host values too.
       assert.deepEqual(DialStore.getResetValues(id), { 'layout.gap': 4, 'layout.ease': ease });
@@ -379,7 +379,7 @@ describe('DialStore config lifecycle', () => {
       DialStore.registerPanel(id, 'Config', config);
       const unsubscribe = DialStore.subscribeResets(id, (folder) => heard.push([folder, DialStore.getValue(id, 'camera.distance')]));
       assert.equal(DialStore.hasChanges(id, ['scale.x', 'other']), false);
-      DialStore.updateValues(id, { 'scale.x': 4, 'scale.uniform': false, other: 8 });
+      DialStore.updateValues(id, { 'scale.x': 4, 'scale.uniform': false, other: 8 }, { source: 'user' });
       assert.equal(DialStore.hasChanges(id, ['scale.x']), true);
       assert.equal(DialStore.hasChanges(id, ['camera.distance', 'missing']), false);
       const resets = DialStore.getResetCount();
@@ -389,7 +389,7 @@ describe('DialStore config lifecycle', () => {
       assert.deepEqual(heard, []);
 
       // Rows of one folder drawn by a host: the folder's listeners hear first.
-      DialStore.updateValues(id, { 'camera.distance': 30, other: 9 });
+      DialStore.updateValues(id, { 'camera.distance': 30, other: 9 }, { source: 'user' });
       DialStore.resetPaths(id, ['camera.distance', 'other'], { folder: 'camera' });
       assert.deepEqual(heard, [['camera', 30]]);
       assert.equal(DialStore.getValue(id, 'camera.distance'), 10);
@@ -397,7 +397,7 @@ describe('DialStore config lifecycle', () => {
 
       // Host reset values: a path they leave out is never reset and never changed.
       DialStore.setResetValues(id, { 'camera.distance': 20 });
-      DialStore.updateValue(id, 'other', 9);
+      DialStore.updateValue(id, 'other', 9, { source: 'user' });
       assert.equal(DialStore.hasChanges(id, ['other']), false);
       assert.equal(DialStore.hasChanges(id, ['camera.distance']), true);
       DialStore.resetPaths(id, ['camera.distance', 'other']);
@@ -454,7 +454,7 @@ describe('DialStore config lifecycle', () => {
       assert.deepEqual(folder.row, {});
       assert.deepEqual(folder.inlineLabels, { weight: '', size: 'Px' });
       assert.deepEqual(folder.children!.map((child) => `${child.type} ${child.path}`), ['select type.weight', 'slider type.size']);
-      DialStore.updateValues(id, { 'type.weight': 'bold', 'type.size': 120 });
+      DialStore.updateValues(id, { 'type.weight': 'bold', 'type.size': 120 }, { source: 'user' });
       assert.deepEqual([DialStore.getValue(id, 'type.weight'), DialStore.getValue(id, 'type.size')], ['bold', 120]);
       assert.equal(DialStore.getValue(id, 'type._row'), undefined);
       assert.equal(DialStore.getValue(id, 'type._inlineLabels'), undefined);
@@ -575,9 +575,9 @@ describe('DialStore config lifecycle', () => {
     try {
       DialStore.registerPanel(id, 'Config', { amount: 1 });
       const preset = DialStore.savePreset(id, 'Variant');
-      DialStore.updateValue(id, 'amount', 0.5);
+      DialStore.updateValue(id, 'amount', 0.5, { source: 'user' });
       DialStore.deletePreset(id, preset);
-      DialStore.updateValue(id, 'amount', 0.5);
+      DialStore.updateValue(id, 'amount', 0.5, { source: 'user' });
       DialStore.clearActivePreset(id);
       assert.equal(DialStore.getValue(id, 'amount'), 0.5);
     } finally { DialStore.unregisterPanel(id); }
@@ -590,7 +590,7 @@ describe('DialStore config lifecycle', () => {
     try {
       DialStore.registerPanel(id, 'Config', config);
       DialStore.updateTransitionMode(id, 'enter', 'easing');
-      DialStore.updateValue(id, 'enter', easing);
+      DialStore.updateValue(id, 'enter', easing, { source: 'user' });
       // A host renders again: same config, same panel.
       DialStore.updatePanel(id, 'Config', config);
       assert.deepEqual(DialStore.getValue(id, 'enter'), easing);
@@ -608,11 +608,11 @@ describe('DialStore config lifecycle', () => {
     try {
       DialStore.registerPanel(id, 'Config', config);
       assert.equal(DialStore.getTransitionMode(id, 'enter'), 'simple');
-      DialStore.updateValue(id, 'enter', { type: 'easing', duration: 0.4, ease: [0.4, 0, 0.2, 1] });
+      DialStore.updateValue(id, 'enter', { type: 'easing', duration: 0.4, ease: [0.4, 0, 0.2, 1] }, { source: 'user' });
       assert.equal(DialStore.getTransitionMode(id, 'enter'), 'easing');
-      DialStore.updateValue(id, 'enter', { type: 'spring', stiffness: 300, damping: 20, mass: 1 });
+      DialStore.updateValue(id, 'enter', { type: 'spring', stiffness: 300, damping: 20, mass: 1 }, { source: 'user' });
       assert.equal(DialStore.getTransitionMode(id, 'enter'), 'advanced');
-      DialStore.updateValue(id, 'enter', { type: 'spring', visualDuration: 0.5, bounce: 0.1 });
+      DialStore.updateValue(id, 'enter', { type: 'spring', visualDuration: 0.5, bounce: 0.1 }, { source: 'user' });
       assert.equal(DialStore.getTransitionMode(id, 'enter'), 'simple');
     } finally { DialStore.unregisterPanel(id); }
   });

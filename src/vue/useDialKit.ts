@@ -1,5 +1,6 @@
 import { computed, onMounted, onUnmounted, shallowRef, watch, type ComputedRef } from 'vue';
 import { DialStore, flattenDialValueUpdates, resolveDialValues } from '../store/DialStore';
+import type { WriteOptions } from '../store/DialStore';
 import type {
   DialConfig,
   DialKitPersistOptions,
@@ -19,9 +20,9 @@ export interface UseDialOptions {
 
 export interface DialKitController<T extends DialConfig> {
   values: ComputedRef<ResolvedValues<T>>;
-  setValue: (path: string, value: DialValue) => void;
-  setValues: (values: DialKitValueUpdates<T>) => void;
-  resetValues: () => void;
+  setValue: (path: string, value: DialValue, options?: WriteOptions) => void;
+  setValues: (values: DialKitValueUpdates<T>, options?: WriteOptions) => void;
+  resetValues: (options?: WriteOptions) => void;
   setOpen: (open: boolean) => void;
   getOpen: () => boolean | undefined;
   getValues: () => ResolvedValues<T>;
@@ -96,14 +97,14 @@ export function useDialKitController<T extends DialConfig>(
     values,
     setOpen(open) { DialStore.setPanelOpen(panelId, open); },
     getOpen() { return DialStore.getPanelOpen(panelId); },
-    setValue(path, value) {
-      DialStore.updateValue(panelId, path, value);
+    setValue(path, value, options) {
+      DialStore.updateValue(panelId, path, value, options);
     },
-    setValues(nextValues) {
-      DialStore.updateValues(panelId, flattenDialValueUpdates(config, nextValues));
+    setValues(nextValues, options) {
+      DialStore.updateValues(panelId, flattenDialValueUpdates(config, nextValues), options);
     },
-    resetValues() {
-      DialStore.resetValues(panelId);
+    resetValues(options) {
+      DialStore.resetValues(panelId, options);
     },
     getValues() {
       return resolveDialValues(config, DialStore.getValues(panelId));

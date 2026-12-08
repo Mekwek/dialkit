@@ -97,4 +97,8 @@ export type {
   VisibleWhenValue,
   ControlWithVisibility,
   ShortcutConfig,
+  WriteSource,
+  WriteOptions,
+  UserChange,
+  UserChangeListener,
 } from '../store/DialStore';

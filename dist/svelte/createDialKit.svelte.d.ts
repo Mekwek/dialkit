@@ -1,4 +1,4 @@
-import type { DialConfig, DialKitPersistOptions, DialKitValueUpdates, DialValue, ResolvedValues, ShortcutConfig } from 'dialkit/store';
+import type { DialConfig, DialKitPersistOptions, DialKitValueUpdates, DialValue, ResolvedValues, ShortcutConfig, WriteOptions } from 'dialkit/store';
 export interface CreateDialOptions {
     id?: string;
     defaultCollapsed?: boolean;
@@ -9,9 +9,9 @@ export interface CreateDialOptions {
 export type DialKitValues<T> = T;
 export interface DialKitController<T extends DialConfig> {
     values: DialKitValues<ResolvedValues<T>>;
-    setValue: (path: string, value: DialValue) => void;
-    setValues: (values: DialKitValueUpdates<T>) => void;
-    resetValues: () => void;
+    setValue: (path: string, value: DialValue, options?: WriteOptions) => void;
+    setValues: (values: DialKitValueUpdates<T>, options?: WriteOptions) => void;
+    resetValues: (options?: WriteOptions) => void;
     setOpen: (open: boolean) => void;
     getOpen: () => boolean | undefined;
     getValues: () => ResolvedValues<T>;

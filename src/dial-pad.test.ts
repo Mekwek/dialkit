@@ -124,18 +124,18 @@ describe('DialPad', () => {
       DialStore.registerPanel(id, 'Pad', config);
       const updates: DialPadValue[] = [];
       const unsubscribe = DialStore.subscribe(id, () => updates.push(DialStore.getValue(id, 'position') as DialPadValue));
-      DialStore.updateValues(id, flattenDialValueUpdates(config, { position: { x: 0.8, y: -0.6 } }));
+      DialStore.updateValues(id, flattenDialValueUpdates(config, { position: { x: 0.8, y: -0.6 } }), { source: 'user' });
       unsubscribe();
       assert.deepEqual(updates, [{ x: 0.8, y: -0.6 }]);
       const preset = DialStore.savePreset(id, 'Offset');
       DialStore.clearActivePreset(id);
-      DialStore.updateValue(id, 'position', { x: -0.2, y: 0.5 });
+      DialStore.updateValue(id, 'position', { x: -0.2, y: 0.5 }, { source: 'user' });
       DialStore.loadPreset(id, preset);
       assert.deepEqual(DialStore.getValue(id, 'position'), { x: 0.8, y: -0.6 });
       const next = { position: { type: 'pad', x: [0.1, -0.5, 0.5, 0.1], y: [0.2, 0, 1, 0.1] } } satisfies DialConfig;
       DialStore.updatePanel(id, 'Updated pad', next);
       assert.deepEqual(DialStore.getValue(id, 'position'), { x: 0.5, y: 0 });
-      DialStore.updateValue(id, 'position', { x: 90, y: 0.26 });
+      DialStore.updateValue(id, 'position', { x: 90, y: 0.26 }, { source: 'user' });
       assert.deepEqual(DialStore.getValue(id, 'position'), { x: 0.5, y: 0.3 });
       DialStore.resetValues(id);
       assert.deepEqual(DialStore.getValue(id, 'position'), { x: 0.1, y: 0.2 });
@@ -157,7 +157,7 @@ describe('DialPad', () => {
     const options = { persist: { key: 'pad-test-storage' } };
     try {
       DialStore.registerPanel('pad-persist-source', 'Pad', config, undefined, options);
-      DialStore.updateValue('pad-persist-source', 'position', { x: -0.75, y: 0.25 });
+      DialStore.updateValue('pad-persist-source', 'position', { x: -0.75, y: 0.25 }, { source: 'user' });
       DialStore.savePreset('pad-persist-source', 'Saved');
       DialStore.unregisterPanel('pad-persist-source');
       DialStore.registerPanel('pad-persist-restored', 'Pad', config, undefined, options);
@@ -197,7 +197,7 @@ describe('DialPad', () => {
       assert.deepEqual(folder.padGroup, { labels: { x: 'H', y: 'V' }, dragLabels: true, mapping: 'centered' });
       assert.deepEqual(folder.children!.map((child) => child.path), ['spread.h', 'spread.v']);
       assert.equal(DialStore.getResetValue(id, 'spread.h'), 1);
-      DialStore.updateValues(id, { 'spread.h': 2, 'spread.v': 0.5 });
+      DialStore.updateValues(id, { 'spread.h': 2, 'spread.v': 0.5 }, { source: 'user' });
       assert.deepEqual([DialStore.getValue(id, 'spread.h'), DialStore.getValue(id, 'spread.v')], [2, 0.5]);
       assert.deepEqual(resolveDialValues(config, DialStore.getValues(id)), { spread: { h: 2, v: 0.5 } });
     } finally {

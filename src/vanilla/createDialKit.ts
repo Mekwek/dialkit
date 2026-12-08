@@ -1,5 +1,5 @@
 import { DialStore, flattenDialValueUpdates, resolveDialValues } from '../store/DialStore';
-import type { DialConfig, DialKitPersistOptions, DialKitValueUpdates, DialValue, ResolvedValues, ShortcutConfig } from '../store/DialStore';
+import type { DialConfig, DialKitPersistOptions, DialKitValueUpdates, DialValue, ResolvedValues, ShortcutConfig, WriteOptions } from '../store/DialStore';
 export interface CreateDialOptions {
   id?: string;
   defaultCollapsed?: boolean;
@@ -11,9 +11,9 @@ export interface DialKitController<T extends DialConfig> {
   readonly id: string;
   readonly values: ResolvedValues<T>;
   getValues(): ResolvedValues<T>;
-  setValue(path: string, value: DialValue): void;
-  setValues(values: DialKitValueUpdates<T>): void;
-  resetValues(): void;
+  setValue(path: string, value: DialValue, options?: WriteOptions): void;
+  setValues(values: DialKitValueUpdates<T>, options?: WriteOptions): void;
+  resetValues(options?: WriteOptions): void;
   setOpen(open: boolean): void;
   getOpen(): boolean | undefined;
   /** Called immediately by default, then whenever the panel changes. */
@@ -39,17 +39,17 @@ export function createDialKit<T extends DialConfig>(name: string, config: T, opt
       return getValues();
     },
     getValues,
-    setValue(path, value) {
+    setValue(path, value, options) {
       if (!destroyed)
-        DialStore.updateValue(id, path, value);
+        DialStore.updateValue(id, path, value, options);
     },
-    setValues(values) {
+    setValues(values, options) {
       if (!destroyed)
-        DialStore.updateValues(id, flattenDialValueUpdates(currentConfig, values));
+        DialStore.updateValues(id, flattenDialValueUpdates(currentConfig, values), options);
     },
-    resetValues() {
+    resetValues(options) {
       if (!destroyed)
-        DialStore.resetValues(id);
+        DialStore.resetValues(id, options);
     },
     setOpen(open) {
       if (!destroyed)

@@ -72,7 +72,7 @@ describe('version actions', () => {
     try {
       const version = DialStore.saveNewPreset(id);
       DialStore.setPresetLocked(id, version, true);
-      DialStore.updateValue(id, 'amount', 42);
+      DialStore.updateValue(id, 'amount', 42, { source: 'user' });
       assert.equal(DialStore.getValues(id).amount, 42);
       assert.equal(DialStore.getPresets(id)[0].values.amount, 1);
       DialStore.deletePreset(id, version);
@@ -85,7 +85,7 @@ describe('version actions', () => {
       assert.equal(DialStore.getValues(id).amount, 1);
 
       DialStore.setPresetLocked(id, version, false);
-      DialStore.updateValue(id, 'amount', 7);
+      DialStore.updateValue(id, 'amount', 7, { source: 'user' });
       assert.equal(DialStore.getPresets(id)[0].values.amount, 7);
       DialStore.deletePreset(id, version);
       assert.equal(DialStore.getPresets(id).length, 0);

@@ -2,6 +2,7 @@ import { onMount, onCleanup, createUniqueId, type Accessor } from 'solid-js';
 import { isServer } from 'solid-js/web';
 import { createStore, reconcile } from 'solid-js/store';
 import { DialStore, flattenDialValueUpdates, resolveDialValues } from '../store/DialStore';
+import type { WriteOptions } from '../store/DialStore';
 import type {
   DialConfig,
   DialKitPersistOptions,
@@ -21,9 +22,9 @@ export interface CreateDialOptions {
 
 export interface DialKitController<T extends DialConfig> {
   values: Accessor<ResolvedValues<T>>;
-  setValue: (path: string, value: DialValue) => void;
-  setValues: (values: DialKitValueUpdates<T>) => void;
-  resetValues: () => void;
+  setValue: (path: string, value: DialValue, options?: WriteOptions) => void;
+  setValues: (values: DialKitValueUpdates<T>, options?: WriteOptions) => void;
+  resetValues: (options?: WriteOptions) => void;
   setOpen: (open: boolean) => void;
   getOpen: () => boolean | undefined;
   getValues: () => ResolvedValues<T>;
@@ -84,14 +85,14 @@ export function createDialKitController<T extends DialConfig>(
     values: () => values,
     setOpen(open) { DialStore.setPanelOpen(panelId, open); },
     getOpen() { return DialStore.getPanelOpen(panelId); },
-    setValue(path, value) {
-      DialStore.updateValue(panelId, path, value);
+    setValue(path, value, options) {
+      DialStore.updateValue(panelId, path, value, options);
     },
-    setValues(nextValues) {
-      DialStore.updateValues(panelId, flattenDialValueUpdates(config, nextValues));
+    setValues(nextValues, options) {
+      DialStore.updateValues(panelId, flattenDialValueUpdates(config, nextValues), options);
     },
-    resetValues() {
-      DialStore.resetValues(panelId);
+    resetValues(options) {
+      DialStore.resetValues(panelId, options);
     },
     getValues() {
       return resolveDialValues(config, DialStore.getValues(panelId));

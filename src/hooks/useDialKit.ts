@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { DialStore, flattenDialValueUpdates, resolveDialValues } from '../store/DialStore';
+import type { WriteOptions } from '../store/DialStore';
 import type {
   DialConfig,
   DialKitPersistOptions,
@@ -85,9 +86,9 @@ export interface UseDialOptions extends PresetOptions {
 
 export interface DialKitController<T extends DialConfig> {
   values: ResolvedValues<T>;
-  setValue: (path: string, value: DialValue) => void;
-  setValues: (values: DialKitValueUpdates<T>) => void;
-  resetValues: () => void;
+  setValue: (path: string, value: DialValue, options?: WriteOptions) => void;
+  setValues: (values: DialKitValueUpdates<T>, options?: WriteOptions) => void;
+  resetValues: (options?: WriteOptions) => void;
   setOpen: (open: boolean) => void;
   getOpen: () => boolean | undefined;
   getValues: () => ResolvedValues<T>;
@@ -163,21 +164,21 @@ export function useDialKitController<T extends DialConfig>(
   );
 
   const setValue = useCallback(
-    (path: string, value: DialValue) => {
-      DialStore.updateValue(panelId, path, value);
+    (path: string, value: DialValue, options?: WriteOptions) => {
+      DialStore.updateValue(panelId, path, value, options);
     },
     [panelId]
   );
 
   const setValues = useCallback(
-    (nextValues: DialKitValueUpdates<T>) => {
-      DialStore.updateValues(panelId, flattenDialValueUpdates(configRef.current, nextValues));
+    (nextValues: DialKitValueUpdates<T>, options?: WriteOptions) => {
+      DialStore.updateValues(panelId, flattenDialValueUpdates(configRef.current, nextValues), options);
     },
     [panelId]
   );
 
-  const resetValues = useCallback(() => {
-    DialStore.resetValues(panelId);
+  const resetValues = useCallback((options?: WriteOptions) => {
+    DialStore.resetValues(panelId, options);
   }, [panelId]);
 
   const getValues = useCallback(

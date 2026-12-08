@@ -83,7 +83,7 @@ export function ShortcutListener({ children }: { children: React.ReactNode }) {
         // Toggle: flip on first keydown only (not on key repeat)
         if (!wasAlreadyHeld && target.control.type === 'toggle') {
           const currentValue = DialStore.getValue(target.panelId, target.path) as boolean;
-          DialStore.updateValue(target.panelId, target.path, !currentValue);
+          DialStore.updateValue(target.panelId, target.path, !currentValue, { source: 'user' });
         }
       }
 

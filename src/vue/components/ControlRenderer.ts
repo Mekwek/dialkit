@@ -52,7 +52,7 @@ export const ControlRenderer = defineComponent({
       changed: DialStore.isFolderChanged(props.panelId, control.path),
       onReset: () => {
         resetCount.value++;
-        DialStore.resetFolder(props.panelId, control.path);
+        DialStore.resetFolder(props.panelId, control.path, { source: 'user' });
       },
     } : {};
     const renderControls = (controls: ControlMeta[], topLevel = false) => props.animateControls
@@ -85,7 +85,7 @@ export const ControlRenderer = defineComponent({
             shortcut: control.shortcut,
             shortcutActive: shortcut?.activePanelId.value === props.panelId && shortcut.activePath.value === control.path,
             resetCount: resetCount.value,
-            onChange: (next: number) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: number) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
           });
         case 'toggle':
           return h(Toggle, {
@@ -95,7 +95,7 @@ export const ControlRenderer = defineComponent({
             checked: value as boolean,
             shortcut: control.shortcut,
             shortcutActive: shortcut?.activePanelId.value === props.panelId && shortcut.activePath.value === control.path,
-            onChange: (next: boolean) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: boolean) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
           });
         case 'spring':
           return h(SpringControl, {
@@ -105,7 +105,7 @@ export const ControlRenderer = defineComponent({
             label: control.label,
             hint: control.hint,
             spring: value as SpringConfig,
-            onChange: (next: SpringConfig) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: SpringConfig) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
             ...resetProps(control),
           });
         case 'transition':
@@ -117,7 +117,7 @@ export const ControlRenderer = defineComponent({
             hint: control.hint,
             value: value as TransitionConfig,
             durationControl: props.transitionDuration,
-            onChange: (next: TransitionConfig) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: TransitionConfig) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
             ...resetProps(control),
           });
         case 'folder': {
@@ -129,7 +129,7 @@ export const ControlRenderer = defineComponent({
               values: props.values,
               defaults: DialStore.getDefaultValues(props.panelId),
               hint: control.hint,
-              onChange: (next: Record<string, DialValue>) => DialStore.updateValues(props.panelId, next),
+              onChange: (next: Record<string, DialValue>) => DialStore.updateValues(props.panelId, next, { source: 'user' }),
             });
           }
           // Accordion mode controls top-level folders; nested folders keep their own state.
@@ -153,7 +153,7 @@ export const ControlRenderer = defineComponent({
             hint: control.hint,
             value: value as string,
             placeholder: control.placeholder,
-            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
           });
         case 'select':
           return h(SelectControl, {
@@ -164,7 +164,7 @@ export const ControlRenderer = defineComponent({
             options: control.options ?? [],
             display: control.display,
             hideLabel: control.hideLabel,
-            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
           });
         case 'color':
           return h(ColorControl, {
@@ -172,7 +172,7 @@ export const ControlRenderer = defineComponent({
             label: control.label,
             hint: control.hint,
             value: value as string,
-            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
           });
         case 'image':
           return h(ImageControl, {
@@ -181,7 +181,7 @@ export const ControlRenderer = defineComponent({
             label: control.label,
             hint: control.hint,
             value: value as string,
-            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
           });
         case 'pad':
           return h(DialPad, {
@@ -194,7 +194,7 @@ export const ControlRenderer = defineComponent({
             labels: control.pad?.labels,
             hideLabel: control.pad?.hideLabel,
             dragLabels: control.pad?.dragLabels,
-            onChange: (next: DialPadValue) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: DialPadValue) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
           });
         case 'background':
           return h(Folder, {
@@ -210,7 +210,7 @@ export const ControlRenderer = defineComponent({
               label: control.label,
               value: value as BackgroundValue,
               upload: control.background?.upload,
-              onChange: (next: BackgroundValue) => DialStore.updateValue(props.panelId, control.path, next),
+              onChange: (next: BackgroundValue) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
             }),
           });
         case 'anchor':
@@ -219,7 +219,7 @@ export const ControlRenderer = defineComponent({
             label: control.label,
             hint: control.hint,
             value: value as AnchorValue,
-            onChange: (next: AnchorValue) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: AnchorValue) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
           });
         case 'pictures':
           return h(PictureListControl, {

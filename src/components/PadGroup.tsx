@@ -45,7 +45,7 @@ export function PadGroup({ panelId, control, values }: PadGroupProps) {
       mapping={options.mapping}
       hideLabel={options.hideLabel}
       dragLabels={options.dragLabels}
-      onChange={(next) => DialStore.updateValues(panelId, { [x.path]: next.x, [y.path]: next.y })}
+      onChange={(next) => DialStore.updateValues(panelId, { [x.path]: next.x, [y.path]: next.y }, { source: 'user' })}
     />
   );
 }
