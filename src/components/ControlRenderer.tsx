@@ -197,6 +197,20 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
       );
 
     case 'select':
+      if (control.multiple) {
+        return (
+          <SelectControl
+            key={control.path}
+            label={control.label}
+            hint={control.hint}
+            multiple
+            value={Array.isArray(value) ? value : []}
+            options={control.options ?? []}
+            onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+            display={control.display === 'rows' ? 'rows' : undefined}
+          />
+        );
+      }
       return (
         <SelectControl
           key={control.path}
@@ -205,7 +219,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           value={value as string}
           options={control.options ?? []}
           onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
-          display={control.display}
+          display={control.display === 'rows' ? undefined : control.display}
           hideLabel={control.hideLabel}
           add={control.add ? { ...control.add, onClick: () => DialStore.triggerAction(panelId, `${control.path}.add`) } : undefined}
         />

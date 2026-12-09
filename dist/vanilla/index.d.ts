@@ -319,10 +319,13 @@ type SelectOption = string | {
     label: string;
     icon?: string | string[];
     iconSize?: 16 | 24;
+    /** Multiple select with `display: 'rows'`: the row the option is listed in. */
+    group?: string;
 };
-type SelectConfig = {
+type SingleSelectConfig = {
     type: 'select';
     options: SelectOption[];
+    multiple?: false;
     default?: string;
     /** `'segmented'` shows every option in one row instead of a dropdown. */
     display?: 'dropdown' | 'segmented';
@@ -335,6 +338,25 @@ type SelectConfig = {
      */
     add?: SelectAddConfig;
 };
+/**
+ * A select whose value is every ticked option value, in the order they were
+ * ticked. The app owns which values are valid: a stored value is kept even
+ * when its options are not (yet) listed.
+ */
+type MultiSelectConfig = {
+    type: 'select';
+    options: SelectOption[];
+    multiple: true;
+    /** Defaults to `[]`, which shows as "All". */
+    default?: string[];
+    /**
+     * `'rows'` shows one dropdown row per option `group`, in the order the
+     * groups first appear in `options`. Options without a group share a row
+     * named by the control's label. All rows write the one value.
+     */
+    display?: 'dropdown' | 'rows';
+};
+type SelectConfig = SingleSelectConfig | MultiSelectConfig;
 type SelectAddConfig = {
     label: string;
     hint?: string;
@@ -359,7 +381,7 @@ type TextConfig = {
     default?: string;
     placeholder?: string;
 };
-type DialValue = number | boolean | string | SpringConfig | EasingConfig | ActionConfig | SelectConfig | ColorConfig | ImageConfig | TextConfig | DialPadConfig | DialPadValue | BackgroundConfig | BackgroundValue | AnchorConfig | AnchorValue | LayersConfig | LayersValue | PicturesConfig | null;
+type DialValue = number | boolean | string | string[] | SpringConfig | EasingConfig | ActionConfig | SelectConfig | ColorConfig | ImageConfig | TextConfig | DialPadConfig | DialPadValue | BackgroundConfig | BackgroundValue | AnchorConfig | AnchorValue | LayersConfig | LayersValue | PicturesConfig | null;
 /**
  * Folder keys that configure the folder instead of adding a control:
  * `_collapsed`, `_fields`, `_reset`, `_hints` (a sentence per child key),
@@ -388,8 +410,10 @@ type InlineLabelsConfig = Record<string, string>;
  */
 type PadGroupConfig = Pick<DialPadConfig, 'labels' | 'mapping' | 'hideLabel' | 'dragLabels'>;
 type FolderMetaKey = (typeof FOLDER_META_KEYS)[number];
+/** A multiple select's `string[]` is a value, never a config entry. */
+type DialConfigValue = Exclude<DialValue, string[]>;
 type DialConfig = {
-    [key: string]: DialValue | [number, number, number, number?, string?] | DialConfig | ControlWithVisibility;
+    [key: string]: DialConfigValue | [number, number, number, number?, string?] | DialConfig | ControlWithVisibility;
 };
 type VisibleWhenValue = string | number | boolean;
 /** Shows a control only while another control in the same panel has (`is`) or lacks (`not`) one of the given values. */
@@ -403,7 +427,7 @@ type VisibleWhen = {
     not: VisibleWhenValue | VisibleWhenValue[];
     is?: never;
 });
-type ControlWithVisibility<T = DialValue | [number, number, number, number?, string?] | DialConfig> = {
+type ControlWithVisibility<T = DialConfigValue | [number, number, number, number?, string?] | DialConfig> = {
     value: T;
     visibleWhen: VisibleWhen;
 };
@@ -416,12 +440,12 @@ type AnchorConfigValue<C> = C extends {
 type ResolvedValues<T extends DialConfig> = {
     [K in keyof T as K extends FolderMetaKey ? never : K]: T[K] extends ControlWithVisibility<infer U extends DialConfig[string]> ? ResolvedValues<{
         value: U;
-    }>['value'] : T[K] extends [number, number, number, number?, string?] ? number : T[K] extends SpringConfig ? TransitionConfig : T[K] extends EasingConfig ? TransitionConfig : T[K] extends SelectConfig ? string : T[K] extends ColorConfig | ImageConfig ? string : T[K] extends TextConfig ? string : T[K] extends DialPadConfig ? DialPadValue : T[K] extends BackgroundConfig ? BackgroundValue : T[K] extends AnchorConfig ? AnchorConfigValue<T[K]> : T[K] extends LayersConfig ? LayersValue : T[K] extends PicturesConfig ? PicturesValue : T[K] extends DialConfig ? ResolvedValues<T[K]> : T[K];
+    }>['value'] : T[K] extends [number, number, number, number?, string?] ? number : T[K] extends SpringConfig ? TransitionConfig : T[K] extends EasingConfig ? TransitionConfig : T[K] extends MultiSelectConfig ? string[] : T[K] extends SelectConfig ? string : T[K] extends ColorConfig | ImageConfig ? string : T[K] extends TextConfig ? string : T[K] extends DialPadConfig ? DialPadValue : T[K] extends BackgroundConfig ? BackgroundValue : T[K] extends AnchorConfig ? AnchorConfigValue<T[K]> : T[K] extends LayersConfig ? LayersValue : T[K] extends PicturesConfig ? PicturesValue : T[K] extends DialConfig ? ResolvedValues<T[K]> : T[K];
 };
 type DialKitValueUpdates<T extends DialConfig> = {
     [K in keyof T as K extends FolderMetaKey ? never : K]?: T[K] extends ControlWithVisibility<infer U extends DialConfig[string]> ? DialKitValueUpdates<{
         value: U;
-    }>['value'] : T[K] extends [number, number, number, number?, string?] ? number : T[K] extends SpringConfig | EasingConfig ? TransitionConfig : T[K] extends ActionConfig ? never : T[K] extends SelectConfig | ColorConfig | ImageConfig | TextConfig ? string : T[K] extends DialPadConfig ? DialPadValue : T[K] extends BackgroundConfig ? BackgroundValueUpdate : T[K] extends AnchorConfig ? AnchorConfigValue<T[K]> : T[K] extends LayersConfig ? LayersValue : T[K] extends PicturesConfig ? PicturesValue : T[K] extends DialConfig ? DialKitValueUpdates<T[K]> : T[K];
+    }>['value'] : T[K] extends [number, number, number, number?, string?] ? number : T[K] extends SpringConfig | EasingConfig ? TransitionConfig : T[K] extends ActionConfig ? never : T[K] extends MultiSelectConfig ? string[] : T[K] extends SelectConfig | ColorConfig | ImageConfig | TextConfig ? string : T[K] extends DialPadConfig ? DialPadValue : T[K] extends BackgroundConfig ? BackgroundValueUpdate : T[K] extends AnchorConfig ? AnchorConfigValue<T[K]> : T[K] extends LayersConfig ? LayersValue : T[K] extends PicturesConfig ? PicturesValue : T[K] extends DialConfig ? DialKitValueUpdates<T[K]> : T[K];
 };
 type ShortcutMode = 'fine' | 'normal' | 'coarse';
 type ShortcutInteraction = 'scroll' | 'drag' | 'move' | 'scroll-only';
@@ -458,6 +482,8 @@ type ControlMeta = {
     options?: SelectOption[];
     display?: SelectConfig['display'];
     hideLabel?: boolean;
+    /** Select only: the value is a `string[]` of ticked options. See {@link MultiSelectConfig}. */
+    multiple?: boolean;
     /** Select only: the dropdown's add row. See `SelectConfig.add`. */
     add?: SelectAddConfig;
     placeholder?: string;

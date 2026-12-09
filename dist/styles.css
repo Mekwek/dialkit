@@ -1958,6 +1958,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   width: 100%;
   height: var(--dial-row-height);
   padding: 0 12px;
@@ -1984,14 +1985,17 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--dial-text-label);
-  flex-shrink: 0;
+  flex: none;
+  white-space: nowrap;
   transform: translateY(-0.5px);
 }
 
+/* Shrinks before the label does; a long value ends in an ellipsis. */
 .dialkit-select-right {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .dialkit-select-value {
@@ -2065,6 +2069,13 @@
 .dialkit-select-add-option { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; position: relative; }
 .dialkit-select-add-option svg { flex: none; width: 14px; height: 14px; }
 .dialkit-select-add-option::after { content: ''; position: absolute; left: 4px; right: 4px; bottom: -3px; height: 1px; background: var(--dial-border); }
+
+/* A multiple select (MultiSelectConfig): a ticked option shows a check on its right. */
+.dialkit-select-check-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dialkit-select-check { flex: none; width: 14px; height: 14px; }
+
+/* A multiple select with display: 'rows': one select row per option group. */
+.dialkit-select-rows { display: flex; flex-direction: column; gap: var(--dial-row-gap); }
 
 /* Image selector: shared by React, Solid, Vue, and Svelte. */
 .dialkit-image-control {

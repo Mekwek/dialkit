@@ -89,6 +89,8 @@ export type {
   TransitionConfig,
   ActionConfig,
   SelectConfig,
+  SingleSelectConfig,
+  MultiSelectConfig,
   SelectOption,
   ColorConfig,
   ImageConfig,

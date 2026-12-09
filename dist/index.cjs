@@ -1150,7 +1150,7 @@ function isLeafConfigValue(value) {
 }
 function configDefaultValue(value) {
   if (Array.isArray(value)) return value[0];
-  if (isSelectConfigValue(value)) return value.default ?? getFirstOptionValue(value.options);
+  if (isSelectConfigValue(value)) return value.multiple ? value.default ?? [] : value.default ?? getFirstOptionValue(value.options);
   if (isColorConfigValue(value)) return value.default ?? "#000000";
   if (isImageConfigValue(value)) return value.default ?? getFirstOptionValue(value.options ?? []);
   if (isTextConfigValue(value)) return value.default ?? "";
@@ -2301,7 +2301,7 @@ var DialStoreClass = class {
         } else if (isActionConfigValue(value)) {
           control = { type: "action", path, label: value.label || label };
         } else if (isSelectConfigValue(value)) {
-          control = { type: "select", path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...value.add ? { add: value.add } : {} };
+          control = value.multiple ? { type: "select", path, label, options: value.options, display: value.display, multiple: true } : { type: "select", path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...value.add ? { add: value.add } : {} };
         } else if (isColorConfigValue(value)) {
           control = { type: "color", path, label };
         } else if (isImageConfigValue(value)) {
@@ -2442,6 +2442,9 @@ var DialStoreClass = class {
       case "background":
         return normalizeBackgroundValue(existingValue, defaultValue);
       case "select": {
+        if (control.multiple) {
+          return Array.isArray(existingValue) && existingValue.every((item) => typeof item === "string") ? existingValue : defaultValue;
+        }
         if (typeof existingValue !== "string") {
           return defaultValue;
         }
@@ -6259,6 +6262,7 @@ function observeDropdownKeyboard(trigger, getPopup, close2, kind = "select") {
     };
     const click = (event) => {
       const target = event.target.closest(selector);
+      if (popup.getAttribute("aria-multiselectable") === "true") return;
       if (target && (target.classList.contains("dialkit-preset-lock") || !target.closest(".dialkit-preset-actions"))) restore();
     };
     const focusin = (event) => {
@@ -6332,8 +6336,32 @@ function normalizeOptions(options) {
     (opt) => typeof opt === "string" ? { value: opt, label: toTitleCase(opt) } : opt
   );
 }
+function selectRows(options, label, byGroup) {
+  const rows2 = /* @__PURE__ */ new Map();
+  for (const option of options) {
+    const { value, label: optionLabel, group } = typeof option === "string" ? { value: option, label: option, group: void 0 } : option;
+    const key = byGroup && group !== void 0 ? `group:${group}` : "";
+    let row = rows2.get(key);
+    if (!row) rows2.set(key, row = { key, label: key ? group : label, options: [] });
+    row.options.push({ value, label: optionLabel });
+  }
+  return rows2.size ? [...rows2.values()] : [{ key: "", label, options: [] }];
+}
+function toggleSelectValue(value, option) {
+  return value.includes(option) ? value.filter((item) => item !== option) : [...value, option];
+}
+function clearSelectRow(value, row) {
+  const own = new Set(row.options.map((option) => option.value));
+  return value.filter((item) => !own.has(item));
+}
+function selectRowText(value, row) {
+  const ticked = row.options.filter((option) => value.includes(option.value)).map((option) => option.label);
+  if (!ticked.length) return "All";
+  return ticked.length <= 2 ? ticked.join(", ") : `${ticked.slice(0, 2).join(", ")} +${ticked.length - 2}`;
+}
 function SelectControl(props) {
-  useHints(!!props.hint || !!props.add?.hint);
+  useHints(!!props.hint || !props.multiple && !!props.add?.hint);
+  if (props.multiple) return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(MultiSelect, { ...props });
   return props.display === "segmented" ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(SegmentedSelect, { ...props }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(SelectDropdown, { ...props });
 }
 function SegmentedSelect({ label, value, options, onChange, hideLabel, hint: hint2 }) {
@@ -6352,20 +6380,102 @@ function SegmentedSelect({ label, value, options, onChange, hideLabel, hint: hin
 }
 function SelectDropdown({ label, value, options, onChange, hint: hint2, add }) {
   const [isOpen, setIsOpen] = (0, import_react16.useState)(false);
+  const normalized = normalizeOptions(options);
+  const selectedOption = normalized.find((o) => o.value === value);
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+    DropdownRow,
+    {
+      label,
+      valueText: selectedOption?.label ?? value,
+      open: isOpen,
+      onOpenChange: setIsOpen,
+      rows: normalized.length + (add ? 1 : 0),
+      disabled: !options.length && !add,
+      hint: hint2,
+      children: [
+        add && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+          "button",
+          {
+            type: "button",
+            className: "dialkit-select-option dialkit-select-add-option",
+            "data-hint": add.hint,
+            onClick: () => {
+              setIsOpen(false);
+              add.onClick();
+            },
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: ICON_PLUS.map((d) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("path", { d }, d)) }),
+              add.label
+            ]
+          }
+        ),
+        normalized.map((option) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+          "button",
+          {
+            className: "dialkit-select-option",
+            "data-selected": String(option.value === value),
+            onClick: () => {
+              onChange(option.value);
+              setIsOpen(false);
+            },
+            children: option.label
+          },
+          option.value
+        ))
+      ]
+    }
+  );
+}
+function MultiSelect({ label, value, options, onChange, display, hint: hint2 }) {
+  const [openRow, setOpenRow] = (0, import_react16.useState)(null);
+  const ticked = Array.isArray(value) ? value : [];
+  const byGroup = display === "rows";
+  const rows2 = selectRows(options, label, byGroup).map((row) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+    DropdownRow,
+    {
+      label: row.label,
+      valueText: selectRowText(ticked, row),
+      open: openRow === row.key,
+      onOpenChange: (open) => setOpenRow((current2) => open ? row.key : current2 === row.key ? null : current2),
+      rows: row.options.length + 1,
+      disabled: !row.options.length,
+      hint: byGroup ? void 0 : hint2,
+      multiple: true,
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(CheckOption, { label: "All", selected: !row.options.some((option) => ticked.includes(option.value)), onClick: () => onChange(clearSelectRow(ticked, row)) }),
+        row.options.map((option) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+          CheckOption,
+          {
+            label: option.label,
+            selected: ticked.includes(option.value),
+            onClick: () => onChange(toggleSelectValue(ticked, option.value))
+          },
+          option.value
+        ))
+      ]
+    },
+    row.key
+  ));
+  return byGroup ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("div", { className: "dialkit-select-rows", "data-hint": hint2, children: rows2 }) : rows2[0];
+}
+function CheckOption({ label, selected, onClick }) {
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("button", { type: "button", className: "dialkit-select-option dialkit-select-check-option", "data-selected": String(selected), onClick, children: [
+    label,
+    selected && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("svg", { className: "dialkit-select-check", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("path", { d: ICON_CHECK }) })
+  ] });
+}
+function DropdownRow({ label, valueText, open: isOpen, onOpenChange: setIsOpen, rows: rows2, disabled, hint: hint2, multiple, children }) {
   const resyncPresence = usePresenceResync();
   const triggerRef = (0, import_react16.useRef)(null);
   const dropdownRef = (0, import_react16.useRef)(null);
   const [portalTarget, setPortalTarget] = (0, import_react16.useState)(null);
   const [pos, setPos] = (0, import_react16.useState)(null);
-  const normalized = normalizeOptions(options);
-  const selectedOption = normalized.find((o) => o.value === value);
   const updatePos = (0, import_react16.useCallback)(() => {
     const el = triggerRef.current;
     if (!el || !portalTarget) return;
-    const rows2 = normalized.length + (add ? 1 : 0);
     const dropdownHeight = dropdownRef.current ? dropdownRef.current.scrollHeight + 2 : 10 + rows2 * 36;
     setPos(getDropdownPosition(el, portalTarget, { dropdownHeight, fixed: true }));
-  }, [normalized.length, add, portalTarget]);
+  }, [rows2, portalTarget]);
   (0, import_react16.useEffect)(() => {
     setPortalTarget(getDialKitPortalRoot(triggerRef.current) ?? document.body);
   }, []);
@@ -6401,12 +6511,12 @@ function SelectDropdown({ label, value, options, onChange, hint: hint2, add }) {
         type: "button",
         "aria-haspopup": "listbox",
         "aria-expanded": isOpen,
-        disabled: !options.length && !add,
+        disabled,
         onKeyDown: (e) => openDropdownOnKey(e, () => setIsOpen(true)),
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dialkit-select-label", children: label }),
           /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dialkit-select-right", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dialkit-select-value", children: selectedOption?.label ?? value }),
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dialkit-select-value", children: valueText }),
             /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
               import_react17.motion.svg,
               {
@@ -6427,11 +6537,12 @@ function SelectDropdown({ label, value, options, onChange, hint: hint2, add }) {
       }
     ),
     portalTarget && (0, import_react_dom.createPortal)(
-      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(import_react17.AnimatePresence, { onExitComplete: resyncPresence, children: isOpen && pos && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(import_react17.AnimatePresence, { onExitComplete: resyncPresence, children: isOpen && pos && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
         import_react17.motion.div,
         {
           ref: dropdownRef,
           className: "dialkit-select-dropdown",
+          "aria-multiselectable": multiple ? "true" : void 0,
           initial: { opacity: 0, y: pos.above ? 8 : -8, scale: 0.95 },
           animate: { opacity: 1, y: 0, scale: 1 },
           exit: { opacity: 0, y: pos.above ? 8 : -8, scale: 0.95 },
@@ -6444,37 +6555,7 @@ function SelectDropdown({ label, value, options, onChange, hint: hint2, add }) {
             maxHeight: pos.maxHeight,
             transformOrigin: pos.above ? "bottom" : "top"
           },
-          children: [
-            add && /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
-              "button",
-              {
-                type: "button",
-                className: "dialkit-select-option dialkit-select-add-option",
-                "data-hint": add.hint,
-                onClick: () => {
-                  setIsOpen(false);
-                  add.onClick();
-                },
-                children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: ICON_PLUS.map((d) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("path", { d }, d)) }),
-                  add.label
-                ]
-              }
-            ),
-            normalized.map((option) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
-              "button",
-              {
-                className: "dialkit-select-option",
-                "data-selected": String(option.value === value),
-                onClick: () => {
-                  onChange(option.value);
-                  setIsOpen(false);
-                },
-                children: option.label
-              },
-              option.value
-            ))
-          ]
+          children
         }
       ) }),
       portalTarget
@@ -11288,6 +11369,21 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "select":
+      if (control.multiple) {
+        return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+          SelectControl,
+          {
+            label: control.label,
+            hint: control.hint,
+            multiple: true,
+            value: Array.isArray(value) ? value : [],
+            options: control.options ?? [],
+            onChange: (v) => DialStore.updateValue(panelId, control.path, v),
+            display: control.display === "rows" ? "rows" : void 0
+          },
+          control.path
+        );
+      }
       return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
         SelectControl,
         {
@@ -11296,7 +11392,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           value,
           options: control.options ?? [],
           onChange: (v) => DialStore.updateValue(panelId, control.path, v),
-          display: control.display,
+          display: control.display === "rows" ? void 0 : control.display,
           hideLabel: control.hideLabel,
           add: control.add ? { ...control.add, onClick: () => DialStore.triggerAction(panelId, `${control.path}.add`) } : void 0
         },

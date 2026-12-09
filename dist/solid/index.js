@@ -1016,7 +1016,7 @@ function isLeafConfigValue(value) {
 }
 function configDefaultValue(value) {
   if (Array.isArray(value)) return value[0];
-  if (isSelectConfigValue(value)) return value.default ?? getFirstOptionValue(value.options);
+  if (isSelectConfigValue(value)) return value.multiple ? value.default ?? [] : value.default ?? getFirstOptionValue(value.options);
   if (isColorConfigValue(value)) return value.default ?? "#000000";
   if (isImageConfigValue(value)) return value.default ?? getFirstOptionValue(value.options ?? []);
   if (isTextConfigValue(value)) return value.default ?? "";
@@ -2167,7 +2167,7 @@ var DialStoreClass = class {
         } else if (isActionConfigValue(value)) {
           control = { type: "action", path, label: value.label || label };
         } else if (isSelectConfigValue(value)) {
-          control = { type: "select", path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...value.add ? { add: value.add } : {} };
+          control = value.multiple ? { type: "select", path, label, options: value.options, display: value.display, multiple: true } : { type: "select", path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...value.add ? { add: value.add } : {} };
         } else if (isColorConfigValue(value)) {
           control = { type: "color", path, label };
         } else if (isImageConfigValue(value)) {
@@ -2308,6 +2308,9 @@ var DialStoreClass = class {
       case "background":
         return normalizeBackgroundValue(existingValue, defaultValue);
       case "select": {
+        if (control.multiple) {
+          return Array.isArray(existingValue) && existingValue.every((item) => typeof item === "string") ? existingValue : defaultValue;
+        }
         if (typeof existingValue !== "string") {
           return defaultValue;
         }
@@ -8008,6 +8011,7 @@ function observeDropdownKeyboard(trigger, getPopup, close2, kind = "select") {
     };
     const click = (event) => {
       const target = event.target.closest(selector);
+      if (popup.getAttribute("aria-multiselectable") === "true") return;
       if (target && (target.classList.contains("dialkit-preset-lock") || !target.closest(".dialkit-preset-actions"))) restore();
     };
     const focusin = (event) => {
@@ -12812,12 +12816,12 @@ function ControlRenderer(props) {
             return control.hint;
           },
           get value() {
-            return value();
+            return _$memo8(() => !!control.multiple)() ? _$memo8(() => !!Array.isArray(value()))() ? value()[0] ?? "" : "" : value();
           },
           get options() {
             return control.options ?? [];
           },
-          onChange: (next) => DialStore.updateValue(props.panelId, control.path, next),
+          onChange: (next) => DialStore.updateValue(props.panelId, control.path, control.multiple ? [next] : next),
           get display() {
             return control.display;
           },

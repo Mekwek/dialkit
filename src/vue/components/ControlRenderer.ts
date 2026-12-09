@@ -156,15 +156,16 @@ export const ControlRenderer = defineComponent({
             onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next),
           });
         case 'select':
+          // Only React draws a multiple select; here it shows as a single select of its first value and a pick stores a one-item list.
           return h(SelectControl, {
             key: control.path,
             label: control.label,
             hint: control.hint,
-            value: value as string,
+            value: control.multiple ? (Array.isArray(value) ? value[0] ?? '' : '') : value as string,
             options: control.options ?? [],
             display: control.display,
             hideLabel: control.hideLabel,
-            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, next),
+            onChange: (next: string) => DialStore.updateValue(props.panelId, control.path, control.multiple ? [next] : next),
           });
         case 'color':
           return h(ColorControl, {

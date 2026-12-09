@@ -149,12 +149,13 @@
     placeholder={control.placeholder}
   />
 {:else if control.type === 'select'}
+  <!-- Only React draws a multiple select; here it shows as a single select of its first value and a pick stores a one-item list. -->
   <SelectControl
     label={control.label}
     hint={control.hint}
-    value={controlValue as string}
+    value={control.multiple ? (Array.isArray(controlValue) ? controlValue[0] ?? '' : '') : controlValue as string}
     options={control.options ?? []}
-    onChange={(v) => DialStore.updateValue(panelId, control.path, v)}
+    onChange={(v) => DialStore.updateValue(panelId, control.path, control.multiple ? [v] : v)}
     display={control.display}
     hideLabel={control.hideLabel}
   />

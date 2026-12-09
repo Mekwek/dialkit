@@ -106,6 +106,8 @@ export function observeDropdownKeyboard(trigger: HTMLElement, getPopup: () => HT
     };
     const click = (event: MouseEvent) => {
       const target = (event.target as HTMLElement).closest(selector);
+      // A multiple select stays open on a pick, so focus stays on the option.
+      if (popup.getAttribute('aria-multiselectable') === 'true') return;
       // Picking a version or switching a lock hands focus back to the menu button; rename and delete keep it in the menu.
       if (target && (target.classList.contains('dialkit-preset-lock') || !target.closest('.dialkit-preset-actions'))) restore();
     };

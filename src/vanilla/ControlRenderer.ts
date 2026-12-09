@@ -100,7 +100,8 @@ export function mountControlRenderer(host: HTMLElement, initial: ControlRenderer
         mount(mountTextControl, () => ({ label: control.label, hint: control.hint, value: value() as string, placeholder: control.placeholder, onChange: change }));
         break;
       case 'select':
-        mount(mountSelectControl, () => ({ label: control.label, hint: control.hint, value: value() as string, options: control.options ?? [], display: control.display, hideLabel: control.hideLabel, onChange: change }));
+        // Only React draws a multiple select; here it shows as a single select of its first value and a pick stores a one-item list.
+        mount(mountSelectControl, () => ({ label: control.label, hint: control.hint, value: control.multiple ? (Array.isArray(value()) ? (value() as string[])[0] ?? '' : '') : value() as string, options: control.options ?? [], display: control.display, hideLabel: control.hideLabel, onChange: next => change(control.multiple ? [next] : next) }));
         break;
       case 'color':
         mount(mountColorControl, () => ({ label: control.label, hint: control.hint, value: value() as string, onChange: change }));

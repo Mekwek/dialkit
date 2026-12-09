@@ -512,7 +512,7 @@ function isLeafConfigValue(value) {
 }
 function configDefaultValue(value) {
   if (Array.isArray(value)) return value[0];
-  if (isSelectConfigValue(value)) return value.default ?? getFirstOptionValue(value.options);
+  if (isSelectConfigValue(value)) return value.multiple ? value.default ?? [] : value.default ?? getFirstOptionValue(value.options);
   if (isColorConfigValue(value)) return value.default ?? "#000000";
   if (isImageConfigValue(value)) return value.default ?? getFirstOptionValue(value.options ?? []);
   if (isTextConfigValue(value)) return value.default ?? "";
@@ -1663,7 +1663,7 @@ var DialStoreClass = class {
         } else if (isActionConfigValue(value)) {
           control = { type: "action", path, label: value.label || label };
         } else if (isSelectConfigValue(value)) {
-          control = { type: "select", path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...value.add ? { add: value.add } : {} };
+          control = value.multiple ? { type: "select", path, label, options: value.options, display: value.display, multiple: true } : { type: "select", path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...value.add ? { add: value.add } : {} };
         } else if (isColorConfigValue(value)) {
           control = { type: "color", path, label };
         } else if (isImageConfigValue(value)) {
@@ -1804,6 +1804,9 @@ var DialStoreClass = class {
       case "background":
         return normalizeBackgroundValue(existingValue, defaultValue);
       case "select": {
+        if (control.multiple) {
+          return Array.isArray(existingValue) && existingValue.every((item) => typeof item === "string") ? existingValue : defaultValue;
+        }
         if (typeof existingValue !== "string") {
           return defaultValue;
         }

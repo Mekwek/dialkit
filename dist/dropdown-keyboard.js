@@ -214,6 +214,7 @@ function observeDropdownKeyboard(trigger, getPopup, close, kind = "select") {
     };
     const click = (event) => {
       const target = event.target.closest(selector);
+      if (popup.getAttribute("aria-multiselectable") === "true") return;
       if (target && (target.classList.contains("dialkit-preset-lock") || !target.closest(".dialkit-preset-actions"))) restore();
     };
     const focusin = (event) => {

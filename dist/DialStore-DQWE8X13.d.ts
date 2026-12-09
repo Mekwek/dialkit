@@ -70,10 +70,13 @@ type SelectOption = string | {
     label: string;
     icon?: string | string[];
     iconSize?: 16 | 24;
+    /** Multiple select with `display: 'rows'`: the row the option is listed in. */
+    group?: string;
 };
-type SelectConfig = {
+type SingleSelectConfig = {
     type: 'select';
     options: SelectOption[];
+    multiple?: false;
     default?: string;
     /** `'segmented'` shows every option in one row instead of a dropdown. */
     display?: 'dropdown' | 'segmented';
@@ -86,6 +89,25 @@ type SelectConfig = {
      */
     add?: SelectAddConfig;
 };
+/**
+ * A select whose value is every ticked option value, in the order they were
+ * ticked. The app owns which values are valid: a stored value is kept even
+ * when its options are not (yet) listed.
+ */
+type MultiSelectConfig = {
+    type: 'select';
+    options: SelectOption[];
+    multiple: true;
+    /** Defaults to `[]`, which shows as "All". */
+    default?: string[];
+    /**
+     * `'rows'` shows one dropdown row per option `group`, in the order the
+     * groups first appear in `options`. Options without a group share a row
+     * named by the control's label. All rows write the one value.
+     */
+    display?: 'dropdown' | 'rows';
+};
+type SelectConfig = SingleSelectConfig | MultiSelectConfig;
 type SelectAddConfig = {
     label: string;
     hint?: string;
@@ -110,7 +132,7 @@ type TextConfig = {
     default?: string;
     placeholder?: string;
 };
-type DialValue = number | boolean | string | SpringConfig | EasingConfig | ActionConfig | SelectConfig | ColorConfig | ImageConfig | TextConfig | DialPadConfig | DialPadValue | BackgroundConfig | BackgroundValue | AnchorConfig | AnchorValue | LayersConfig | LayersValue | PicturesConfig | null;
+type DialValue = number | boolean | string | string[] | SpringConfig | EasingConfig | ActionConfig | SelectConfig | ColorConfig | ImageConfig | TextConfig | DialPadConfig | DialPadValue | BackgroundConfig | BackgroundValue | AnchorConfig | AnchorValue | LayersConfig | LayersValue | PicturesConfig | null;
 /**
  * A row: set `_row: true` on a folder with two controls. The folder shows
  * no header; its two controls sit side by side, each with its label above
@@ -177,6 +199,8 @@ type ControlMeta = {
     options?: SelectOption[];
     display?: SelectConfig['display'];
     hideLabel?: boolean;
+    /** Select only: the value is a `string[]` of ticked options. See {@link MultiSelectConfig}. */
+    multiple?: boolean;
     /** Select only: the dropdown's add row. See `SelectConfig.add`. */
     add?: SelectAddConfig;
     placeholder?: string;

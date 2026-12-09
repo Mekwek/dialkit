@@ -43,11 +43,19 @@ export type ActionConfig = {
  * `icon` is SVG path data in a 24 × 24 box, or a 16 × 16 box with
  * `iconSize: 16`. Segmented controls show it in place of the label.
  */
-export type SelectOption = string | { value: string; label: string; icon?: string | string[]; iconSize?: 16 | 24 };
+export type SelectOption = string | {
+  value: string;
+  label: string;
+  icon?: string | string[];
+  iconSize?: 16 | 24;
+  /** Multiple select with `display: 'rows'`: the row the option is listed in. */
+  group?: string;
+};
 
-export type SelectConfig = {
+export type SingleSelectConfig = {
   type: 'select';
   options: SelectOption[];
+  multiple?: false;
   default?: string;
   /** `'segmented'` shows every option in one row instead of a dropdown. */
   display?: 'dropdown' | 'segmented';
@@ -60,6 +68,27 @@ export type SelectConfig = {
    */
   add?: SelectAddConfig;
 };
+
+/**
+ * A select whose value is every ticked option value, in the order they were
+ * ticked. The app owns which values are valid: a stored value is kept even
+ * when its options are not (yet) listed.
+ */
+export type MultiSelectConfig = {
+  type: 'select';
+  options: SelectOption[];
+  multiple: true;
+  /** Defaults to `[]`, which shows as "All". */
+  default?: string[];
+  /**
+   * `'rows'` shows one dropdown row per option `group`, in the order the
+   * groups first appear in `options`. Options without a group share a row
+   * named by the control's label. All rows write the one value.
+   */
+  display?: 'dropdown' | 'rows';
+};
+
+export type SelectConfig = SingleSelectConfig | MultiSelectConfig;
 
 export type SelectAddConfig = { label: string; hint?: string };
 
@@ -84,7 +113,7 @@ export type TextConfig = {
   placeholder?: string;
 };
 
-export type DialValue = number | boolean | string | SpringConfig | EasingConfig | ActionConfig | SelectConfig | ColorConfig | ImageConfig | TextConfig | DialPadConfig | DialPadValue | BackgroundConfig | BackgroundValue | AnchorConfig | AnchorValue | LayersConfig | LayersValue | PicturesConfig | null;
+export type DialValue = number | boolean | string | string[] | SpringConfig | EasingConfig | ActionConfig | SelectConfig | ColorConfig | ImageConfig | TextConfig | DialPadConfig | DialPadValue | BackgroundConfig | BackgroundValue | AnchorConfig | AnchorValue | LayersConfig | LayersValue | PicturesConfig | null;
 
 /**
  * Folder keys that configure the folder instead of adding a control:
@@ -157,8 +186,11 @@ type FolderMetaKey = (typeof FOLDER_META_KEYS)[number];
  */
 export type RangeConfig = [number, number, number, number?, string?];
 
+/** A multiple select's `string[]` is a value, never a config entry. */
+type DialConfigValue = Exclude<DialValue, string[]>;
+
 export type DialConfig = {
-  [key: string]: DialValue | [number, number, number, number?, string?] | DialConfig | ControlWithVisibility;
+  [key: string]: DialConfigValue | [number, number, number, number?, string?] | DialConfig | ControlWithVisibility;
 };
 
 export type VisibleWhenValue = string | number | boolean;
@@ -172,7 +204,7 @@ export type VisibleWhen = {
   | { not: VisibleWhenValue | VisibleWhenValue[]; is?: never }
 );
 
-export type ControlWithVisibility<T = DialValue | [number, number, number, number?, string?] | DialConfig> = {
+export type ControlWithVisibility<T = DialConfigValue | [number, number, number, number?, string?] | DialConfig> = {
   value: T;
   visibleWhen: VisibleWhen;
 };
@@ -206,6 +238,8 @@ export type ResolvedValues<T extends DialConfig> = {
       ? TransitionConfig
       : T[K] extends EasingConfig
         ? TransitionConfig
+        : T[K] extends MultiSelectConfig
+          ? string[]
         : T[K] extends SelectConfig
           ? string
           : T[K] extends ColorConfig | ImageConfig
@@ -236,6 +270,8 @@ export type DialKitValueUpdates<T extends DialConfig> = {
       ? TransitionConfig
       : T[K] extends ActionConfig
         ? never
+        : T[K] extends MultiSelectConfig
+          ? string[]
         : T[K] extends SelectConfig | ColorConfig | ImageConfig | TextConfig
           ? string
           : T[K] extends DialPadConfig
@@ -290,6 +326,8 @@ export type ControlMeta = {
   options?: SelectOption[];
   display?: SelectConfig['display'];
   hideLabel?: boolean;
+  /** Select only: the value is a `string[]` of ticked options. See {@link MultiSelectConfig}. */
+  multiple?: boolean;
   /** Select only: the dropdown's add row. See `SelectConfig.add`. */
   add?: SelectAddConfig;
   placeholder?: string;
@@ -669,7 +707,7 @@ export function isLeafConfigValue(value: unknown): boolean {
 /** Defaults shared by the store and the values returned before a panel mounts. */
 function configDefaultValue(value: DialConfig[string]): DialValue {
   if (Array.isArray(value)) return value[0];
-  if (isSelectConfigValue(value)) return value.default ?? getFirstOptionValue(value.options);
+  if (isSelectConfigValue(value)) return value.multiple ? value.default ?? [] : value.default ?? getFirstOptionValue(value.options);
   if (isColorConfigValue(value)) return value.default ?? '#000000';
   if (isImageConfigValue(value)) return value.default ?? getFirstOptionValue(value.options ?? []);
   if (isTextConfigValue(value)) return value.default ?? '';
@@ -2077,7 +2115,9 @@ class DialStoreClass {
         } else if (isActionConfigValue(value)) {
           control = { type: 'action', path, label: value.label || label };
         } else if (isSelectConfigValue(value)) {
-          control = { type: 'select', path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...(value.add ? { add: value.add } : {}) };
+          control = value.multiple
+            ? { type: 'select', path, label, options: value.options, display: value.display, multiple: true }
+            : { type: 'select', path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...(value.add ? { add: value.add } : {}) };
         } else if (isColorConfigValue(value)) {
           control = { type: 'color', path, label };
         } else if (isImageConfigValue(value)) {
@@ -2238,6 +2278,11 @@ class DialStoreClass {
       case 'background':
         return normalizeBackgroundValue(existingValue, defaultValue as BackgroundValue);
       case 'select': {
+        // The app owns which ids are valid: options may arrive after the
+        // value, and dropping ids here would erase a saved choice.
+        if (control.multiple) {
+          return Array.isArray(existingValue) && existingValue.every(item => typeof item === 'string') ? existingValue : defaultValue;
+        }
         if (typeof existingValue !== 'string') {
           return defaultValue;
         }
