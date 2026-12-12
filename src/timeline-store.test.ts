@@ -129,6 +129,48 @@ describe('TimelineStore', () => {
       }
     }
   });
+
+  it('lets the host advance the playhead before it draws, and the own frame adds nothing after', () => {
+    const id = 'store-host-advance';
+    const originalWindow = (globalThis as { window?: unknown }).window;
+    let frame: ((now: number) => void) | undefined;
+    (globalThis as { window?: unknown }).window = {
+      requestAnimationFrame(callback: (now: number) => void) {
+        frame = callback;
+        return 1;
+      },
+    };
+
+    try {
+      const start = performance.now();
+      TimelineStore.register(meta(id, 5), { autoplay: true });
+      let notified = 0;
+      const unsubscribe = TimelineStore.subscribe(id, () => notified++);
+      // The host's frame at start + 100 ms, before it draws.
+      assert.equal(TimelineStore.advance(start + 100), true);
+      const hostTime = TimelineStore.getTransport(id).time;
+      // The loop started a moment after `start`, at its own reading.
+      assert.ok(hostTime > 0.09 && hostTime <= 0.1, `expected about 0.1, got ${hostTime}`);
+      assert.equal(notified, 1);
+      // The store's own frame with the same timestamp: no time left to add.
+      frame!(start + 100);
+      assert.equal(TimelineStore.getTransport(id).time, hostTime);
+      assert.equal(notified, 1);
+      // The next host frame moves on by its own step only.
+      TimelineStore.advance(start + 116);
+      const step = TimelineStore.getTransport(id).time - hostTime;
+      assert.ok(Math.abs(step - 0.016) < 1e-9, `expected a 0.016 step, got ${step}`);
+      unsubscribe();
+      TimelineStore.unregister(id);
+      frame!(start + 200);
+    } finally {
+      if (originalWindow === undefined) {
+        delete (globalThis as { window?: unknown }).window;
+      } else {
+        (globalThis as { window?: unknown }).window = originalWindow;
+      }
+    }
+  });
 });
 
 describe('TimelineUiStore', () => {

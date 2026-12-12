@@ -2784,35 +2784,7 @@ var TimelineStoreClass = class {
     this.rafId = null;
     this.lastTick = 0;
     this.tick = (now2) => {
-      const dt = Math.max(0, (now2 - this.lastTick) / 1e3);
-      this.lastTick = now2;
-      let anyPlaying = false;
-      for (const [id, transport] of this.transports) {
-        if (!transport.playing) continue;
-        const meta = this.timelines.get(id);
-        const duration = meta?.duration ?? transport.duration;
-        if (!Number.isFinite(duration) || duration <= 0) {
-          this.transports.set(id, { time: 0, playing: false, duration: 0, wraps: 0 });
-          this.notify(id);
-          continue;
-        }
-        let time = transport.time + dt;
-        let playing = true;
-        let wraps = transport.wraps;
-        if (time >= duration) {
-          if (meta?.loop) {
-            const folded = foldLoopTime(time, duration, meta.loopStart);
-            time = folded.time;
-            wraps += folded.wraps;
-          } else {
-            time = duration;
-            playing = false;
-          }
-        }
-        this.transports.set(id, { time, playing, duration, wraps });
-        if (playing) anyPlaying = true;
-        this.notify(id);
-      }
+      const anyPlaying = this.advance(now2);
       this.rafId = anyPlaying ? window.requestAnimationFrame(this.tick) : null;
     };
   }
@@ -2959,6 +2931,54 @@ var TimelineStoreClass = class {
     if (this.rafId !== null || typeof window === "undefined") return;
     this.lastTick = performance.now();
     this.rafId = window.requestAnimationFrame(this.tick);
+  }
+  /**
+   * Moves every playing timeline on to `now`, a frame timestamp on the
+   * `performance.now()` clock. A host that draws in its own frame loop calls
+   * it before it draws, so the frame shows this frame's playhead and its
+   * subscribers run before the draw. The store's own loop then finds no time
+   * left in that frame. A `now` at or before the last one moves nothing, so
+   * two callers in one frame never add its time twice. Returns whether any
+   * timeline still plays.
+   */
+  advance(now2) {
+    if (now2 <= this.lastTick) return this.anyPlaying();
+    const dt = (now2 - this.lastTick) / 1e3;
+    this.lastTick = now2;
+    let anyPlaying = false;
+    for (const [id, transport] of this.transports) {
+      if (!transport.playing) continue;
+      const meta = this.timelines.get(id);
+      const duration = meta?.duration ?? transport.duration;
+      if (!Number.isFinite(duration) || duration <= 0) {
+        this.transports.set(id, { time: 0, playing: false, duration: 0, wraps: 0 });
+        this.notify(id);
+        continue;
+      }
+      let time = transport.time + dt;
+      let playing = true;
+      let wraps = transport.wraps;
+      if (time >= duration) {
+        if (meta?.loop) {
+          const folded = foldLoopTime(time, duration, meta.loopStart);
+          time = folded.time;
+          wraps += folded.wraps;
+        } else {
+          time = duration;
+          playing = false;
+        }
+      }
+      this.transports.set(id, { time, playing, duration, wraps });
+      if (playing) anyPlaying = true;
+      this.notify(id);
+    }
+    return anyPlaying;
+  }
+  anyPlaying() {
+    for (const transport of this.transports.values()) {
+      if (transport.playing) return true;
+    }
+    return false;
   }
   notify(id) {
     this.listeners.get(id)?.forEach((fn) => fn());

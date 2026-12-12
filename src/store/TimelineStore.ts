@@ -300,10 +300,20 @@ class TimelineStoreClass {
     this.rafId = window.requestAnimationFrame(this.tick);
   }
 
-  private tick = (now: number): void => {
+  /**
+   * Moves every playing timeline on to `now`, a frame timestamp on the
+   * `performance.now()` clock. A host that draws in its own frame loop calls
+   * it before it draws, so the frame shows this frame's playhead and its
+   * subscribers run before the draw. The store's own loop then finds no time
+   * left in that frame. A `now` at or before the last one moves nothing, so
+   * two callers in one frame never add its time twice. Returns whether any
+   * timeline still plays.
+   */
+  advance(now: number): boolean {
+    if (now <= this.lastTick) return this.anyPlaying();
     // Advance by wall time. A backgrounded tab lands at the state it would
     // have reached, rather than silently slowing the animation on return.
-    const dt = Math.max(0, (now - this.lastTick) / 1000);
+    const dt = (now - this.lastTick) / 1000;
     this.lastTick = now;
 
     let anyPlaying = false;
@@ -336,7 +346,18 @@ class TimelineStoreClass {
       if (playing) anyPlaying = true;
       this.notify(id);
     }
+    return anyPlaying;
+  }
 
+  private anyPlaying(): boolean {
+    for (const transport of this.transports.values()) {
+      if (transport.playing) return true;
+    }
+    return false;
+  }
+
+  private tick = (now: number): void => {
+    const anyPlaying = this.advance(now);
     this.rafId = anyPlaying ? window.requestAnimationFrame(this.tick) : null;
   };
 

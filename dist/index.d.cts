@@ -1271,6 +1271,17 @@ declare class TimelineStoreClass {
     subscribeGlobal(listener: Listener$3): () => void;
     private applyMeta;
     private ensureLoop;
+    /**
+     * Moves every playing timeline on to `now`, a frame timestamp on the
+     * `performance.now()` clock. A host that draws in its own frame loop calls
+     * it before it draws, so the frame shows this frame's playhead and its
+     * subscribers run before the draw. The store's own loop then finds no time
+     * left in that frame. A `now` at or before the last one moves nothing, so
+     * two callers in one frame never add its time twice. Returns whether any
+     * timeline still plays.
+     */
+    advance(now: number): boolean;
+    private anyPlaying;
     private tick;
     private notify;
     private notifyGlobal;
