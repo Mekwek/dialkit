@@ -117,6 +117,12 @@ export interface DialTimelineProps {
   onTrackPress?: () => void;
   /** Drawn first in the timeline bar's actions, before the version menu. */
   actionsStart?: ReactNode;
+  /**
+   * Draws the dock inside this element, in its flow and as wide as it,
+   * instead of fixed along the bottom of the window in <body>. The clip
+   * popover stays in <body>. A new container mounts the dock again.
+   */
+  container?: Element | null;
 }
 
 /** What a host hands every timeline in the dock. */
@@ -159,11 +165,13 @@ export const DialTimeline = memo(function DialTimeline({
   renderJoin,
   onTrackPress,
   actionsStart,
+  container,
 }: DialTimelineProps) {
   if (!productionEnabled) return null;
   return (
     <DialTimelineDock
       theme={theme}
+      container={container ?? null}
       defaultVisible={defaultVisible}
       visible={visible}
       onVisibilityChange={onVisibilityChange}
@@ -180,6 +188,7 @@ export const DialTimeline = memo(function DialTimeline({
 
 function DialTimelineDock({
   theme,
+  container,
   defaultVisible,
   visible,
   onVisibilityChange,
@@ -187,6 +196,7 @@ function DialTimelineDock({
   ...host
 }: {
   theme: DialTheme;
+  container: Element | null;
   defaultVisible: boolean;
   visible?: boolean;
   onVisibilityChange?: (visible: boolean) => void;
@@ -288,7 +298,7 @@ function DialTimelineDock({
   }
 
   return createPortal(
-    <div className="dialkit-root dialkit-timeline" data-theme={theme} hidden={!dockVisible}>
+    <div className="dialkit-root dialkit-timeline" data-theme={theme} data-contained={container ? '' : undefined} hidden={!dockVisible}>
       <div
         className="dialkit-timeline-resize-handle"
         onPointerDown={handleResizePointerDown}
@@ -314,7 +324,7 @@ function DialTimelineDock({
         ))}
       </div>
     </div>,
-    document.body
+    container ?? document.body
   );
 }
 

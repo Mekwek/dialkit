@@ -1566,6 +1566,12 @@ interface DialTimelineProps {
     onTrackPress?: () => void;
     /** Drawn first in the timeline bar's actions, before the version menu. */
     actionsStart?: ReactNode;
+    /**
+     * Draws the dock inside this element, in its flow and as wide as it,
+     * instead of fixed along the bottom of the window in <body>. The clip
+     * popover stays in <body>. A new container mounts the dock again.
+     */
+    container?: Element | null;
 }
 declare const DialTimeline: react.NamedExoticComponent<DialTimelineProps>;
 

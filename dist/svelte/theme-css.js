@@ -3430,6 +3430,16 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
   z-index: 9998;
 }
 
+/* A dock in a host's container (DialTimeline \`container\`) sits in the
+   container's flow, as wide as the container. */
+.dialkit-timeline[data-contained] {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  z-index: auto;
+}
+
 .dialkit-timeline[hidden] {
   display: none;
 }

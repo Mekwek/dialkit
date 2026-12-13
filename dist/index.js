@@ -15112,13 +15112,15 @@ var DialTimeline = memo(function DialTimeline2({
   selectedClipKey,
   renderJoin,
   onTrackPress,
-  actionsStart
+  actionsStart,
+  container
 }) {
   if (!productionEnabled) return null;
   return /* @__PURE__ */ jsx29(
     DialTimelineDock,
     {
       theme,
+      container: container ?? null,
       defaultVisible,
       visible,
       onVisibilityChange,
@@ -15134,6 +15136,7 @@ var DialTimeline = memo(function DialTimeline2({
 });
 function DialTimelineDock({
   theme,
+  container,
   defaultVisible,
   visible,
   onVisibilityChange,
@@ -15218,7 +15221,7 @@ function DialTimelineDock({
     return null;
   }
   return createPortal4(
-    /* @__PURE__ */ jsxs14("div", { className: "dialkit-root dialkit-timeline", "data-theme": theme, hidden: !dockVisible, children: [
+    /* @__PURE__ */ jsxs14("div", { className: "dialkit-root dialkit-timeline", "data-theme": theme, "data-contained": container ? "" : void 0, hidden: !dockVisible, children: [
       /* @__PURE__ */ jsx29(
         "div",
         {
@@ -15250,7 +15253,7 @@ function DialTimelineDock({
         }
       )
     ] }),
-    document.body
+    container ?? document.body
   );
 }
 function useTransportSubscribe(id) {

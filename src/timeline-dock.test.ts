@@ -58,5 +58,13 @@ describe('DialTimeline clip clicks and host slots', () => {
     assert.equal(props.onTrackPress, onTrackPress);
     assert.equal(props.actionsStart, actionsStart);
     assert.equal(props.onExport, undefined);
+    assert.equal(props.container, null);
+  });
+
+  it('hands the host container to the dock', () => {
+    const container = { nodeType: 1 } as unknown as Element;
+    const shallow = createShallowRenderer();
+    shallow.render(createElement(DialTimeline, { productionEnabled: true, container }));
+    assert.equal((shallow.getRenderOutput() as ReactElement<{ container?: Element | null }>).props.container, container);
   });
 });
