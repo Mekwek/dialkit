@@ -484,6 +484,12 @@ By default, one panel shows on its own and two or more share one "DialKit" shell
 
 `DialRoot`'s `include` draws only some panels, so several roots can share one store: `include={{ ungrouped: true }}` draws the panels without a group, `include={{ groups: ["Scene"] }}` the panels in the listed groups, and both together draw both. React only for now.
 
+`DialRoot`'s `toolbarActions` adds the host's own buttons at the end of each panel's toolbar, after DialKit's. It is called with `{ panelId, place }` on every draw of a toolbar, where `place` is `"panel"` (the panel's own header), `"group-header"` (a group shell's header, for its `groupHeader` panel), `"group-section"` (a section in a group shell) or `"shell-section"` (a section in the "DialKit" shell); return nothing to leave that toolbar as it is. A panel with `toolbar: false` has no toolbar, so it gets no buttons. React only for now.
+
+```tsx
+<DialRoot toolbarActions={({ panelId, place }) => place === 'shell-section' ? null : <SaveButton panelId={panelId} />} />
+```
+
 `Folder` also accepts controlled `open` and `onOpenChange` (`@open-change` in Vue), or an initial `defaultOpen`. Inline roots fill their container, ignore `position`, and disable collapse-to-icon interaction.
 
 ## Keyboard

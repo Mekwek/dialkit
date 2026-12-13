@@ -4,7 +4,7 @@ export type { DialKitController, UseDialOptions } from './hooks/useDialKit';
 
 // Root component (user mounts once)
 export { DialRoot } from './components/DialRoot';
-export type { DialPosition, DialMode, DialTheme } from './components/DialRoot';
+export type { DialPosition, DialMode, DialTheme, DialToolbarPlace, DialToolbarSlot } from './components/DialRoot';
 export type { DialVersions } from './versions/gallery';
 
 // Timeline (prototype)

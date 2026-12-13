@@ -13714,7 +13714,7 @@ function rootPanels() {
   const panels = DialStore.getPanels("panel");
   return panels.some((panel) => DialStore.isPanelInPopover(panel.name)) ? panels.filter((panel) => !DialStore.isPanelInPopover(panel.name)) : panels;
 }
-function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover", theme = "system", productionEnabled = isDevDefault, versions = "thumbnails", accordion = false, onOpenChange, include }) {
+function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover", theme = "system", productionEnabled = isDevDefault, versions = "thumbnails", accordion = false, onOpenChange, include, toolbarActions }) {
   if (!productionEnabled) return null;
   const [allPanels, setPanels] = (0, import_react37.useState)([]);
   const [timelineCount, setTimelineCount] = (0, import_react37.useState)(0);
@@ -13894,6 +13894,13 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     versions,
     theme
   });
+  const toolbarEnd = (panel, place2, toggle = null) => {
+    if (!toolbarActions) return toggle;
+    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_jsx_runtime28.Fragment, { children: [
+      toggle,
+      toolbarActions({ panelId: panel.id, place: place2 })
+    ] });
+  };
   const renderEntry = (entry, first) => {
     const toggle = first ? timelineToggle : null;
     if (entry.kind === "panel") {
@@ -13903,7 +13910,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
           ...panelProps(entry.panel),
           defaultOpen: inline || defaultOpen,
           inline,
-          toolbarExtra: toggle,
+          toolbarExtra: toolbarEnd(entry.panel, "panel", toggle),
           onOpenChange: (open) => handlePanelOpenChange(entry.panel.id, open)
         },
         entry.key
@@ -13920,8 +13927,8 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
         isRoot: true,
         inline,
         onOpenChange: entry.kind === "group" ? (open) => handleGroupOpenChange(entry.group, open) : handleRootOpenChange,
-        toolbar: header ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Panel, { ...panelProps(header), variant: "toolbar", toolbarExtra: toggle }) : toggle,
-        children: sections.map((panel) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Panel, { ...panelProps(panel), defaultOpen: true, variant: "section" }, panel.id))
+        toolbar: header ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Panel, { ...panelProps(header), variant: "toolbar", toolbarExtra: toolbarEnd(header, "group-header", toggle) }) : toggle,
+        children: sections.map((panel) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Panel, { ...panelProps(panel), defaultOpen: true, variant: "section", toolbarExtra: toolbarEnd(panel, entry.kind === "group" ? "group-section" : "shell-section") }, panel.id))
       }
     ) }, entry.key);
   };
@@ -13933,6 +13940,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
         ...panelProps(panel),
         beside: besideSide,
         defaultOpen,
+        toolbarExtra: toolbarEnd(panel, "panel"),
         onOpenChange: (open) => handlePanelOpenChange(panel.id, open)
       },
       panel.id

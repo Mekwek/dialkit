@@ -13596,12 +13596,12 @@ function releasePanelPointer(handle, pointerId) {
 }
 
 // src/components/DialRoot.tsx
-import { jsx as jsx28 } from "react/jsx-runtime";
+import { Fragment as Fragment7, jsx as jsx28, jsxs as jsxs14 } from "react/jsx-runtime";
 function rootPanels() {
   const panels = DialStore.getPanels("panel");
   return panels.some((panel) => DialStore.isPanelInPopover(panel.name)) ? panels.filter((panel) => !DialStore.isPanelInPopover(panel.name)) : panels;
 }
-function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover", theme = "system", productionEnabled = isDevDefault, versions = "thumbnails", accordion = false, onOpenChange, include }) {
+function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover", theme = "system", productionEnabled = isDevDefault, versions = "thumbnails", accordion = false, onOpenChange, include, toolbarActions }) {
   if (!productionEnabled) return null;
   const [allPanels, setPanels] = useState10([]);
   const [timelineCount, setTimelineCount] = useState10(0);
@@ -13781,6 +13781,13 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     versions,
     theme
   });
+  const toolbarEnd = (panel, place2, toggle = null) => {
+    if (!toolbarActions) return toggle;
+    return /* @__PURE__ */ jsxs14(Fragment7, { children: [
+      toggle,
+      toolbarActions({ panelId: panel.id, place: place2 })
+    ] });
+  };
   const renderEntry = (entry, first) => {
     const toggle = first ? timelineToggle : null;
     if (entry.kind === "panel") {
@@ -13790,7 +13797,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
           ...panelProps(entry.panel),
           defaultOpen: inline || defaultOpen,
           inline,
-          toolbarExtra: toggle,
+          toolbarExtra: toolbarEnd(entry.panel, "panel", toggle),
           onOpenChange: (open) => handlePanelOpenChange(entry.panel.id, open)
         },
         entry.key
@@ -13807,8 +13814,8 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
         isRoot: true,
         inline,
         onOpenChange: entry.kind === "group" ? (open) => handleGroupOpenChange(entry.group, open) : handleRootOpenChange,
-        toolbar: header ? /* @__PURE__ */ jsx28(Panel, { ...panelProps(header), variant: "toolbar", toolbarExtra: toggle }) : toggle,
-        children: sections.map((panel) => /* @__PURE__ */ jsx28(Panel, { ...panelProps(panel), defaultOpen: true, variant: "section" }, panel.id))
+        toolbar: header ? /* @__PURE__ */ jsx28(Panel, { ...panelProps(header), variant: "toolbar", toolbarExtra: toolbarEnd(header, "group-header", toggle) }) : toggle,
+        children: sections.map((panel) => /* @__PURE__ */ jsx28(Panel, { ...panelProps(panel), defaultOpen: true, variant: "section", toolbarExtra: toolbarEnd(panel, entry.kind === "group" ? "group-section" : "shell-section") }, panel.id))
       }
     ) }, entry.key);
   };
@@ -13820,6 +13827,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
         ...panelProps(panel),
         beside: besideSide,
         defaultOpen,
+        toolbarExtra: toolbarEnd(panel, "panel"),
         onOpenChange: (open) => handlePanelOpenChange(panel.id, open)
       },
       panel.id
@@ -15051,7 +15059,7 @@ function useTransportAnimations(id, build, deps, onTime, rest = [Number.NEGATIVE
 }
 
 // src/components/Timeline/DialTimeline.tsx
-import { Fragment as Fragment7, jsx as jsx29, jsxs as jsxs14 } from "react/jsx-runtime";
+import { Fragment as Fragment8, jsx as jsx29, jsxs as jsxs15 } from "react/jsx-runtime";
 var DRAG_THRESHOLD_PX2 = 3;
 var LIFT_PX = 12;
 var TAIL_TUCK_PX = 8;
@@ -15221,7 +15229,7 @@ function DialTimelineDock({
     return null;
   }
   return createPortal4(
-    /* @__PURE__ */ jsxs14("div", { className: "dialkit-root dialkit-timeline", "data-theme": theme, "data-contained": container ? "" : void 0, hidden: !dockVisible, children: [
+    /* @__PURE__ */ jsxs15("div", { className: "dialkit-root dialkit-timeline", "data-theme": theme, "data-contained": container ? "" : void 0, hidden: !dockVisible, children: [
       /* @__PURE__ */ jsx29(
         "div",
         {
@@ -15473,7 +15481,7 @@ function TimelinePlayheadFlag({
     cleanupScrubRef.current = finishWindowScrub;
   }, [duration, id, onResetView, rulerRef, seekFromClientX, viewEnd, viewStart]);
   useEffect24(() => () => cleanupScrubRef.current?.(), []);
-  return /* @__PURE__ */ jsxs14(
+  return /* @__PURE__ */ jsxs15(
     "div",
     {
       ref: controlRef,
@@ -15548,7 +15556,7 @@ function TimelineOverview({
   }, [id]);
   const viewportLeft = duration > 0 ? viewStart / duration * 100 : 0;
   const viewportWidth = duration > 0 ? (viewEnd - viewStart) / duration * 100 : 100;
-  return /* @__PURE__ */ jsxs14(
+  return /* @__PURE__ */ jsxs15(
     "div",
     {
       className: "dialkit-timeline-overview",
@@ -16020,9 +16028,9 @@ var TimelineSection = memo(function TimelineSection2({
     const pinnedKey = lane === void 0 && meta.pinStart && stats.length ? stats.reduce((a, b) => b.stat.at < a.stat.at ? b : a).clip.key : null;
     const joins = renderJoin && lane === void 0 && pxPerSecond > 0 ? timelineJoins(stats.map(({ clip, stat }) => ({ key: clip.key, at: stat.at, duration: stat.duration }))).filter((join) => join.time >= safeViewStart && join.time <= viewEnd) : [];
     rows2.push(
-      /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-row", "data-lane": lane === void 0 ? void 0 : "", "data-joins": renderJoin && lane === void 0 ? "" : void 0, children: [
+      /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-row", "data-lane": lane === void 0 ? void 0 : "", "data-joins": renderJoin && lane === void 0 ? "" : void 0, children: [
         /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-label", children: label }),
-        /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-lane", children: [
+        /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-lane", children: [
           stats.map(({ clip, stat }) => {
             return /* @__PURE__ */ jsx29(
               TimelineClip,
@@ -16073,8 +16081,8 @@ var TimelineSection = memo(function TimelineSection2({
         const group = clip.group;
         const isCollapsed = collapsedGroups.has(group);
         rows2.push(
-          /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-row dialkit-timeline-group-row", children: [
-            /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-label", children: [
+          /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-row dialkit-timeline-group-row", children: [
+            /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-label", children: [
               /* @__PURE__ */ jsx29(
                 "button",
                 {
@@ -16097,8 +16105,8 @@ var TimelineSection = memo(function TimelineSection2({
     const tracksOpen = isProps && expandedTracks.has(clip.key);
     const stat = computeClipStaticFromValues(values, clip, meta.duration);
     rows2.push(
-      /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-row", "data-grouped": clip.group ? "" : void 0, children: [
-        /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-label", children: [
+      /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-row", "data-grouped": clip.group ? "" : void 0, children: [
+        /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-label", children: [
           isProps ? /* @__PURE__ */ jsx29(
             "button",
             {
@@ -16151,7 +16159,7 @@ var TimelineSection = memo(function TimelineSection2({
           stepKeys: trackRef.stepKeys
         };
         rows2.push(
-          /* @__PURE__ */ jsxs14(
+          /* @__PURE__ */ jsxs15(
             "div",
             {
               className: "dialkit-timeline-row dialkit-timeline-track-row",
@@ -16188,7 +16196,7 @@ var TimelineSection = memo(function TimelineSection2({
       }
     }
   }
-  return /* @__PURE__ */ jsxs14(
+  return /* @__PURE__ */ jsxs15(
     "div",
     {
       className: "dialkit-timeline-section",
@@ -16197,8 +16205,8 @@ var TimelineSection = memo(function TimelineSection2({
       "data-track": singleTrack ? "single" : void 0,
       "data-lanes": lanes.length > 0 || void 0,
       children: [
-        /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-header", "data-open": open || void 0, children: [
-          /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-transport", children: [
+        /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-header", "data-open": open || void 0, children: [
+          /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-transport", children: [
             /* @__PURE__ */ jsx29(PlayPauseButton, { id: meta.id }),
             /* @__PURE__ */ jsx29(ReplayButton, { onReplay: handleReplay }),
             /* @__PURE__ */ jsx29(LoopButton, { id: meta.id, loop: meta.loop })
@@ -16213,7 +16221,7 @@ var TimelineSection = memo(function TimelineSection2({
               onNavigate: centerViewAt
             }
           ),
-          /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-actions", children: [
+          /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-actions", children: [
             actionsStart,
             /* @__PURE__ */ jsx29(
               PresetManager,
@@ -16251,7 +16259,7 @@ var TimelineSection = memo(function TimelineSection2({
                     children: /* @__PURE__ */ jsx29("path", { d: ICON_CHECK })
                   },
                   "check"
-                ) : /* @__PURE__ */ jsxs14(
+                ) : /* @__PURE__ */ jsxs15(
                   motion8.svg,
                   {
                     viewBox: "0 0 24 24",
@@ -16271,7 +16279,7 @@ var TimelineSection = memo(function TimelineSection2({
                 ) }) })
               }
             ),
-            onExport && /* @__PURE__ */ jsxs14(
+            onExport && /* @__PURE__ */ jsxs15(
               motion8.button,
               {
                 className: "dialkit-toolbar-add dialkit-timeline-export",
@@ -16281,7 +16289,7 @@ var TimelineSection = memo(function TimelineSection2({
                 whileTap: { scale: 0.9 },
                 transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
                 children: [
-                  /* @__PURE__ */ jsxs14("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+                  /* @__PURE__ */ jsxs15("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
                     /* @__PURE__ */ jsx29("path", { d: "M12 3v12" }),
                     /* @__PURE__ */ jsx29("path", { d: "m7 10 5 5 5-5" }),
                     /* @__PURE__ */ jsx29("path", { d: "M5 21h14" })
@@ -16315,7 +16323,7 @@ var TimelineSection = memo(function TimelineSection2({
             onAnimationComplete: (definition) => {
               if (open && definition.height === "auto") setFoldSettled(true);
             },
-            children: /* @__PURE__ */ jsxs14(
+            children: /* @__PURE__ */ jsxs15(
               "div",
               {
                 ref: bodyRef,
@@ -16329,10 +16337,10 @@ var TimelineSection = memo(function TimelineSection2({
                 onPointerCancel: finishTrackScrub,
                 onLostPointerCapture: finishTrackScrub,
                 children: [
-                  /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-grid", children: [
-                    /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-row dialkit-timeline-ruler-row", children: [
+                  /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-grid", children: [
+                    /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-row dialkit-timeline-ruler-row", children: [
                       /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-label" }),
-                      /* @__PURE__ */ jsxs14(
+                      /* @__PURE__ */ jsxs15(
                         "div",
                         {
                           ref: laneAreaRef,
@@ -16366,7 +16374,7 @@ var TimelineSection = memo(function TimelineSection2({
                       }
                     )
                   ] }),
-                  zoom > 1 && /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-scroll-row", children: [
+                  zoom > 1 && /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-scroll-row", children: [
                     /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-label" }),
                     /* @__PURE__ */ jsx29(
                       "div",
@@ -16525,7 +16533,7 @@ function ClipPopover({
     Math.max(viewport.offsetTop + 12, viewportBottom - renderedHeight - 12)
   );
   return createPortal4(
-    /* @__PURE__ */ jsx29("div", { className: "dialkit-root", "data-theme": theme, "data-timeline-popover": "", children: /* @__PURE__ */ jsxs14(
+    /* @__PURE__ */ jsx29("div", { className: "dialkit-root", "data-theme": theme, "data-timeline-popover": "", children: /* @__PURE__ */ jsxs15(
       "div",
       {
         ref,
@@ -16543,7 +16551,7 @@ function ClipPopover({
         role: "dialog",
         "aria-label": `Edit ${title}`,
         children: [
-          /* @__PURE__ */ jsxs14("div", { className: "dialkit-timeline-popover-header", children: [
+          /* @__PURE__ */ jsxs15("div", { className: "dialkit-timeline-popover-header", children: [
             /* @__PURE__ */ jsx29("span", { className: "dialkit-timeline-popover-title", children: title }),
             /* @__PURE__ */ jsx29("button", { className: "dialkit-timeline-popover-close", onClick: onClose, "aria-label": "Close editor", "data-hint": TIMELINE_HINTS.closeEditor, children: /* @__PURE__ */ jsx29("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", children: /* @__PURE__ */ jsx29("path", { d: "M6 6L18 18M18 6L6 18" }) }) })
           ] }),
@@ -16818,7 +16826,7 @@ function TimelineClip({
       boundaryOffsets.push(cumulative);
     }
   }
-  return /* @__PURE__ */ jsxs14(Fragment7, { children: [
+  return /* @__PURE__ */ jsxs15(Fragment8, { children: [
     ghostCycles.map((cycle) => {
       const ghostWidth = Math.max(1, cycle.duration * pxPerSecond - 2);
       return /* @__PURE__ */ jsx29(
@@ -16880,7 +16888,7 @@ function TimelineClip({
         onLostPointerCapture: handlePointerCancel,
         onPointerEnter: tail > 0 ? () => setHovered(true) : void 0,
         onPointerLeave: tail > 0 ? () => setHovered(false) : void 0,
-        children: composite ? /* @__PURE__ */ jsx29(Fragment7, { children: width > 56 && /* @__PURE__ */ jsx29("span", { className: "dialkit-timeline-clip-duration", children: durationText }) }) : isSteps ? /* @__PURE__ */ jsxs14(Fragment7, { children: [
+        children: composite ? /* @__PURE__ */ jsx29(Fragment8, { children: width > 56 && /* @__PURE__ */ jsx29("span", { className: "dialkit-timeline-clip-duration", children: durationText }) }) : isSteps ? /* @__PURE__ */ jsxs15(Fragment8, { children: [
           steps.map((step) => {
             const segmentWidth = step.duration * pxPerSecond;
             return /* @__PURE__ */ jsx29(
@@ -16907,9 +16915,9 @@ function TimelineClip({
             )
           ),
           !steps[0].isPhysics && /* @__PURE__ */ jsx29("div", { className: "dialkit-timeline-clip-handle", "data-edge": "start" })
-        ] }) : /* @__PURE__ */ jsxs14(Fragment7, { children: [
+        ] }) : /* @__PURE__ */ jsxs15(Fragment8, { children: [
           single && /* @__PURE__ */ jsx29(ClipFill, { id: timelineId, at, duration }),
-          segmentParts && /* @__PURE__ */ jsxs14(Fragment7, { children: [
+          segmentParts && /* @__PURE__ */ jsxs15(Fragment8, { children: [
             /* @__PURE__ */ jsx29("span", { className: "dialkit-timeline-clip-seg", "data-seg": "in", style: { width: segmentParts.in * pxPerSecond }, "aria-hidden": "true" }),
             /* @__PURE__ */ jsx29("span", { className: "dialkit-timeline-clip-seg", "data-seg": "out", style: { width: segmentParts.out * pxPerSecond }, "aria-hidden": "true" })
           ] }),
@@ -16940,7 +16948,7 @@ function ButtonGroup({ buttons }) {
 }
 
 // src/components/Section.tsx
-import { Fragment as Fragment8, jsx as jsx31, jsxs as jsxs15 } from "react/jsx-runtime";
+import { Fragment as Fragment9, jsx as jsx31, jsxs as jsxs16 } from "react/jsx-runtime";
 function Section({
   rows: rows2,
   title,
@@ -16990,7 +16998,7 @@ function Section({
     },
     lone.control.path
   ) : null;
-  return /* @__PURE__ */ jsxs15(
+  return /* @__PURE__ */ jsxs16(
     Folder,
     {
       title,
@@ -16999,7 +17007,7 @@ function Section({
       open,
       onOpenChange,
       ...reset,
-      actions: actions || copyMenu ? /* @__PURE__ */ jsxs15(Fragment8, { children: [
+      actions: actions || copyMenu ? /* @__PURE__ */ jsxs16(Fragment9, { children: [
         actions,
         copyMenu
       ] }) : void 0,
@@ -17558,7 +17566,7 @@ function VersionActions(props) {
 import { useState as useState12, useRef as useRef30, useEffect as useEffect25, useCallback as useCallback17 } from "react";
 import { createPortal as createPortal5 } from "react-dom";
 import { motion as motion9, AnimatePresence as AnimatePresence7 } from "motion/react";
-import { Fragment as Fragment9, jsx as jsx33, jsxs as jsxs16 } from "react/jsx-runtime";
+import { Fragment as Fragment10, jsx as jsx33, jsxs as jsxs17 } from "react/jsx-runtime";
 function formatShortcutKey(sc) {
   if (!sc.key) return "\u2014";
   const mod = sc.modifier === "alt" ? "\u2325" : sc.modifier === "shift" ? "\u21E7" : sc.modifier === "meta" ? "\u2318" : "";
@@ -17624,7 +17632,7 @@ function ShortcutsMenu({ panelId }) {
     shortcut,
     label: DialStore.getControl(panel.id, path)?.label ?? path
   }));
-  return /* @__PURE__ */ jsxs16(Fragment9, { children: [
+  return /* @__PURE__ */ jsxs17(Fragment10, { children: [
     /* @__PURE__ */ jsx33(
       motion9.button,
       {
@@ -17637,7 +17645,7 @@ function ShortcutsMenu({ panelId }) {
         "aria-expanded": isOpen,
         whileTap: { scale: 0.9 },
         transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
-        children: /* @__PURE__ */ jsxs16("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", children: [
+        children: /* @__PURE__ */ jsxs17("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", children: [
           /* @__PURE__ */ jsx33("rect", { x: "2", y: "6", width: "20", height: "12", rx: "2" }),
           /* @__PURE__ */ jsx33("path", { d: "M6 10H6.01" }),
           /* @__PURE__ */ jsx33("path", { d: "M10 10H10.01" }),
@@ -17648,7 +17656,7 @@ function ShortcutsMenu({ panelId }) {
       }
     ),
     createPortal5(
-      /* @__PURE__ */ jsx33(AnimatePresence7, { onExitComplete: resyncPresence, children: isOpen && /* @__PURE__ */ jsxs16(
+      /* @__PURE__ */ jsx33(AnimatePresence7, { onExitComplete: resyncPresence, children: isOpen && /* @__PURE__ */ jsxs17(
         motion9.div,
         {
           ref: dropdownRef,
@@ -17660,7 +17668,7 @@ function ShortcutsMenu({ panelId }) {
           transition: { type: "spring", visualDuration: 0.15, bounce: 0 },
           children: [
             /* @__PURE__ */ jsx33("div", { className: "dialkit-shortcuts-title", children: "Keyboard Shortcuts" }),
-            /* @__PURE__ */ jsx33("div", { className: "dialkit-shortcuts-list", children: rows2.map((row) => /* @__PURE__ */ jsxs16("div", { className: "dialkit-shortcuts-row", children: [
+            /* @__PURE__ */ jsx33("div", { className: "dialkit-shortcuts-list", children: rows2.map((row) => /* @__PURE__ */ jsxs17("div", { className: "dialkit-shortcuts-row", children: [
               /* @__PURE__ */ jsx33("span", { className: "dialkit-shortcuts-row-key", children: formatShortcutKey(row.shortcut) }),
               /* @__PURE__ */ jsx33("span", { className: "dialkit-shortcuts-row-label", children: row.label }),
               /* @__PURE__ */ jsx33("span", { className: "dialkit-shortcuts-row-mode", children: formatInteraction(row.shortcut) })

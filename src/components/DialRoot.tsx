@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DialStore, PanelConfig } from '../store/DialStore';
 import { TimelineStore } from '../store/TimelineStore';
@@ -16,6 +17,17 @@ import { blockPanelDragClick, capturePanelPointer, releasePanelPointer, getPanel
 export type DialPosition = 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';
 export type DialMode = 'popover' | 'inline';
 export type DialTheme = 'light' | 'dark' | 'system';
+/**
+ * Where a panel's toolbar sits: in the panel's own header (`'panel'`), in a
+ * group shell's header (`'group-header'`, a `groupHeader` panel), or in a
+ * panel's section inside a group shell (`'group-section'`) or inside the
+ * shell that holds the panels without a group (`'shell-section'`).
+ */
+export type DialToolbarPlace = 'panel' | 'group-header' | 'group-section' | 'shell-section';
+export interface DialToolbarSlot {
+  panelId: string;
+  place: DialToolbarPlace;
+}
 
 interface DialRootProps {
   position?: DialPosition;
@@ -33,6 +45,12 @@ interface DialRootProps {
    * the panels in the listed groups, or both. Without it, every panel.
    */
   include?: PanelRootFilter;
+  /**
+   * The host's own buttons at the end of each panel's toolbar, after
+   * DialKit's. Called on every draw of the toolbar; return nothing to leave
+   * a toolbar as it is. React only.
+   */
+  toolbarActions?: (toolbar: DialToolbarSlot) => ReactNode;
 }
 
 // A panel a timeline clip popover shows leaves its own place meanwhile.
@@ -43,7 +61,7 @@ function rootPanels(): PanelConfig[] {
     : panels;
 }
 
-export function DialRoot({ position = 'top-right', defaultOpen = true, mode = 'popover', theme = 'system', productionEnabled = isDevDefault, versions = 'thumbnails', accordion = false, onOpenChange, include }: DialRootProps) {
+export function DialRoot({ position = 'top-right', defaultOpen = true, mode = 'popover', theme = 'system', productionEnabled = isDevDefault, versions = 'thumbnails', accordion = false, onOpenChange, include, toolbarActions }: DialRootProps) {
   if (!productionEnabled) return null;
   const [allPanels, setPanels] = useState<PanelConfig[]>([]);
   const [timelineCount, setTimelineCount] = useState(0);
@@ -275,6 +293,12 @@ export function DialRoot({ position = 'top-right', defaultOpen = true, mode = 'p
     theme,
   });
 
+  // The end of a panel's toolbar: the timeline toggle, then the host's buttons.
+  const toolbarEnd = (panel: PanelConfig, place: DialToolbarPlace, toggle: ReactNode = null) => {
+    if (!toolbarActions) return toggle;
+    return <>{toggle}{toolbarActions({ panelId: panel.id, place })}</>;
+  };
+
   // Every shell is a root folder; the timeline toggle rides in the first one.
   const renderEntry = (entry: PanelRootEntry, first: boolean) => {
     const toggle = first ? timelineToggle : null;
@@ -285,7 +309,7 @@ export function DialRoot({ position = 'top-right', defaultOpen = true, mode = 'p
           {...panelProps(entry.panel)}
           defaultOpen={inline || defaultOpen}
           inline={inline}
-          toolbarExtra={toggle}
+          toolbarExtra={toolbarEnd(entry.panel, 'panel', toggle)}
           onOpenChange={(open) => handlePanelOpenChange(entry.panel.id, open)}
         />
       );
@@ -302,10 +326,10 @@ export function DialRoot({ position = 'top-right', defaultOpen = true, mode = 'p
           isRoot={true}
           inline={inline}
           onOpenChange={entry.kind === 'group' ? (open) => handleGroupOpenChange(entry.group, open) : handleRootOpenChange}
-          toolbar={header ? <Panel {...panelProps(header)} variant="toolbar" toolbarExtra={toggle} /> : toggle}
+          toolbar={header ? <Panel {...panelProps(header)} variant="toolbar" toolbarExtra={toolbarEnd(header, 'group-header', toggle)} /> : toggle}
         >
           {sections.map((panel) => (
-            <Panel key={panel.id} {...panelProps(panel)} defaultOpen={true} variant="section" />
+            <Panel key={panel.id} {...panelProps(panel)} defaultOpen={true} variant="section" toolbarExtra={toolbarEnd(panel, entry.kind === 'group' ? 'group-section' : 'shell-section')} />
           ))}
         </Folder>
       </div>
@@ -320,6 +344,7 @@ export function DialRoot({ position = 'top-right', defaultOpen = true, mode = 'p
         {...panelProps(panel)}
         beside={besideSide}
         defaultOpen={defaultOpen}
+        toolbarExtra={toolbarEnd(panel, 'panel')}
         onOpenChange={(open) => handlePanelOpenChange(panel.id, open)}
       />
     )),
