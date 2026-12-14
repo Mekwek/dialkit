@@ -1,5 +1,7 @@
 // Auto-generated from src/styles/theme.css — do not edit
-export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@100..900&display=swap');
+export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to a loaded Geist Mono
+   (or any mono). DialKit fetches no font of its own, so a page's first
+   paint never waits on a font stylesheet from another origin. */
 
 /* Dialkit Theme - Dark glassmorphic design */
 .dialkit-root {
@@ -973,7 +975,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
   transform: translateY(calc(-50% + 0.5px));
   font-size: 13px;
   font-weight: 500;
-  font-family: 'Geist Mono', monospace;
+  font-family: var(--dial-font-mono, 'Geist Mono'), monospace;
   color: var(--dial-text-label);
   pointer-events: auto;
   transition: color 0.15s, border-color 0.15s;
@@ -1014,7 +1016,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
   min-width: 1ch;
   font-size: 13px;
   font-weight: 500;
-  font-family: 'Geist Mono', monospace;
+  font-family: var(--dial-font-mono, 'Geist Mono'), monospace;
   color: var(--dial-text-label);
   background: transparent;
   border: none;
@@ -1407,7 +1409,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
   outline: none;
   background: var(--dial-surface);
   color: var(--dial-text-label);
-  font: 500 13px 'Geist Mono', monospace;
+  font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace;
   text-align: center;
   transition: background 0.15s, color 0.15s;
 }
@@ -2164,7 +2166,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
 .dialkit-pad-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dial-row-gap); }
 .dialkit-pad-field { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--dial-row-height); padding: 0 12px 0 10px; border-radius: var(--dial-radius); background: var(--dial-surface); }
 .dialkit-pad-axis { min-width: 0; max-width: 35%; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dial-text-label); }
-.dialkit-pad-value { min-width: 0; width: 100%; border: 0; padding: 0 0 1px; background: transparent; color: var(--dial-text-label); text-align: right; font: 500 13px 'Geist Mono', monospace; }
+.dialkit-pad-value { min-width: 0; width: 100%; border: 0; padding: 0 0 1px; background: transparent; color: var(--dial-text-label); text-align: right; font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace; }
 .dialkit-pad-field:focus-within { background: var(--dial-surface-hover); }
 /* A focused pad value fills its own box, however it was focused; the row draws no ring. */
 .dialkit-pad-value:focus { color: var(--dial-text-focus); background: var(--dial-surface-hover); border-radius: 4px; }
@@ -2323,8 +2325,8 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
 .dialkit-fields-field { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--dial-row-height); padding: 0 8px; border-radius: var(--dial-radius); background: var(--dial-surface); transition: background 0.15s; }
 .dialkit-fields-axis { flex-shrink: 0; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dial-text-label); cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
 /* At rest a value is a button as wide as its text; typing happens in an input that fills the field. */
-.dialkit-fields-value { min-width: 0; margin-left: auto; padding: 0; border: 0; background: none; overflow: hidden; white-space: nowrap; color: var(--dial-text-label); text-align: right; font: 500 13px 'Geist Mono', monospace; cursor: text; }
-.dialkit-fields-input { min-width: 0; width: 100%; border: 0; padding: 0; background: transparent; color: var(--dial-text-focus); text-align: right; font: 500 13px 'Geist Mono', monospace; outline: none; }
+.dialkit-fields-value { min-width: 0; margin-left: auto; padding: 0; border: 0; background: none; overflow: hidden; white-space: nowrap; color: var(--dial-text-label); text-align: right; font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace; cursor: text; }
+.dialkit-fields-input { min-width: 0; width: 100%; border: 0; padding: 0; background: transparent; color: var(--dial-text-focus); text-align: right; font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace; outline: none; }
 .dialkit-fields-field:hover, .dialkit-fields-field:focus-within, .dialkit-fields-field[data-scrubbing] { background: var(--dial-surface-hover); }
 .dialkit-fields-field[data-scrubbing] .dialkit-fields-value { color: var(--dial-text-focus); }
 @media (prefers-reduced-motion: reduce) { .dialkit-fields-reset, .dialkit-fields-reset:not([data-changed]) { rotate: none; animation: none; } }
@@ -2375,7 +2377,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
   outline: none;
   background: transparent;
   color: var(--dial-text-label);
-  font: 500 13px 'Geist Mono', monospace;
+  font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace;
   text-align: right;
   text-overflow: ellipsis;
 }
@@ -2446,7 +2448,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
 .dialkit-color-format:hover { color: var(--dial-text-primary); }
 /* Eyedropper, then one field per channel and opacity. */
 .dialkit-color-fields-row { display: flex; min-width: 0; gap: var(--dial-row-gap); height: var(--dial-row-height); }
-.dialkit-color-fields { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; padding: 0 10px; border-radius: var(--dial-radius); background: var(--dial-surface); color: var(--dial-text-label); font: 500 12px 'Geist Mono', monospace; }
+.dialkit-color-fields { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; padding: 0 10px; border-radius: var(--dial-radius); background: var(--dial-surface); color: var(--dial-text-label); font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace; }
 .dialkit-color-field { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 3px; height: 100%; }
 .dialkit-color-field[data-channel="hex"] { flex-grow: 3; }
 .dialkit-color-field[data-channel="opacity"] { flex: 0 0 auto; gap: 1px; margin-left: 2px; }
@@ -2552,7 +2554,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
 .dialkit-background-stop[data-moving] { z-index: 1; background: var(--dial-glass-bg); }
 
 /* A short number field: type, step with the arrow keys, or drag its name or unit. */
-.dialkit-background-field { display: flex; align-items: center; gap: 2px; min-width: 0; height: var(--dial-row-height); padding: 0 8px; border-radius: var(--dial-radius); background: var(--dial-surface); color: var(--dial-text-label); font: 500 12px 'Geist Mono', monospace; transition: background 0.15s; }
+.dialkit-background-field { display: flex; align-items: center; gap: 2px; min-width: 0; height: var(--dial-row-height); padding: 0 8px; border-radius: var(--dial-radius); background: var(--dial-surface); color: var(--dial-text-label); font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace; transition: background 0.15s; }
 .dialkit-background-stop-position, .dialkit-background-stop-opacity { flex: 0 0 46px; box-sizing: border-box; padding: 0 6px; }
 .dialkit-background-field-input { width: 100%; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; text-align: right; }
 .dialkit-background-field-input:focus,
@@ -2646,7 +2648,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
 .dialkit-background-save:disabled { opacity: 0.6; cursor: progress; }
 .dialkit-background-drop[data-unavailable] { cursor: default; }
 /* A stored file the host gives no URL for: its name, in the preview. */
-.dialkit-background-media-key { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; color: var(--dial-text-secondary); font: 500 11px 'Geist Mono', monospace; overflow-wrap: anywhere; text-align: center; }
+.dialkit-background-media-key { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; color: var(--dial-text-secondary); font: 500 11px var(--dial-font-mono, 'Geist Mono'), monospace; overflow-wrap: anywhere; text-align: center; }
 
 /* The gradient gizmo over the host's canvas (gradient-gizmo.ts): a white line
    with a soft dark edge, white handle dots, and the stops as swatches with a
@@ -3527,7 +3529,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
 }
 
 .dialkit-timeline-time {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--dial-font-mono, 'Geist Mono'), ui-monospace, monospace;
   font-size: 13px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -3761,7 +3763,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
   position: absolute;
   bottom: calc(100% + 1px);
   left: 0;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--dial-font-mono, 'Geist Mono'), ui-monospace, monospace;
   font-size: 8.5px;
   line-height: 13px;
   letter-spacing: 0.04em;
@@ -3874,7 +3876,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
   right: 7px;
   z-index: 2;
   color: var(--dial-text-tertiary);
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--dial-font-mono, 'Geist Mono'), ui-monospace, monospace;
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
@@ -3895,7 +3897,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
 }
 
 .dialkit-timeline-clip-duration {
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--dial-font-mono, 'Geist Mono'), ui-monospace, monospace;
   font-size: 9.5px;
   font-variant-numeric: tabular-nums;
   color: rgba(0, 0, 0, 0.55);
@@ -4366,7 +4368,7 @@ export const themeCSS = `@import url('https://fonts.googleapis.com/css2?family=G
   border-radius: 6px;
   background: var(--dial-timeline-flag-bg);
   color: var(--dial-timeline-flag-text);
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: var(--dial-font-mono, 'Geist Mono'), ui-monospace, monospace;
   font-size: 9.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
