@@ -954,6 +954,14 @@ declare class DialStoreClass {
     /** Saves a transition for its mode as "Custom N" and returns the new preset's id. */
     saveTransitionPreset(value: TransitionConfig, mode: TransitionMode): string;
     deleteTransitionPreset(id: string): void;
+    /** Renames a saved transition. A blank name, or one already used for its mode, is refused. Returns whether the name changed. */
+    renameTransitionPreset(id: string, name: string): boolean;
+    /**
+     * Replaces every saved transition, for a host that keeps them elsewhere (a server, an account).
+     * Entries without every value their mode edits are dropped. Listeners are notified, and the list
+     * is written to every storage a persisted panel uses.
+     */
+    replaceTransitionPresets(presets: readonly TransitionPreset[]): void;
     copyTransition(value: TransitionConfig, mode: TransitionMode): void;
     /** A copy of the copied transition, so applying it never changes what was copied. */
     getCopiedTransition(): CopiedTransition | null;

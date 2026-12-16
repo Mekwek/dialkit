@@ -149,6 +149,39 @@ describe('DialStore transition presets and copy', () => {
     assert.equal(stored(local).length, 3);
   }));
 
+  it('replaces the saved list from a host and renames within a mode', () => withStorage((local) => {
+    let calls = 0;
+    const stop = DialStore.subscribeTransitions(() => calls++);
+    const ease = [0.2, 0, 0, 1] as [number, number, number, number];
+    DialStore.replaceTransitionPresets([
+      { id: 'srv-1', name: 'Snappy', mode: 'easing', value: { type: 'easing', duration: 0.3, ease } },
+      { id: 'srv-2', name: 'Soft', mode: 'simple', value: { type: 'spring', visualDuration: 0.5, bounce: 0.2 } },
+      { id: 'srv-3', name: 'Broken', mode: 'advanced', value: { type: 'spring', visualDuration: 0.3, bounce: 0.2 } },
+    ]);
+    ease[0] = 0.9;
+    assert.deepEqual(DialStore.getTransitionPresets().map(preset => preset.id), ['srv-1', 'srv-2']);
+    assert.deepEqual(DialStore.getTransitionPresets()[0].value, { type: 'easing', duration: 0.3, ease: [0.2, 0, 0, 1] });
+    assert.deepEqual(stored(local), ['srv-1', 'srv-2']);
+
+    assert.equal(DialStore.renameTransitionPreset('srv-1', '  Quick  '), true);
+    assert.equal(DialStore.getTransitionPresets()[0].name, 'Quick');
+    // Blank, unchanged, unknown, and a name already used in the same mode are refused.
+    assert.equal(DialStore.renameTransitionPreset('srv-1', '   '), false);
+    assert.equal(DialStore.renameTransitionPreset('srv-1', 'Quick'), false);
+    assert.equal(DialStore.renameTransitionPreset('missing', 'Any'), false);
+    DialStore.saveTransitionPreset({ type: 'easing', duration: 0.4, ease: [0, 0, 1, 1] }, 'easing');
+    const second = DialStore.getTransitionPresets().at(-1)!;
+    assert.equal(DialStore.renameTransitionPreset(second.id, 'Quick'), false);
+    // The same name in another mode is fine.
+    assert.equal(DialStore.renameTransitionPreset('srv-2', 'Quick'), true);
+    stop();
+    assert.equal(calls, 4);
+
+    DialStore.replaceTransitionPresets([]);
+    assert.deepEqual(DialStore.getTransitionPresets(), []);
+    assert.deepEqual(stored(local), []);
+  }));
+
   it('copies a transition with its mode and clears it', () => {
     let calls = 0;
     const stop = DialStore.subscribeTransitions(() => calls++);
