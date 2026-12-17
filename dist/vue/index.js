@@ -1158,6 +1158,7 @@ var DialStoreClass = class {
     this.retainedPanels = /* @__PURE__ */ new Set();
     this.persistConfigs = /* @__PURE__ */ new Map();
     this.transitionPresets = [];
+    this.transitionHost = null;
     this.transitionStorageLoaded = /* @__PURE__ */ new Set();
     this.copiedTransition = null;
     this.transitionListeners = /* @__PURE__ */ new Set();
@@ -1907,15 +1908,36 @@ var DialStoreClass = class {
   deleteTransitionPreset(id) {
     this.setTransitionPresets(this.getTransitionPresets().filter((preset) => preset.id !== id));
   }
-  /** Renames a saved transition. A blank name, or one already used for its mode, is refused. Returns whether the name changed. */
-  renameTransitionPreset(id, name) {
+  setTransitionHost(host) {
+    this.transitionHost = host;
+  }
+  getTransitionHost() {
+    return this.transitionHost;
+  }
+  /**
+   * What the control's save button runs. With a host, the host saves the
+   * transition as "Custom N" and the list gains what it returns; a rejection
+   * reaches the caller and changes nothing. Without one, it saves locally.
+   * Resolves to the saved transition's id.
+   */
+  async requestSaveTransitionPreset(value, mode) {
+    const host = this.transitionHost;
+    if (!host) return this.saveTransitionPreset(value, mode);
+    const saved = await host.saveTransition({
+      name: nextTransitionPresetName(this.getTransitionPresets(), mode),
+      mode,
+      value: copyTransitionValue(value)
+    });
     const presets = this.getTransitionPresets();
-    const target = presets.find((preset) => preset.id === id);
-    const trimmed = name.trim();
-    if (!target || !trimmed || trimmed === target.name) return false;
-    if (presets.some((preset) => preset.id !== id && preset.mode === target.mode && preset.name === trimmed)) return false;
-    this.setTransitionPresets(presets.map((preset) => preset.id === id ? { ...preset, name: trimmed } : preset));
-    return true;
+    if (isStoredTransitionPreset(saved) && !presets.some((preset) => preset.id === saved.id)) {
+      this.setTransitionPresets([...presets, { ...saved, value: copyTransitionValue(saved.value) }]);
+    }
+    return saved.id;
+  }
+  /** What the control's delete button runs: the host deletes first, then the list drops it. */
+  async requestDeleteTransitionPreset(id) {
+    await this.transitionHost?.deleteTransition(id);
+    this.deleteTransitionPreset(id);
   }
   /**
    * Replaces every saved transition, for a host that keeps them elsewhere (a server, an account).
@@ -11408,8 +11430,29 @@ function mountTransitionPresets(host, initial) {
   resize?.observe(list);
   const empty = element10("p", "dialkit-transition-preset-empty");
   const save = element10("button", "dialkit-transition-preset-save");
-  save.addEventListener("click", () => DialStore.saveTransitionPreset(props.value, props.mode));
-  root.append(tabs, list, empty, save);
+  let busy = false;
+  let status = "";
+  const statusLine = element10("p", "dialkit-transition-preset-status");
+  statusLine.setAttribute("aria-live", "polite");
+  async function run(task, failure) {
+    if (busy) return;
+    busy = true;
+    status = "";
+    render();
+    try {
+      await task();
+    } catch (error) {
+      status = error instanceof Error && error.message ? error.message : failure;
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+  save.addEventListener("click", () => run(
+    () => DialStore.requestSaveTransitionPreset(props.value, props.mode),
+    `Could not save the ${presetNoun()}.`
+  ));
+  root.append(tabs, list, empty, save, statusLine);
   host.append(root);
   const presetNoun = () => props.mode === "easing" ? "curve" : "spring";
   const unhintItems = () => list.querySelectorAll("[data-hint]").forEach((part) => setHint(part, void 0));
@@ -11428,7 +11471,10 @@ function mountTransitionPresets(host, initial) {
         remove.setAttribute("aria-label", `Delete ${option.name}`);
         setHint(remove, `Deletes this saved ${presetNoun()}.`);
         remove.append(svgIcon([ICON_CLOSE], ""));
-        remove.addEventListener("click", () => DialStore.deleteTransitionPreset(id));
+        remove.addEventListener("click", () => run(
+          () => DialStore.requestDeleteTransitionPreset(id),
+          `Could not delete the ${presetNoun()}.`
+        ));
         item.append(remove);
       }
       return { root: item, pick, option };
@@ -11465,8 +11511,10 @@ function mountTransitionPresets(host, initial) {
     empty.textContent = `No custom ${noun}s yet. Shape a ${noun}, then save it.`;
     save.hidden = tab === "defaults";
     const savedAs = custom.find((preset) => sameTransition(preset.value, props.value, props.mode));
-    save.disabled = !!savedAs;
-    save.textContent = savedAs ? `Saved as ${savedAs.name}` : `Save current ${noun}`;
+    save.disabled = !!savedAs || busy;
+    save.textContent = busy ? "Saving\u2026" : savedAs ? `Saved as ${savedAs.name}` : `Save current ${noun}`;
+    statusLine.textContent = status;
+    statusLine.hidden = !status;
     fade();
   }
   const stop2 = DialStore.subscribeTransitions(render);

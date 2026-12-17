@@ -149,7 +149,7 @@ describe('DialStore transition presets and copy', () => {
     assert.equal(stored(local).length, 3);
   }));
 
-  it('replaces the saved list from a host and renames within a mode', () => withStorage((local) => {
+  it('replaces the saved list from a host', () => withStorage((local) => {
     let calls = 0;
     const stop = DialStore.subscribeTransitions(() => calls++);
     const ease = [0.2, 0, 0, 1] as [number, number, number, number];
@@ -162,25 +162,57 @@ describe('DialStore transition presets and copy', () => {
     assert.deepEqual(DialStore.getTransitionPresets().map(preset => preset.id), ['srv-1', 'srv-2']);
     assert.deepEqual(DialStore.getTransitionPresets()[0].value, { type: 'easing', duration: 0.3, ease: [0.2, 0, 0, 1] });
     assert.deepEqual(stored(local), ['srv-1', 'srv-2']);
-
-    assert.equal(DialStore.renameTransitionPreset('srv-1', '  Quick  '), true);
-    assert.equal(DialStore.getTransitionPresets()[0].name, 'Quick');
-    // Blank, unchanged, unknown, and a name already used in the same mode are refused.
-    assert.equal(DialStore.renameTransitionPreset('srv-1', '   '), false);
-    assert.equal(DialStore.renameTransitionPreset('srv-1', 'Quick'), false);
-    assert.equal(DialStore.renameTransitionPreset('missing', 'Any'), false);
-    DialStore.saveTransitionPreset({ type: 'easing', duration: 0.4, ease: [0, 0, 1, 1] }, 'easing');
-    const second = DialStore.getTransitionPresets().at(-1)!;
-    assert.equal(DialStore.renameTransitionPreset(second.id, 'Quick'), false);
-    // The same name in another mode is fine.
-    assert.equal(DialStore.renameTransitionPreset('srv-2', 'Quick'), true);
-    stop();
-    assert.equal(calls, 4);
-
     DialStore.replaceTransitionPresets([]);
+    stop();
+    assert.equal(calls, 2);
     assert.deepEqual(DialStore.getTransitionPresets(), []);
-    assert.deepEqual(stored(local), []);
   }));
+
+  it('saves and deletes through a host, changing the list only after it answers', async () => {
+    const asked: string[] = [];
+    let refuse = false;
+    DialStore.setTransitionHost({
+      saveTransition: async (preset) => {
+        asked.push(`save ${preset.mode} ${preset.name}`);
+        if (refuse) throw new Error('You can save at most 100 curves and springs.');
+        // Nothing is added before the host answers.
+        assert.equal(DialStore.getTransitionPresets().length, 0);
+        return { ...preset, id: 'srv-9' };
+      },
+      deleteTransition: async (id) => {
+        asked.push(`delete ${id}`);
+        if (refuse) throw new Error('Could not delete.');
+      },
+    });
+    try {
+      const id = await DialStore.requestSaveTransitionPreset({ type: 'easing', duration: 0.4, ease: [0.5, 0, 0.5, 1] }, 'easing');
+      assert.equal(id, 'srv-9');
+      assert.deepEqual(DialStore.getTransitionPresets().map(preset => `${preset.id} ${preset.name}`), ['srv-9 Custom 1']);
+
+      // A refused save or delete leaves the list as it was and reaches the caller.
+      refuse = true;
+      await assert.rejects(
+        DialStore.requestSaveTransitionPreset({ type: 'spring', visualDuration: 0.5, bounce: 0.1 }, 'simple'),
+        /at most 100/,
+      );
+      await assert.rejects(DialStore.requestDeleteTransitionPreset('srv-9'), /Could not delete/);
+      assert.deepEqual(DialStore.getTransitionPresets().map(preset => preset.id), ['srv-9']);
+
+      refuse = false;
+      await DialStore.requestDeleteTransitionPreset('srv-9');
+      assert.deepEqual(DialStore.getTransitionPresets(), []);
+      assert.deepEqual(asked, ['save easing Custom 1', 'save simple Custom 1', 'delete srv-9', 'delete srv-9']);
+    } finally {
+      DialStore.setTransitionHost(null);
+    }
+  });
+
+  it('without a host, the request methods save and delete locally', async () => {
+    const id = await DialStore.requestSaveTransitionPreset({ type: 'easing', duration: 0.3, ease: [0, 0, 1, 1] }, 'easing');
+    assert.ok(DialStore.getTransitionPresets().some(preset => preset.id === id));
+    await DialStore.requestDeleteTransitionPreset(id);
+    assert.ok(!DialStore.getTransitionPresets().some(preset => preset.id === id));
+  });
 
   it('copies a transition with its mode and clears it', () => {
     let calls = 0;

@@ -694,6 +694,7 @@ var DialStoreClass = class {
     this.retainedPanels = /* @__PURE__ */ new Set();
     this.persistConfigs = /* @__PURE__ */ new Map();
     this.transitionPresets = [];
+    this.transitionHost = null;
     this.transitionStorageLoaded = /* @__PURE__ */ new Set();
     this.copiedTransition = null;
     this.transitionListeners = /* @__PURE__ */ new Set();
@@ -1443,15 +1444,36 @@ var DialStoreClass = class {
   deleteTransitionPreset(id) {
     this.setTransitionPresets(this.getTransitionPresets().filter((preset) => preset.id !== id));
   }
-  /** Renames a saved transition. A blank name, or one already used for its mode, is refused. Returns whether the name changed. */
-  renameTransitionPreset(id, name) {
+  setTransitionHost(host) {
+    this.transitionHost = host;
+  }
+  getTransitionHost() {
+    return this.transitionHost;
+  }
+  /**
+   * What the control's save button runs. With a host, the host saves the
+   * transition as "Custom N" and the list gains what it returns; a rejection
+   * reaches the caller and changes nothing. Without one, it saves locally.
+   * Resolves to the saved transition's id.
+   */
+  async requestSaveTransitionPreset(value, mode) {
+    const host = this.transitionHost;
+    if (!host) return this.saveTransitionPreset(value, mode);
+    const saved = await host.saveTransition({
+      name: nextTransitionPresetName(this.getTransitionPresets(), mode),
+      mode,
+      value: copyTransitionValue(value)
+    });
     const presets = this.getTransitionPresets();
-    const target = presets.find((preset) => preset.id === id);
-    const trimmed = name.trim();
-    if (!target || !trimmed || trimmed === target.name) return false;
-    if (presets.some((preset) => preset.id !== id && preset.mode === target.mode && preset.name === trimmed)) return false;
-    this.setTransitionPresets(presets.map((preset) => preset.id === id ? { ...preset, name: trimmed } : preset));
-    return true;
+    if (isStoredTransitionPreset(saved) && !presets.some((preset) => preset.id === saved.id)) {
+      this.setTransitionPresets([...presets, { ...saved, value: copyTransitionValue(saved.value) }]);
+    }
+    return saved.id;
+  }
+  /** What the control's delete button runs: the host deletes first, then the list drops it. */
+  async requestDeleteTransitionPreset(id) {
+    await this.transitionHost?.deleteTransition(id);
+    this.deleteTransitionPreset(id);
   }
   /**
    * Replaces every saved transition, for a host that keeps them elsewhere (a server, an account).

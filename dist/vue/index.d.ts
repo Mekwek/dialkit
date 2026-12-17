@@ -651,6 +651,18 @@ type TransitionPreset = {
     mode: TransitionMode;
     value: TransitionConfig;
 };
+/**
+ * A host that keeps saved transitions somewhere else, such as a server. With
+ * one set, the transition control asks it to save and to delete, and changes
+ * the list only after it answers, the way the background control uses its
+ * host for gradients. A rejection leaves the list as it was, and the control
+ * shows the error's message.
+ */
+type TransitionHost = {
+    /** Saves a transition and resolves to it as stored, with the host's id. */
+    saveTransition: (preset: Omit<TransitionPreset, 'id'>) => Promise<TransitionPreset>;
+    deleteTransition: (id: string) => Promise<void>;
+};
 /** The transition a transition control copied, with the mode it was in. */
 type CopiedTransition = {
     value: TransitionConfig;
@@ -754,6 +766,7 @@ declare class DialStoreClass {
     private retainedPanels;
     private persistConfigs;
     private transitionPresets;
+    private transitionHost;
     private transitionStorageLoaded;
     private copiedTransition;
     private transitionListeners;
@@ -954,8 +967,17 @@ declare class DialStoreClass {
     /** Saves a transition for its mode as "Custom N" and returns the new preset's id. */
     saveTransitionPreset(value: TransitionConfig, mode: TransitionMode): string;
     deleteTransitionPreset(id: string): void;
-    /** Renames a saved transition. A blank name, or one already used for its mode, is refused. Returns whether the name changed. */
-    renameTransitionPreset(id: string, name: string): boolean;
+    setTransitionHost(host: TransitionHost | null): void;
+    getTransitionHost(): TransitionHost | null;
+    /**
+     * What the control's save button runs. With a host, the host saves the
+     * transition as "Custom N" and the list gains what it returns; a rejection
+     * reaches the caller and changes nothing. Without one, it saves locally.
+     * Resolves to the saved transition's id.
+     */
+    requestSaveTransitionPreset(value: TransitionConfig, mode: TransitionMode): Promise<string>;
+    /** What the control's delete button runs: the host deletes first, then the list drops it. */
+    requestDeleteTransitionPreset(id: string): Promise<void>;
     /**
      * Replaces every saved transition, for a host that keeps them elsewhere (a server, an account).
      * Entries without every value their mode edits are dropped. Listeners are notified, and the list
@@ -2527,4 +2549,4 @@ declare const ControlRenderer: vue.DefineComponent<vue.ExtractPropTypes<{
     openFolder: string | null;
 }, {}, {}, {}, string, vue.ComponentProvideOptions, true, {}, any>;
 
-export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorValue, type BackgroundConfig, BackgroundControl, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type DialConfig, type DialKitController, type DialKitDirectiveOptions, type DialKitDirectiveValue, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineValues, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, Folder, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, ImageControl, type ImageOption, type PanelConfig, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type ResolvedValues, type SavedGradient, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, ShortcutKey, ShortcutListener, type ShortcutState, ShortcutsMenu, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, Toggle, type TransitionConfig, TransitionControl, type TransitionMode, type TransitionPreset, type UseDialOptions, type UseDialTimelineOptions, type UserChange, type UserChangeListener, VersionGallery, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, backgroundGradientCss, backgroundMediaCss, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatGizmoAngle, getActivePictureFamily, getBackgroundHost, getPictureHost, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizePictureFamilies, normalizePicturesValue, paintBackgroundPreview, paintGradient, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setPictureHost, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, useDialKit, useDialKitController, useDialTimeline, useShortcutContext, vDialKit, withVisibility };
+export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorValue, type BackgroundConfig, BackgroundControl, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type DialConfig, type DialKitController, type DialKitDirectiveOptions, type DialKitDirectiveValue, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineValues, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, Folder, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, ImageControl, type ImageOption, type PanelConfig, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type ResolvedValues, type SavedGradient, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, ShortcutKey, ShortcutListener, type ShortcutState, ShortcutsMenu, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, Toggle, type TransitionConfig, TransitionControl, type TransitionHost, type TransitionMode, type TransitionPreset, type UseDialOptions, type UseDialTimelineOptions, type UserChange, type UserChangeListener, VersionGallery, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, backgroundGradientCss, backgroundMediaCss, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatGizmoAngle, getActivePictureFamily, getBackgroundHost, getPictureHost, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizePictureFamilies, normalizePicturesValue, paintBackgroundPreview, paintGradient, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setPictureHost, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, useDialKit, useDialKitController, useDialTimeline, useShortcutContext, vDialKit, withVisibility };

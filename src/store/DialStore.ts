@@ -497,6 +497,19 @@ export type TransitionPreset = {
   value: TransitionConfig;
 };
 
+/**
+ * A host that keeps saved transitions somewhere else, such as a server. With
+ * one set, the transition control asks it to save and to delete, and changes
+ * the list only after it answers, the way the background control uses its
+ * host for gradients. A rejection leaves the list as it was, and the control
+ * shows the error's message.
+ */
+export type TransitionHost = {
+  /** Saves a transition and resolves to it as stored, with the host's id. */
+  saveTransition: (preset: Omit<TransitionPreset, 'id'>) => Promise<TransitionPreset>;
+  deleteTransition: (id: string) => Promise<void>;
+};
+
 /** The transition a transition control copied, with the mode it was in. */
 export type CopiedTransition = {
   value: TransitionConfig;
@@ -921,6 +934,7 @@ class DialStoreClass {
   private retainedPanels: Set<string> = new Set();
   private persistConfigs: Map<string, PersistConfig> = new Map();
   private transitionPresets: TransitionPreset[] = [];
+  private transitionHost: TransitionHost | null = null;
   private transitionStorageLoaded: Set<PersistConfig['storage']> = new Set();
   private copiedTransition: CopiedTransition | null = null;
   private transitionListeners: Set<Listener> = new Set();
@@ -1813,15 +1827,40 @@ class DialStoreClass {
     this.setTransitionPresets(this.getTransitionPresets().filter(preset => preset.id !== id));
   }
 
-  /** Renames a saved transition. A blank name, or one already used for its mode, is refused. Returns whether the name changed. */
-  renameTransitionPreset(id: string, name: string): boolean {
+  setTransitionHost(host: TransitionHost | null): void {
+    this.transitionHost = host;
+  }
+
+  getTransitionHost(): TransitionHost | null {
+    return this.transitionHost;
+  }
+
+  /**
+   * What the control's save button runs. With a host, the host saves the
+   * transition as "Custom N" and the list gains what it returns; a rejection
+   * reaches the caller and changes nothing. Without one, it saves locally.
+   * Resolves to the saved transition's id.
+   */
+  async requestSaveTransitionPreset(value: TransitionConfig, mode: TransitionMode): Promise<string> {
+    const host = this.transitionHost;
+    if (!host) return this.saveTransitionPreset(value, mode);
+    const saved = await host.saveTransition({
+      name: nextTransitionPresetName(this.getTransitionPresets(), mode),
+      mode,
+      value: copyTransitionValue(value),
+    });
+    // The host may have pushed its new list already.
     const presets = this.getTransitionPresets();
-    const target = presets.find(preset => preset.id === id);
-    const trimmed = name.trim();
-    if (!target || !trimmed || trimmed === target.name) return false;
-    if (presets.some(preset => preset.id !== id && preset.mode === target.mode && preset.name === trimmed)) return false;
-    this.setTransitionPresets(presets.map(preset => preset.id === id ? { ...preset, name: trimmed } : preset));
-    return true;
+    if (isStoredTransitionPreset(saved) && !presets.some(preset => preset.id === saved.id)) {
+      this.setTransitionPresets([...presets, { ...saved, value: copyTransitionValue(saved.value) }]);
+    }
+    return saved.id;
+  }
+
+  /** What the control's delete button runs: the host deletes first, then the list drops it. */
+  async requestDeleteTransitionPreset(id: string): Promise<void> {
+    await this.transitionHost?.deleteTransition(id);
+    this.deleteTransitionPreset(id);
   }
 
   /**

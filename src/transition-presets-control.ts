@@ -112,8 +112,31 @@ export function mountTransitionPresets(host: HTMLElement, initial: TransitionPre
   resize?.observe(list);
   const empty = element('p', 'dialkit-transition-preset-empty');
   const save = element('button', 'dialkit-transition-preset-save');
-  save.addEventListener('click', () => DialStore.saveTransitionPreset(props.value, props.mode));
-  root.append(tabs, list, empty, save);
+  // A host (DialStore.setTransitionHost) answers asynchronously: the button
+  // waits for it, and its error shows under the button.
+  let busy = false;
+  let status = '';
+  const statusLine = element('p', 'dialkit-transition-preset-status');
+  statusLine.setAttribute('aria-live', 'polite');
+  async function run(task: () => Promise<unknown>, failure: string) {
+    if (busy) return;
+    busy = true;
+    status = '';
+    render();
+    try {
+      await task();
+    } catch (error) {
+      status = error instanceof Error && error.message ? error.message : failure;
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+  save.addEventListener('click', () => run(
+    () => DialStore.requestSaveTransitionPreset(props.value, props.mode),
+    `Could not save the ${presetNoun()}.`,
+  ));
+  root.append(tabs, list, empty, save, statusLine);
   host.append(root);
 
   const presetNoun = () => props.mode === 'easing' ? 'curve' : 'spring';
@@ -135,7 +158,10 @@ export function mountTransitionPresets(host: HTMLElement, initial: TransitionPre
         remove.setAttribute('aria-label', `Delete ${option.name}`);
         setHint(remove, `Deletes this saved ${presetNoun()}.`);
         remove.append(svgIcon([ICON_CLOSE], ''));
-        remove.addEventListener('click', () => DialStore.deleteTransitionPreset(id));
+        remove.addEventListener('click', () => run(
+          () => DialStore.requestDeleteTransitionPreset(id),
+          `Could not delete the ${presetNoun()}.`,
+        ));
         item.append(remove);
       }
       return { root: item, pick, option };
@@ -174,8 +200,10 @@ export function mountTransitionPresets(host: HTMLElement, initial: TransitionPre
     empty.textContent = `No custom ${noun}s yet. Shape a ${noun}, then save it.`;
     save.hidden = tab === 'defaults';
     const savedAs = custom.find(preset => sameTransition(preset.value, props.value, props.mode));
-    save.disabled = !!savedAs;
-    save.textContent = savedAs ? `Saved as ${savedAs.name}` : `Save current ${noun}`;
+    save.disabled = !!savedAs || busy;
+    save.textContent = busy ? 'Saving…' : savedAs ? `Saved as ${savedAs.name}` : `Save current ${noun}`;
+    statusLine.textContent = status;
+    statusLine.hidden = !status;
     fade();
   }
 

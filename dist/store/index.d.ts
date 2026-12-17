@@ -582,6 +582,18 @@ type TransitionPreset = {
     mode: TransitionMode;
     value: TransitionConfig;
 };
+/**
+ * A host that keeps saved transitions somewhere else, such as a server. With
+ * one set, the transition control asks it to save and to delete, and changes
+ * the list only after it answers, the way the background control uses its
+ * host for gradients. A rejection leaves the list as it was, and the control
+ * shows the error's message.
+ */
+type TransitionHost = {
+    /** Saves a transition and resolves to it as stored, with the host's id. */
+    saveTransition: (preset: Omit<TransitionPreset, 'id'>) => Promise<TransitionPreset>;
+    deleteTransition: (id: string) => Promise<void>;
+};
 /** The transition a transition control copied, with the mode it was in. */
 type CopiedTransition = {
     value: TransitionConfig;
@@ -697,6 +709,7 @@ declare class DialStoreClass {
     private retainedPanels;
     private persistConfigs;
     private transitionPresets;
+    private transitionHost;
     private transitionStorageLoaded;
     private copiedTransition;
     private transitionListeners;
@@ -897,8 +910,17 @@ declare class DialStoreClass {
     /** Saves a transition for its mode as "Custom N" and returns the new preset's id. */
     saveTransitionPreset(value: TransitionConfig, mode: TransitionMode): string;
     deleteTransitionPreset(id: string): void;
-    /** Renames a saved transition. A blank name, or one already used for its mode, is refused. Returns whether the name changed. */
-    renameTransitionPreset(id: string, name: string): boolean;
+    setTransitionHost(host: TransitionHost | null): void;
+    getTransitionHost(): TransitionHost | null;
+    /**
+     * What the control's save button runs. With a host, the host saves the
+     * transition as "Custom N" and the list gains what it returns; a rejection
+     * reaches the caller and changes nothing. Without one, it saves locally.
+     * Resolves to the saved transition's id.
+     */
+    requestSaveTransitionPreset(value: TransitionConfig, mode: TransitionMode): Promise<string>;
+    /** What the control's delete button runs: the host deletes first, then the list drops it. */
+    requestDeleteTransitionPreset(id: string): Promise<void>;
     /**
      * Replaces every saved transition, for a host that keeps them elsewhere (a server, an account).
      * Entries without every value their mode edits are dropped. Listeners are notified, and the list
@@ -958,4 +980,4 @@ declare class DialStoreClass {
 }
 declare const DialStore: DialStoreClass;
 
-export { type ActionConfig, type AnchorConfig, type AnchorValue, type BackgroundConfig, type BackgroundGradient, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, type ColorConfig, type ControlMeta, type ControlWithVisibility, type CopiedTransition, DEFAULT_PRESET_WORD, type DialConfig, type DialKitPersistOptions, type DialKitValueUpdates, type DialPadAxis, type DialPadConfig, type DialPadValue, DialStore, type DialStorePanelOptions, type DialValue, type EasingConfig, type FieldsConfig, type FolderMode, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureFamily, type PictureItem, type PicturesConfig, type PicturesValue, type Preset, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, type SelectAddConfig, type SelectConfig, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, type SingleSelectConfig, type SpringConfig, type TextConfig, type TransitionConfig, type TransitionMode, type TransitionPreset, type UserChange, type UserChangeListener, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, flattenDialValueUpdates, formatLabel, inferStep, isEasingConfigValue, isFolderMetaKey, isHexColor, isLeafConfigValue, isSpringConfigValue, resolveDialValues, unwrapVisibility, withVisibility };
+export { type ActionConfig, type AnchorConfig, type AnchorValue, type BackgroundConfig, type BackgroundGradient, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, type ColorConfig, type ControlMeta, type ControlWithVisibility, type CopiedTransition, DEFAULT_PRESET_WORD, type DialConfig, type DialKitPersistOptions, type DialKitValueUpdates, type DialPadAxis, type DialPadConfig, type DialPadValue, DialStore, type DialStorePanelOptions, type DialValue, type EasingConfig, type FieldsConfig, type FolderMode, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureFamily, type PictureItem, type PicturesConfig, type PicturesValue, type Preset, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, type SelectAddConfig, type SelectConfig, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, type SingleSelectConfig, type SpringConfig, type TextConfig, type TransitionConfig, type TransitionHost, type TransitionMode, type TransitionPreset, type UserChange, type UserChangeListener, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, flattenDialValueUpdates, formatLabel, inferStep, isEasingConfigValue, isFolderMetaKey, isHexColor, isLeafConfigValue, isSpringConfigValue, resolveDialValues, unwrapVisibility, withVisibility };

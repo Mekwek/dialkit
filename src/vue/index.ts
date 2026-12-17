@@ -85,6 +85,7 @@ export type {
   Preset,
   TransitionMode,
   TransitionPreset,
+  TransitionHost,
   CopiedTransition,
   DialValue,
   DialConfig,

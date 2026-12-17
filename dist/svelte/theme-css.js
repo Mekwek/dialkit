@@ -1718,6 +1718,15 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   text-align: center;
 }
 
+.dialkit-transition-preset-status {
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dial-text-secondary);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .dialkit-transition-preset-save {
   height: var(--dial-row-height);
   padding: 0 12px;
