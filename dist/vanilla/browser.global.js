@@ -9858,7 +9858,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
       list.setAttribute("aria-label", `${tab === "defaults" ? "Default" : "Custom"} ${noun}s`);
       list.hidden = !items.length;
       empty.hidden = tab === "defaults" || items.length > 0;
-      empty.textContent = `No custom ${noun}s yet. Shape a ${noun}, then save it.`;
+      empty.textContent = `No custom ${noun}s yet.`;
       save.hidden = tab === "defaults";
       const savedAs = custom.find((preset) => sameTransition(preset.value, props.value, props.mode));
       save.disabled = !!savedAs || busy;
