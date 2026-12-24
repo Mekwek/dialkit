@@ -19,6 +19,15 @@ export type PictureItem = {
   hint?: string;
 };
 
+/** A button under a family's tiles. A click sends the same action as a tile, with the button's id. */
+export type PictureButton = {
+  /** Unique across every tile and button. */
+  id: string;
+  label: string;
+  /** A short sentence about the button, shown while the hint key is held. */
+  hint?: string;
+};
+
 export type PictureFamily = {
   id: string;
   /** The family row's text. */
@@ -26,6 +35,9 @@ export type PictureFamily = {
   items: PictureItem[];
   /** A short sentence about the family, shown on its row while the hint key is held. */
   hint?: string;
+  /** The text shown in place of the tiles while the family has none. */
+  empty?: string;
+  button?: PictureButton;
 };
 
 export type PicturesConfig = {
@@ -68,7 +80,7 @@ const nonEmpty = (value: unknown): value is string => typeof value === 'string' 
 /**
  * Valid families: a family or tile without a string id and label is dropped,
  * a repeated family id keeps its first family, and a tile id already used
- * (in any family) keeps its first tile.
+ * (in any family) keeps its first tile. A button follows the same rule.
  */
 export function normalizePictureFamilies(value: unknown): PictureFamily[] {
   if (!Array.isArray(value)) return [];
@@ -88,6 +100,13 @@ export function normalizePictureFamilies(value: unknown): PictureFamily[] {
     }
     const family: PictureFamily = { id: raw.id, label: raw.label, items };
     if (nonEmpty(raw.hint)) family.hint = raw.hint;
+    if (nonEmpty(raw.empty)) family.empty = raw.empty;
+    const button = raw.button;
+    if (isRecord(button) && nonEmpty(button.id) && nonEmpty(button.label) && !itemIds.has(button.id)) {
+      itemIds.add(button.id);
+      family.button = { id: button.id, label: button.label };
+      if (nonEmpty(button.hint)) family.button.hint = button.hint;
+    }
     families.push(family);
   }
   return families;

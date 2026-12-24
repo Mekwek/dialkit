@@ -16,7 +16,7 @@ export type PictureListControlProps = {
   families: PictureFamily[];
   /** The selected tile's id. It only marks that tile: a click never changes it. */
   value: PicturesValue;
-  /** A tile was clicked: the app switches to that preset, then writes the new value. */
+  /** A tile was clicked: the app switches to that preset, then writes the new value. Or a family's button was, with the button's id. */
   onPick: (id: string) => void;
   /** A short sentence about the control, shown while the hint key is held. Families and tiles have their own. */
   hint?: string;
@@ -43,6 +43,10 @@ type FamilyRow = {
   inner: HTMLDivElement;
   /** The grid of tiles inside `inner`. */
   grid: HTMLDivElement;
+  /** The text in place of the tiles while there are none (`PictureFamily.empty`). */
+  empty: HTMLParagraphElement;
+  /** The button under the tiles (`PictureFamily.button`). */
+  button: HTMLButtonElement;
   /** This family's tiles. They stay while the body closes, then go. */
   tiles: Map<string, Tile>;
   /** Open as last rendered; undefined before the first render. */
@@ -179,7 +183,13 @@ export function mountPictureListControl(host: HTMLElement, initial: PictureListC
     const body = element('div', 'dialkit-pictures-body');
     const inner = element('div', 'dialkit-pictures-inner');
     const grid = element('div', 'dialkit-pictures-grid');
-    inner.append(grid);
+    const empty = element('p', 'dialkit-pictures-empty');
+    const button = element('button', 'dialkit-pictures-button');
+    button.addEventListener('click', () => {
+      const buttonId = families.find(family => family.id === id)?.button?.id;
+      if (buttonId !== undefined) props.onPick(buttonId);
+    });
+    inner.append(grid, empty, button);
     body.append(inner);
     body.id = `${uid}-${++bodies}`;
     body.hidden = true;
@@ -190,7 +200,7 @@ export function mountPictureListControl(host: HTMLElement, initial: PictureListC
       open = open === id ? null : id;
       render();
     });
-    return { root: familyRoot, row, name, count, chevron, body, inner, grid, tiles: new Map() };
+    return { root: familyRoot, row, name, count, chevron, body, inner, grid, empty, button, tiles: new Map() };
   };
 
   /** Shows a family's tiles in its body, keeping every tile that stays shown. */
@@ -213,6 +223,13 @@ export function mountPictureListControl(host: HTMLElement, initial: PictureListC
       previousTile = tile.root;
     }
     if (newTiles) queueAttach();
+
+    entry.grid.hidden = items.length === 0;
+    entry.empty.hidden = items.length > 0 || family.empty === undefined;
+    setText(entry.empty, family.empty ?? '');
+    entry.button.hidden = family.button === undefined;
+    setText(entry.button, family.button?.label ?? '');
+    setHint(entry.button, family.button?.hint);
   };
 
   /** Empties a closed family's body: its tiles leave the picture host. */
@@ -263,6 +280,7 @@ export function mountPictureListControl(host: HTMLElement, initial: PictureListC
       entry.animation?.cancel();
       clearBody(entry);
       setHint(entry.row, undefined);
+      setHint(entry.button, undefined);
       entry.root.remove();
       familyById.delete(id);
     }
@@ -325,6 +343,7 @@ export function mountPictureListControl(host: HTMLElement, initial: PictureListC
         entry.chevronAnimation?.cancel();
         clearBody(entry);
         setHint(entry.row, undefined);
+        setHint(entry.button, undefined);
       });
       setHint(root, undefined);
       root.remove();

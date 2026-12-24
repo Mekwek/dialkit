@@ -98,6 +98,14 @@ type PictureItem = {
     /** A short sentence about the preset, shown while the hint key is held. */
     hint?: string;
 };
+/** A button under a family's tiles. A click sends the same action as a tile, with the button's id. */
+type PictureButton = {
+    /** Unique across every tile and button. */
+    id: string;
+    label: string;
+    /** A short sentence about the button, shown while the hint key is held. */
+    hint?: string;
+};
 type PictureFamily = {
     id: string;
     /** The family row's text. */
@@ -105,6 +113,9 @@ type PictureFamily = {
     items: PictureItem[];
     /** A short sentence about the family, shown on its row while the hint key is held. */
     hint?: string;
+    /** The text shown in place of the tiles while the family has none. */
+    empty?: string;
+    button?: PictureButton;
 };
 type PicturesConfig = {
     type: 'pictures';

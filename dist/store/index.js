@@ -195,6 +195,13 @@ function normalizePictureFamilies(value) {
     }
     const family = { id: raw.id, label: raw.label, items };
     if (nonEmpty(raw.hint)) family.hint = raw.hint;
+    if (nonEmpty(raw.empty)) family.empty = raw.empty;
+    const button = raw.button;
+    if (isRecord2(button) && nonEmpty(button.id) && nonEmpty(button.label) && !itemIds.has(button.id)) {
+      itemIds.add(button.id);
+      family.button = { id: button.id, label: button.label };
+      if (nonEmpty(button.hint)) family.button.hint = button.hint;
+    }
     families.push(family);
   }
   return families;

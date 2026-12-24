@@ -1,4 +1,4 @@
-export { PictureFamily, PictureItem, PicturesConfig, PicturesValue, findPictureFamily, normalizePictureFamilies, normalizePicturesValue, parsePictureAction, pictureAction } from './pictures.js';
+export { PictureButton, PictureFamily, PictureItem, PicturesConfig, PicturesValue, findPictureFamily, normalizePictureFamilies, normalizePicturesValue, parsePictureAction, pictureAction } from './pictures.js';
 
 /**
  * The elements of one shown tile: the box the picture goes in, and the tile

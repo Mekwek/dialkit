@@ -2,7 +2,7 @@
 export {
   findPictureFamily, normalizePictureFamilies, normalizePicturesValue, parsePictureAction, pictureAction,
 } from './pictures';
-export type { PictureFamily, PictureItem, PicturesConfig, PicturesValue } from './pictures';
+export type { PictureButton, PictureFamily, PictureItem, PicturesConfig, PicturesValue } from './pictures';
 export {
   forgetPictureFamily, getActivePictureFamily, getPictureHost, getShownPictureFamily, setActivePictureFamily, setPictureHost, showPictureFamily,
   subscribeActivePictureFamily, subscribePictureFamily, subscribePictureHost,

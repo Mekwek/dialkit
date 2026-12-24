@@ -99,6 +99,14 @@ type PictureItem = {
     /** A short sentence about the preset, shown while the hint key is held. */
     hint?: string;
 };
+/** A button under a family's tiles. A click sends the same action as a tile, with the button's id. */
+type PictureButton = {
+    /** Unique across every tile and button. */
+    id: string;
+    label: string;
+    /** A short sentence about the button, shown while the hint key is held. */
+    hint?: string;
+};
 type PictureFamily = {
     id: string;
     /** The family row's text. */
@@ -106,6 +114,9 @@ type PictureFamily = {
     items: PictureItem[];
     /** A short sentence about the family, shown on its row while the hint key is held. */
     hint?: string;
+    /** The text shown in place of the tiles while the family has none. */
+    empty?: string;
+    button?: PictureButton;
 };
 type PicturesConfig = {
     type: 'pictures';
@@ -980,4 +991,4 @@ declare class DialStoreClass {
 }
 declare const DialStore: DialStoreClass;
 
-export { type ActionConfig, type AnchorConfig, type AnchorValue, type BackgroundConfig, type BackgroundGradient, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, type ColorConfig, type ControlMeta, type ControlWithVisibility, type CopiedTransition, DEFAULT_PRESET_WORD, type DialConfig, type DialKitPersistOptions, type DialKitValueUpdates, type DialPadAxis, type DialPadConfig, type DialPadValue, DialStore, type DialStorePanelOptions, type DialValue, type EasingConfig, type FieldsConfig, type FolderMode, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureFamily, type PictureItem, type PicturesConfig, type PicturesValue, type Preset, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, type SelectAddConfig, type SelectConfig, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, type SingleSelectConfig, type SpringConfig, type TextConfig, type TransitionConfig, type TransitionHost, type TransitionMode, type TransitionPreset, type UserChange, type UserChangeListener, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, flattenDialValueUpdates, formatLabel, inferStep, isEasingConfigValue, isFolderMetaKey, isHexColor, isLeafConfigValue, isSpringConfigValue, resolveDialValues, unwrapVisibility, withVisibility };
+export { type ActionConfig, type AnchorConfig, type AnchorValue, type BackgroundConfig, type BackgroundGradient, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, type ColorConfig, type ControlMeta, type ControlWithVisibility, type CopiedTransition, DEFAULT_PRESET_WORD, type DialConfig, type DialKitPersistOptions, type DialKitValueUpdates, type DialPadAxis, type DialPadConfig, type DialPadValue, DialStore, type DialStorePanelOptions, type DialValue, type EasingConfig, type FieldsConfig, type FolderMode, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureButton, type PictureFamily, type PictureItem, type PicturesConfig, type PicturesValue, type Preset, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, type SelectAddConfig, type SelectConfig, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, type SingleSelectConfig, type SpringConfig, type TextConfig, type TransitionConfig, type TransitionHost, type TransitionMode, type TransitionPreset, type UserChange, type UserChangeListener, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, flattenDialValueUpdates, formatLabel, inferStep, isEasingConfigValue, isFolderMetaKey, isHexColor, isLeafConfigValue, isSpringConfigValue, resolveDialValues, unwrapVisibility, withVisibility };

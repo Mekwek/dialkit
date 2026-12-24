@@ -1711,7 +1711,8 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   height: 10px;
 }
 
-.dialkit-transition-preset-empty {
+.dialkit-transition-preset-empty,
+.dialkit-pictures-empty {
   margin: 4px 0;
   font-size: 12px;
   color: var(--dial-text-tertiary);
@@ -1727,7 +1728,8 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   overflow-wrap: anywhere;
 }
 
-.dialkit-transition-preset-save {
+.dialkit-transition-preset-save,
+.dialkit-pictures-button {
   height: var(--dial-row-height);
   padding: 0 12px;
   border: 1px dashed var(--dial-border);
@@ -1742,7 +1744,8 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   transition: color 0.15s, border-color 0.15s;
 }
 
-.dialkit-transition-preset-save:hover:not(:disabled) {
+.dialkit-transition-preset-save:hover:not(:disabled),
+.dialkit-pictures-button:hover {
   border-color: var(--dial-border-hover);
   color: var(--dial-text-focus);
 }
@@ -2266,7 +2269,10 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-pictures-row:hover .dialkit-pictures-chevron { opacity: 1; }
 /* The open family. The body's height springs open and closed; the inner part holds the grid of tiles. */
 .dialkit-pictures-inner { display: flex; flex-direction: column; padding: calc(var(--dial-row-gap) + 4px) 2px 6px; }
-.dialkit-pictures-body[hidden] { display: none; }
+.dialkit-pictures-body[hidden], .dialkit-pictures-inner > [hidden] { display: none; }
+/* The button under a family's tiles, drawn like the transition control's save button. */
+.dialkit-pictures-button { margin-top: 8px; }
+.dialkit-pictures-button:focus-visible { outline: 2px solid var(--dial-focus-ring); outline-offset: 2px; }
 .dialkit-pictures-grid { display: grid; grid-template-columns: repeat(var(--dial-pictures-columns), minmax(0, 1fr)); gap: var(--dial-pictures-gap); }
 /* A tile: the picture box the host draws in, with the preset's name under it. */
 .dialkit-pictures-tile { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0; border: 0; border-radius: var(--dial-pictures-radius); background: none; color: var(--dial-text-label); font: inherit; font-size: 12px; font-weight: 500; text-align: center; cursor: pointer; transition: color 0.15s; }

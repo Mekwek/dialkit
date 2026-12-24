@@ -476,6 +476,13 @@ function normalizePictureFamilies(value) {
     }
     const family = { id: raw.id, label: raw.label, items };
     if (nonEmpty(raw.hint)) family.hint = raw.hint;
+    if (nonEmpty(raw.empty)) family.empty = raw.empty;
+    const button = raw.button;
+    if (isRecord2(button) && nonEmpty(button.id) && nonEmpty(button.label) && !itemIds.has(button.id)) {
+      itemIds.add(button.id);
+      family.button = { id: button.id, label: button.label };
+      if (nonEmpty(button.hint)) family.button.hint = button.hint;
+    }
     families.push(family);
   }
   return families;
@@ -11124,7 +11131,13 @@ function mountPictureListControl(host, initial) {
     const body = element9("div", "dialkit-pictures-body");
     const inner = element9("div", "dialkit-pictures-inner");
     const grid = element9("div", "dialkit-pictures-grid");
-    inner.append(grid);
+    const empty = element9("p", "dialkit-pictures-empty");
+    const button = element9("button", "dialkit-pictures-button");
+    button.addEventListener("click", () => {
+      const buttonId = families.find((family) => family.id === id)?.button?.id;
+      if (buttonId !== void 0) props.onPick(buttonId);
+    });
+    inner.append(grid, empty, button);
     body.append(inner);
     body.id = `${uid}-${++bodies}`;
     body.hidden = true;
@@ -11135,7 +11148,7 @@ function mountPictureListControl(host, initial) {
       open = open === id ? null : id;
       render();
     });
-    return { root: familyRoot, row, name, count, chevron, body, inner, grid, tiles: /* @__PURE__ */ new Map() };
+    return { root: familyRoot, row, name, count, chevron, body, inner, grid, empty, button, tiles: /* @__PURE__ */ new Map() };
   };
   const renderBody = (entry, family) => {
     const items = family.items;
@@ -11155,6 +11168,12 @@ function mountPictureListControl(host, initial) {
       previousTile = tile.root;
     }
     if (newTiles) queueAttach();
+    entry.grid.hidden = items.length === 0;
+    entry.empty.hidden = items.length > 0 || family.empty === void 0;
+    setText(entry.empty, family.empty ?? "");
+    entry.button.hidden = family.button === void 0;
+    setText(entry.button, family.button?.label ?? "");
+    setHint(entry.button, family.button?.hint);
   };
   const clearBody = (entry) => {
     for (const tile of [...entry.tiles.values()]) removeTile(entry, tile);
@@ -11196,6 +11215,7 @@ function mountPictureListControl(host, initial) {
       entry.animation?.cancel();
       clearBody(entry);
       setHint(entry.row, void 0);
+      setHint(entry.button, void 0);
       entry.root.remove();
       familyById.delete(id);
     }
@@ -11252,6 +11272,7 @@ function mountPictureListControl(host, initial) {
         entry.chevronAnimation?.cancel();
         clearBody(entry);
         setHint(entry.row, void 0);
+        setHint(entry.button, void 0);
       });
       setHint(root, void 0);
       root.remove();

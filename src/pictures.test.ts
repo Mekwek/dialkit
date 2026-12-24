@@ -70,6 +70,19 @@ describe('normalizePictureFamilies', () => {
     assert.deepEqual(normalizePictureFamilies(undefined), []);
   });
 
+  it('keeps a family\'s empty text and button, and drops a button with no label or a taken id', () => {
+    const button = { id: 'save', label: 'Save as preset', hint: 'Saves it.' };
+    assert.deepEqual(normalizePictureFamilies([
+      { id: 'custom', label: 'Custom', items: [], empty: 'No presets yet.', button },
+      { id: 'grid', label: 'Grid', items: [{ id: 'g1', label: 'Grid 01' }], empty: '', button: { id: 'g1', label: 'Taken' } },
+      { id: 'wheel', label: 'Wheel', items: [], button: { id: 'w' } },
+    ]), [
+      { id: 'custom', label: 'Custom', items: [], empty: 'No presets yet.', button },
+      { id: 'grid', label: 'Grid', items: [{ id: 'g1', label: 'Grid 01' }] },
+      { id: 'wheel', label: 'Wheel', items: [] },
+    ]);
+  });
+
   it('finds the family holding a tile', () => {
     const families = normalizePictureFamilies([{ id: 'grid', label: 'Grid', items: [{ id: 'g1', label: 'Grid 01' }] }]);
     assert.equal(findPictureFamily(families, 'g1'), 'grid');

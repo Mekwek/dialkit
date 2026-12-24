@@ -5,7 +5,7 @@ type PictureListControlProps = {
     families: PictureFamily[];
     /** The selected tile's id. It only marks that tile: a click never changes it. */
     value: PicturesValue;
-    /** A tile was clicked: the app switches to that preset, then writes the new value. */
+    /** A tile was clicked: the app switches to that preset, then writes the new value. Or a family's button was, with the button's id. */
     onPick: (id: string) => void;
     /** A short sentence about the control, shown while the hint key is held. Families and tiles have their own. */
     hint?: string;

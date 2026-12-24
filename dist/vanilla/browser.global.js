@@ -571,6 +571,13 @@ var DialKit = (() => {
       }
       const family = { id: raw.id, label: raw.label, items };
       if (nonEmpty(raw.hint)) family.hint = raw.hint;
+      if (nonEmpty(raw.empty)) family.empty = raw.empty;
+      const button2 = raw.button;
+      if (isRecord2(button2) && nonEmpty(button2.id) && nonEmpty(button2.label) && !itemIds.has(button2.id)) {
+        itemIds.add(button2.id);
+        family.button = { id: button2.id, label: button2.label };
+        if (nonEmpty(button2.hint)) family.button.hint = button2.hint;
+      }
       families.push(family);
     }
     return families;
@@ -8762,7 +8769,13 @@ Apply these values as the new defaults in the ${hookName} call.`;
       const body = element6("div", "dialkit-pictures-body");
       const inner = element6("div", "dialkit-pictures-inner");
       const grid = element6("div", "dialkit-pictures-grid");
-      inner.append(grid);
+      const empty = element6("p", "dialkit-pictures-empty");
+      const button2 = element6("button", "dialkit-pictures-button");
+      button2.addEventListener("click", () => {
+        const buttonId = families.find((family) => family.id === id)?.button?.id;
+        if (buttonId !== void 0) props.onPick(buttonId);
+      });
+      inner.append(grid, empty, button2);
       body.append(inner);
       body.id = `${uid}-${++bodies}`;
       body.hidden = true;
@@ -8773,7 +8786,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
         open = open === id ? null : id;
         render();
       });
-      return { root: familyRoot, row, name, count, chevron, body, inner, grid, tiles: /* @__PURE__ */ new Map() };
+      return { root: familyRoot, row, name, count, chevron, body, inner, grid, empty, button: button2, tiles: /* @__PURE__ */ new Map() };
     };
     const renderBody = (entry, family) => {
       const items = family.items;
@@ -8793,6 +8806,12 @@ Apply these values as the new defaults in the ${hookName} call.`;
         previousTile = tile.root;
       }
       if (newTiles) queueAttach();
+      entry.grid.hidden = items.length === 0;
+      entry.empty.hidden = items.length > 0 || family.empty === void 0;
+      setText(entry.empty, family.empty ?? "");
+      entry.button.hidden = family.button === void 0;
+      setText(entry.button, family.button?.label ?? "");
+      setHint(entry.button, family.button?.hint);
     };
     const clearBody = (entry) => {
       for (const tile of [...entry.tiles.values()]) removeTile(entry, tile);
@@ -8834,6 +8853,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
         entry.animation?.cancel();
         clearBody(entry);
         setHint(entry.row, void 0);
+        setHint(entry.button, void 0);
         entry.root.remove();
         familyById.delete(id);
       }
@@ -8890,6 +8910,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
           entry.chevronAnimation?.cancel();
           clearBody(entry);
           setHint(entry.row, void 0);
+          setHint(entry.button, void 0);
         });
         setHint(root, void 0);
         root.remove();
