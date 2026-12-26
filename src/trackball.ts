@@ -48,7 +48,7 @@ export function ringDrag(from: { x: number; y: number }, to: { x: number; y: num
   return wrapDegrees((Math.atan2(from.y, from.x) - Math.atan2(to.y, to.x)) * TO_DEG);
 }
 
-/** The part of the ring between its top and `roll`, as an SVG path. Empty at 0. */
+/** The part of the ring from its top to `roll`, up to a full circle either way, as an SVG path. Empty at 0. */
 export function ringArc(roll: number, radius: number): string {
   if (roll === 0) return '';
   const angle = roll * TO_RAD;

@@ -83,6 +83,7 @@ describe('trackball', () => {
   it('the ring is highlighted from its top to the dot, on the side it rolls to', () => {
     assert.equal(ringArc(0, 10), '');
     assert.equal(ringArc(90, 10), 'M0 -10A10 10 0 0 0 -10.00 -0.00');
+    assert.equal(ringArc(270, 10), 'M0 -10A10 10 0 1 0 10.00 0.00');
     assert.equal(ringArc(-90, 10), 'M0 -10A10 10 0 0 1 10.00 -0.00');
   });
 });

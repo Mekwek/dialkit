@@ -1,7 +1,7 @@
 import { mountFields, type FieldsProps } from './fields-control';
 import { setHint } from './hints';
 import type { ControlMeta, DialValue } from './store/DialStore';
-import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, snapAngle, type TrackballPose, type TrackballRange } from './trackball';
+import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, snapAngle, wrapDegrees, type TrackballPose, type TrackballRange } from './trackball';
 
 /**
  * A `_trackball` folder's children: two or three angles in degrees, in the
@@ -39,6 +39,11 @@ function svgElement<K extends keyof SVGElementTagNameMap>(tag: K, className: str
 export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
   let props = initial;
   let values = props.values;
+  /**
+   * The roll the ring highlights, past half a circle either way: a drag or an
+   * arrow key that goes over 180 keeps growing it instead of changing sides.
+   */
+  let shownRoll = 0;
   let drag: {
     id: number;
     part: 'ball' | 'ring';
@@ -70,7 +75,7 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
 
   const svg = svgElement('svg', 'dialkit-trackball-view', { viewBox: '-50 -50 100 100' });
   const ring = svgElement('g', 'dialkit-trackball-ring', { tabindex: 0, role: 'slider' });
-  const arc = svgElement('path', 'dialkit-trackball-arc');
+  const arc = svgElement('path', 'dialkit-trackball-line');
   const knob = svgElement('circle', 'dialkit-trackball-knob', { r: 4 });
   ring.append(
     svgElement('circle', 'dialkit-trackball-ring-line', { r: RING_RADIUS }),
@@ -117,8 +122,8 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     props.onChange(updates);
   }
 
-  /** Moves the controls to `pose` and returns the pose they reached. */
-  function commit(pose: TrackballPose): TrackballPose {
+  /** Moves the controls to `pose`. `rolling` is a drag or a key press, which moves the ring from where it is. */
+  function commit(pose: TrackballPose, rolling = false) {
     const current = read(values);
     const reached = { ...current };
     const updates: Record<string, DialValue> = {};
@@ -130,10 +135,10 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     }
     if (Object.keys(updates).length > 0) {
       if (drag) drag.applied = reached;
+      if (rolling) shownRoll = (shownRoll + wrapDegrees(reached.roll - current.roll)) % 360;
       emit(updates);
       fields.update(fieldProps());
     }
-    return reached;
   }
 
   function resetAxes(...axes: Axis[]) {
@@ -154,7 +159,9 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     point.setAttribute('cx', (front.x * BALL_RADIUS).toFixed(2));
     point.setAttribute('cy', (-front.y * BALL_RADIUS).toFixed(2));
     point.toggleAttribute('data-behind', front.z < 0);
-    arc.setAttribute('d', ringArc(pose.roll, RING_RADIUS));
+    // A roll set in any other way shows the short side.
+    if (Math.abs(wrapDegrees(shownRoll - pose.roll)) > 1e-6) shownRoll = pose.roll;
+    arc.setAttribute('d', ringArc(shownRoll, RING_RADIUS));
     knob.setAttribute('transform', `rotate(${-pose.roll}) translate(0 ${-RING_RADIUS})`);
 
     const text = (axis: Axis) => {
@@ -244,7 +251,7 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
       if (meta) drag.pose[axis] = fitAngle(drag.pose[axis], rangeOf(meta));
     }
     const snapped = drag.part === 'ring' && event.shiftKey;
-    commit(snapped ? { ...drag.pose, roll: Math.round(drag.pose.roll / RING_SNAP) * RING_SNAP } : drag.pose);
+    commit(snapped ? { ...drag.pose, roll: Math.round(drag.pose.roll / RING_SNAP) * RING_SNAP } : drag.pose, true);
   }
 
   function pressKey(event: KeyboardEvent, part: 'ball' | 'ring') {
@@ -261,12 +268,12 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
       else if (event.key === 'ArrowDown') pose.tilt += step;
       else if (event.key === 'ArrowUp') pose.tilt -= step;
       else return;
-      commit(pose);
+      commit(pose, true);
     } else {
       if (event.key === 'ArrowRight' || event.key === 'ArrowUp') pose.roll += step;
       else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') pose.roll -= step;
       else return;
-      commit(pose);
+      commit(pose, true);
     }
     event.preventDefault();
     event.stopPropagation();

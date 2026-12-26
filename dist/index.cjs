@@ -8540,6 +8540,7 @@ function svgElement(tag, className, attributes = {}) {
 function mountTrackball(host, initial) {
   let props = initial;
   let values = props.values;
+  let shownRoll = 0;
   let drag;
   const fieldProps = () => ({ ...props, values, units: true, nudge: KEY_STEP, onChange: emit });
   const root = document.createElement("div");
@@ -8553,7 +8554,7 @@ function mountTrackball(host, initial) {
   help.textContent = "Arrow keys turn and tilt by one degree. Shift moves by ten. Home resets the angles. Hold Shift while dragging to lock a direction.";
   const svg2 = svgElement("svg", "dialkit-trackball-view", { viewBox: "-50 -50 100 100" });
   const ring = svgElement("g", "dialkit-trackball-ring", { tabindex: 0, role: "slider" });
-  const arc = svgElement("path", "dialkit-trackball-arc");
+  const arc = svgElement("path", "dialkit-trackball-line");
   const knob = svgElement("circle", "dialkit-trackball-knob", { r: 4 });
   ring.append(
     svgElement("circle", "dialkit-trackball-ring-line", { r: RING_RADIUS }),
@@ -8595,7 +8596,7 @@ function mountTrackball(host, initial) {
     render();
     props.onChange(updates);
   }
-  function commit(pose) {
+  function commit(pose, rolling = false) {
     const current2 = read(values);
     const reached = { ...current2 };
     const updates = {};
@@ -8607,10 +8608,10 @@ function mountTrackball(host, initial) {
     }
     if (Object.keys(updates).length > 0) {
       if (drag) drag.applied = reached;
+      if (rolling) shownRoll = (shownRoll + wrapDegrees(reached.roll - current2.roll)) % 360;
       emit(updates);
       fields.update(fieldProps());
     }
-    return reached;
   }
   function resetAxes(...axes) {
     const defaults = read(props.defaults);
@@ -8629,7 +8630,8 @@ function mountTrackball(host, initial) {
     point.setAttribute("cx", (front.x * BALL_RADIUS).toFixed(2));
     point.setAttribute("cy", (-front.y * BALL_RADIUS).toFixed(2));
     point.toggleAttribute("data-behind", front.z < 0);
-    arc.setAttribute("d", ringArc(pose.roll, RING_RADIUS));
+    if (Math.abs(wrapDegrees(shownRoll - pose.roll)) > 1e-6) shownRoll = pose.roll;
+    arc.setAttribute("d", ringArc(shownRoll, RING_RADIUS));
     knob.setAttribute("transform", `rotate(${-pose.roll}) translate(0 ${-RING_RADIUS})`);
     const text = (axis) => {
       const meta = control(axis);
@@ -8710,7 +8712,7 @@ function mountTrackball(host, initial) {
       if (meta) drag.pose[axis] = fitAngle(drag.pose[axis], rangeOf2(meta));
     }
     const snapped = drag.part === "ring" && event.shiftKey;
-    commit(snapped ? { ...drag.pose, roll: Math.round(drag.pose.roll / RING_SNAP) * RING_SNAP } : drag.pose);
+    commit(snapped ? { ...drag.pose, roll: Math.round(drag.pose.roll / RING_SNAP) * RING_SNAP } : drag.pose, true);
   }
   function pressKey(event, part) {
     if (event.altKey || event.metaKey || event.ctrlKey) return;
@@ -8725,12 +8727,12 @@ function mountTrackball(host, initial) {
       else if (event.key === "ArrowDown") pose.tilt += step;
       else if (event.key === "ArrowUp") pose.tilt -= step;
       else return;
-      commit(pose);
+      commit(pose, true);
     } else {
       if (event.key === "ArrowRight" || event.key === "ArrowUp") pose.roll += step;
       else if (event.key === "ArrowLeft" || event.key === "ArrowDown") pose.roll -= step;
       else return;
-      commit(pose);
+      commit(pose, true);
     }
     event.preventDefault();
     event.stopPropagation();
