@@ -62,6 +62,8 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     cancelled: boolean;
     lock?: 'x' | 'y';
   } | undefined;
+  /** Whether the last press moved. A quick drag right after a click also ends in a double click, but keeps its pose. */
+  let dragged = false;
 
   /** The fields show the ball's values, and move by the same key step. */
   const fieldProps = (): FieldsProps => ({ ...props, values, units: true, nudge: KEY_STEP, onChange: emit });
@@ -188,6 +190,7 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
   function endDrag() {
     if (!drag) return;
     const { id, part } = drag;
+    dragged = drag.moved;
     drag = undefined;
     delete surface.dataset.dragging;
     window.removeEventListener('keydown', cancelDrag, true);
@@ -288,7 +291,7 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     const el = parts[part];
     el.addEventListener('pointerdown', event => startDrag(event, part));
     el.addEventListener('keydown', event => pressKey(event, part));
-    el.addEventListener('dblclick', () => resetPart(part));
+    el.addEventListener('dblclick', () => { if (!dragged) resetPart(part); });
   }
   svg.addEventListener('pointermove', moveDrag);
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {

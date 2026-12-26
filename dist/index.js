@@ -8447,6 +8447,7 @@ function mountTrackball(host, initial) {
   let values = props.values;
   let shownRoll = 0;
   let drag;
+  let dragged = false;
   const fieldProps = () => ({ ...props, values, units: true, nudge: KEY_STEP, onChange: emit });
   const root = document.createElement("div");
   root.className = "dialkit-trackball";
@@ -8557,6 +8558,7 @@ function mountTrackball(host, initial) {
   function endDrag() {
     if (!drag) return;
     const { id, part } = drag;
+    dragged = drag.moved;
     drag = void 0;
     delete surface.dataset.dragging;
     window.removeEventListener("keydown", cancelDrag, true);
@@ -8646,7 +8648,9 @@ function mountTrackball(host, initial) {
     const el = parts[part];
     el.addEventListener("pointerdown", (event) => startDrag(event, part));
     el.addEventListener("keydown", (event) => pressKey(event, part));
-    el.addEventListener("dblclick", () => resetPart(part));
+    el.addEventListener("dblclick", () => {
+      if (!dragged) resetPart(part);
+    });
   }
   svg2.addEventListener("pointermove", moveDrag);
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
