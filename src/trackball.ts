@@ -48,6 +48,14 @@ export function ringDrag(from: { x: number; y: number }, to: { x: number; y: num
   return wrapDegrees((Math.atan2(from.y, from.x) - Math.atan2(to.y, to.x)) * TO_DEG);
 }
 
+/** The part of the ring between its top and `roll`, as an SVG path. Empty at 0. */
+export function ringArc(roll: number, radius: number): string {
+  if (roll === 0) return '';
+  const angle = roll * TO_RAD;
+  const end = `${(-Math.sin(angle) * radius).toFixed(2)} ${(-Math.cos(angle) * radius).toFixed(2)}`;
+  return `M0 ${-radius}A${radius} ${radius} 0 ${Math.abs(roll) > 180 ? 1 : 0} ${roll < 0 ? 1 : 0} ${end}`;
+}
+
 /** The same angle, above -180 and up to 180. */
 export function wrapDegrees(value: number): number {
   const wrapped = value - 360 * Math.ceil((value - 180) / 360);
@@ -69,11 +77,10 @@ export function snapAngle(value: number, range: TrackballRange): number {
 
 const CIRCLE_STEPS = 72;
 
-/** Great circles of the scene's ball: the equator, and the two through its poles. */
+/** Great circles of the scene's ball: the equator, and the meridian it crosses at the front point. */
 export const BALL_CIRCLES: readonly ((angle: number) => BallPoint)[] = [
   angle => ({ x: Math.sin(angle), y: 0, z: Math.cos(angle) }),
   angle => ({ x: 0, y: Math.sin(angle), z: Math.cos(angle) }),
-  angle => ({ x: Math.sin(angle), y: Math.cos(angle), z: 0 }),
 ];
 
 /** A great circle as two SVG paths: the half that faces the viewer, and the half behind the ball. */

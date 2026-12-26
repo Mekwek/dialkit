@@ -8483,6 +8483,12 @@ function ballDrag(dx, dy, roll) {
 function ringDrag(from, to) {
   return wrapDegrees((Math.atan2(from.y, from.x) - Math.atan2(to.y, to.x)) * TO_DEG);
 }
+function ringArc(roll, radius) {
+  if (roll === 0) return "";
+  const angle = roll * TO_RAD;
+  const end = `${(-Math.sin(angle) * radius).toFixed(2)} ${(-Math.cos(angle) * radius).toFixed(2)}`;
+  return `M0 ${-radius}A${radius} ${radius} 0 ${Math.abs(roll) > 180 ? 1 : 0} ${roll < 0 ? 1 : 0} ${end}`;
+}
 function wrapDegrees(value) {
   const wrapped = value - 360 * Math.ceil((value - 180) / 360);
   return wrapped + 0;
@@ -8498,8 +8504,7 @@ function snapAngle(value, range) {
 var CIRCLE_STEPS = 72;
 var BALL_CIRCLES = [
   (angle) => ({ x: Math.sin(angle), y: 0, z: Math.cos(angle) }),
-  (angle) => ({ x: 0, y: Math.sin(angle), z: Math.cos(angle) }),
-  (angle) => ({ x: Math.sin(angle), y: Math.cos(angle), z: 0 })
+  (angle) => ({ x: 0, y: Math.sin(angle), z: Math.cos(angle) })
 ];
 function circlePaths(circle, pose, radius) {
   const paths = { front: "", back: "" };
@@ -8519,8 +8524,8 @@ function circlePaths(circle, pose, radius) {
 
 // src/trackball-control.ts
 var AXES = ["turn", "tilt", "roll"];
-var BALL_RADIUS = 34;
-var RING_RADIUS = 44;
+var BALL_RADIUS = 26;
+var RING_RADIUS = 38;
 var KEY_STEP = 1;
 var RING_SNAP = 15;
 var DRAG_START = 3;
@@ -8548,10 +8553,12 @@ function mountTrackball(host, initial) {
   help.textContent = "Arrow keys turn and tilt by one degree. Shift moves by ten. Home resets the angles. Hold Shift while dragging to lock a direction.";
   const svg2 = svgElement("svg", "dialkit-trackball-view", { viewBox: "-50 -50 100 100" });
   const ring = svgElement("g", "dialkit-trackball-ring", { tabindex: 0, role: "slider" });
+  const arc = svgElement("path", "dialkit-trackball-arc");
   const knob = svgElement("circle", "dialkit-trackball-knob", { r: 4 });
   ring.append(
     svgElement("circle", "dialkit-trackball-ring-line", { r: RING_RADIUS }),
     svgElement("path", "dialkit-trackball-tick", { d: `M0 ${-RING_RADIUS - 3}V${-RING_RADIUS + 3}` }),
+    arc,
     knob,
     svgElement("circle", "dialkit-trackball-ring-hit", { r: RING_RADIUS })
   );
@@ -8622,6 +8629,7 @@ function mountTrackball(host, initial) {
     point.setAttribute("cx", (front.x * BALL_RADIUS).toFixed(2));
     point.setAttribute("cy", (-front.y * BALL_RADIUS).toFixed(2));
     point.toggleAttribute("data-behind", front.z < 0);
+    arc.setAttribute("d", ringArc(pose.roll, RING_RADIUS));
     knob.setAttribute("transform", `rotate(${-pose.roll}) translate(0 ${-RING_RADIUS})`);
     const text = (axis) => {
       const meta = control(axis);

@@ -2208,16 +2208,19 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-trackball-line { fill: none; stroke: var(--dial-text-label); pointer-events: none; }
 .dialkit-trackball-back { opacity: var(--dial-trackball-back); }
 .dialkit-trackball-ring-line { fill: none; stroke: var(--dial-border-hover); }
+/* From the top of the ring to the dot: how far the picture is rolled. */
+.dialkit-trackball-arc { fill: none; stroke: var(--dial-text-primary); pointer-events: none; }
 .dialkit-trackball-ring-hit { fill: none; stroke: transparent; pointer-events: stroke; }
 .dialkit-trackball-tick { stroke: var(--dial-text-tertiary); }
 .dialkit-trackball-view :is(circle, path) { stroke-width: var(--dial-trackball-line); vector-effect: non-scaling-stroke; }
+.dialkit-trackball-view .dialkit-trackball-arc { stroke-width: calc(2 * var(--dial-trackball-line)); }
 .dialkit-trackball-view .dialkit-trackball-ring-hit { stroke-width: 16; vector-effect: none; }
 .dialkit-trackball-point, .dialkit-trackball-knob { r: calc(var(--dial-trackball-dot) / 2); fill: var(--dial-text-label); transition: fill 0.15s; }
 .dialkit-trackball-point { pointer-events: none; }
 /* Behind the ball, the point is a faint outline. */
 .dialkit-trackball-point[data-behind] { fill: none; stroke: var(--dial-text-tertiary); }
 .dialkit-trackball-ball:hover .dialkit-trackball-point:not([data-behind]), .dialkit-trackball-ring:hover .dialkit-trackball-knob, .dialkit-trackball-surface[data-dragging="ball"] .dialkit-trackball-point:not([data-behind]), .dialkit-trackball-surface[data-dragging="ring"] .dialkit-trackball-knob { fill: var(--dial-text-primary); }
-.dialkit-trackball-ball:focus-visible .dialkit-trackball-fill, .dialkit-trackball-ring:focus-visible .dialkit-trackball-ring-line { stroke: var(--dial-focus-ring); }
+.dialkit-trackball-ball:focus-visible:not([data-pointer-focus]) .dialkit-trackball-fill, .dialkit-trackball-ring:focus-visible:not([data-pointer-focus]) .dialkit-trackball-ring-line { stroke: var(--dial-focus-ring); }
 @media (prefers-reduced-motion: reduce) { .dialkit-trackball-point, .dialkit-trackball-knob { transition: none; } }
 
 /* Anchor: a 3 × 3 grid of positions, shared across frameworks. */

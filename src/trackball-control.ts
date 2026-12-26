@@ -1,7 +1,7 @@
 import { mountFields, type FieldsProps } from './fields-control';
 import { setHint } from './hints';
 import type { ControlMeta, DialValue } from './store/DialStore';
-import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringDrag, snapAngle, type TrackballPose, type TrackballRange } from './trackball';
+import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, snapAngle, type TrackballPose, type TrackballRange } from './trackball';
 
 /**
  * A `_trackball` folder's children: two or three angles in degrees, in the
@@ -13,8 +13,8 @@ type Axis = keyof TrackballPose;
 const AXES: readonly Axis[] = ['turn', 'tilt', 'roll'];
 
 /** The drawing's own units: the square is 100 wide, with 0 in the middle. */
-const BALL_RADIUS = 34;
-const RING_RADIUS = 44;
+const BALL_RADIUS = 26;
+const RING_RADIUS = 38;
 /** Degrees an arrow key moves; Shift moves ten times as far. */
 const KEY_STEP = 1;
 /** Degrees the ring snaps to while Shift is held. */
@@ -70,10 +70,12 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
 
   const svg = svgElement('svg', 'dialkit-trackball-view', { viewBox: '-50 -50 100 100' });
   const ring = svgElement('g', 'dialkit-trackball-ring', { tabindex: 0, role: 'slider' });
+  const arc = svgElement('path', 'dialkit-trackball-arc');
   const knob = svgElement('circle', 'dialkit-trackball-knob', { r: 4 });
   ring.append(
     svgElement('circle', 'dialkit-trackball-ring-line', { r: RING_RADIUS }),
     svgElement('path', 'dialkit-trackball-tick', { d: `M0 ${-RING_RADIUS - 3}V${-RING_RADIUS + 3}` }),
+    arc,
     knob,
     svgElement('circle', 'dialkit-trackball-ring-hit', { r: RING_RADIUS }),
   );
@@ -152,6 +154,7 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     point.setAttribute('cx', (front.x * BALL_RADIUS).toFixed(2));
     point.setAttribute('cy', (-front.y * BALL_RADIUS).toFixed(2));
     point.toggleAttribute('data-behind', front.z < 0);
+    arc.setAttribute('d', ringArc(pose.roll, RING_RADIUS));
     knob.setAttribute('transform', `rotate(${-pose.roll}) translate(0 ${-RING_RADIUS})`);
 
     const text = (axis: Axis) => {

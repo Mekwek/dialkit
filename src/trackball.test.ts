@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ballDrag, circlePaths, fitAngle, projectToBall, ringDrag, snapAngle, wrapDegrees, BALL_CIRCLES } from './trackball';
+import { ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, snapAngle, wrapDegrees, BALL_CIRCLES } from './trackball';
 import { DialStore, resolveDialValues, type DialConfig } from './store/DialStore';
 
 const FRONT = { x: 0, y: 0, z: 1 };
@@ -78,5 +78,11 @@ describe('trackball', () => {
       console.warn = warn;
       DialStore.unregisterPanel(id);
     }
+  });
+
+  it('the ring is highlighted from its top to the dot, on the side it rolls to', () => {
+    assert.equal(ringArc(0, 10), '');
+    assert.equal(ringArc(90, 10), 'M0 -10A10 10 0 0 0 -10.00 -0.00');
+    assert.equal(ringArc(-90, 10), 'M0 -10A10 10 0 0 1 10.00 -0.00');
   });
 });
