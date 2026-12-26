@@ -8503,6 +8503,9 @@ function ballDrag(dx, dy, pose, turns = "view") {
 function ringDrag(from, to) {
   return wrapDegrees((Math.atan2(from.y, from.x) - Math.atan2(to.y, to.x)) * TO_DEG);
 }
+function rollDirection(pose, turns = "view") {
+  return turns === "object" && projectToBall({ x: 0, y: 0, z: 1 }, pose, turns).z < -1e-9 ? -1 : 1;
+}
 function ringArc(roll, radius) {
   if (roll === 0) return "";
   const angle = roll * TO_RAD;
@@ -8515,8 +8518,9 @@ function wrapDegrees(value) {
 }
 function fitAngle(value, { min, max }) {
   if (max - min < 360) return Math.max(min, Math.min(max, value));
-  if (value >= min && value <= max) return value;
-  return value - 360 * Math.floor((value - min) / 360);
+  if (value > max) return value - 360 * Math.ceil((value - max) / 360);
+  if (value < min) return value + 360 * Math.ceil((min - value) / 360);
+  return value;
 }
 function snapAngle(value, range) {
   return roundValue(fitAngle(value, range), range.step, range.min, range.max) + 0;
@@ -8651,8 +8655,9 @@ function mountTrackball(host, initial) {
     point.setAttribute("cy", (-front.y * BALL_RADIUS).toFixed(2));
     point.toggleAttribute("data-behind", front.z < 0);
     if (Math.abs(wrapDegrees(shownRoll - pose.roll)) > 1e-6) shownRoll = pose.roll;
-    arc.setAttribute("d", ringArc(shownRoll, RING_RADIUS));
-    knob.setAttribute("transform", `rotate(${-pose.roll}) translate(0 ${-RING_RADIUS})`);
+    const direction = rollDirection(pose, props.turns);
+    arc.setAttribute("d", ringArc(direction * shownRoll, RING_RADIUS));
+    knob.setAttribute("transform", `rotate(${-direction * pose.roll}) translate(0 ${-RING_RADIUS})`);
     const text = (axis) => {
       const meta = control(axis);
       return meta ? `${meta.label} ${pose[axis]}` : "";
@@ -8724,7 +8729,7 @@ function mountTrackball(host, initial) {
     } else {
       const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       const fromMiddle = ({ x, y }) => ({ x: x - middle.x, y: y - middle.y });
-      drag.pose.roll += ringDrag(fromMiddle(drag.last), fromMiddle(at));
+      drag.pose.roll += rollDirection(drag.pose, props.turns) * ringDrag(fromMiddle(drag.last), fromMiddle(at));
     }
     drag.last = at;
     for (const axis of AXES) {

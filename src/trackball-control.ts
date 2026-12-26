@@ -1,7 +1,7 @@
 import { mountFields, type FieldsProps } from './fields-control';
 import { setHint } from './hints';
 import type { ControlMeta, DialValue } from './store/DialStore';
-import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, snapAngle, wrapDegrees, type TrackballPose, type TrackballRange, type TrackballTurns } from './trackball';
+import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, rollDirection, snapAngle, wrapDegrees, type TrackballPose, type TrackballRange, type TrackballTurns } from './trackball';
 
 /**
  * A `_trackball` folder's children: two or three angles in degrees, in the
@@ -166,8 +166,9 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     point.toggleAttribute('data-behind', front.z < 0);
     // A roll set in any other way shows the short side.
     if (Math.abs(wrapDegrees(shownRoll - pose.roll)) > 1e-6) shownRoll = pose.roll;
-    arc.setAttribute('d', ringArc(shownRoll, RING_RADIUS));
-    knob.setAttribute('transform', `rotate(${-pose.roll}) translate(0 ${-RING_RADIUS})`);
+    const direction = rollDirection(pose, props.turns);
+    arc.setAttribute('d', ringArc(direction * shownRoll, RING_RADIUS));
+    knob.setAttribute('transform', `rotate(${-direction * pose.roll}) translate(0 ${-RING_RADIUS})`);
 
     const text = (axis: Axis) => {
       const meta = control(axis);
@@ -248,7 +249,7 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     } else {
       const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       const fromMiddle = ({ x, y }: { x: number; y: number }) => ({ x: x - middle.x, y: y - middle.y });
-      drag.pose.roll += ringDrag(fromMiddle(drag.last), fromMiddle(at));
+      drag.pose.roll += rollDirection(drag.pose, props.turns) * ringDrag(fromMiddle(drag.last), fromMiddle(at));
     }
     drag.last = at;
     for (const axis of AXES) {

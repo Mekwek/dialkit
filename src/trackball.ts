@@ -75,6 +75,15 @@ export function ringDrag(from: { x: number; y: number }, to: { x: number; y: num
   return wrapDegrees((Math.atan2(from.y, from.x) - Math.atan2(to.y, to.x)) * TO_DEG);
 }
 
+/**
+ * The way a positive roll goes on screen: 1 counterclockwise, -1 clockwise.
+ * An object that faces away from the viewer is seen from behind, so its roll
+ * goes the other way. A view's roll turns the picture itself.
+ */
+export function rollDirection(pose: TrackballPose, turns: TrackballTurns = 'view'): 1 | -1 {
+  return turns === 'object' && projectToBall({ x: 0, y: 0, z: 1 }, pose, turns).z < -1e-9 ? -1 : 1;
+}
+
 /** The part of the ring from its top to `roll`, up to a full circle either way, as an SVG path. Empty at 0. */
 export function ringArc(roll: number, radius: number): string {
   if (roll === 0) return '';
@@ -90,11 +99,15 @@ export function wrapDegrees(value: number): number {
   return wrapped + 0;
 }
 
-/** Keeps an angle in its range. A range of a full circle goes around; any other stops at its ends. */
+/**
+ * Keeps an angle in its range. A range of a full circle or more goes around,
+ * by as few whole turns as it takes; any other stops at its ends.
+ */
 export function fitAngle(value: number, { min, max }: TrackballRange): number {
   if (max - min < 360) return Math.max(min, Math.min(max, value));
-  if (value >= min && value <= max) return value;
-  return value - 360 * Math.floor((value - min) / 360);
+  if (value > max) return value - 360 * Math.ceil((value - max) / 360);
+  if (value < min) return value + 360 * Math.ceil((min - value) / 360);
+  return value;
 }
 
 /** The angle as its control stores it: in its range, on its step. */

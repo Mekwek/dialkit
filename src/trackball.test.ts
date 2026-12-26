@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, snapAngle, wrapDegrees, BALL_CIRCLES } from './trackball';
+import { ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, rollDirection, snapAngle, wrapDegrees, BALL_CIRCLES } from './trackball';
 import { DialStore, resolveDialValues, type DialConfig } from './store/DialStore';
 
 const FRONT = { x: 0, y: 0, z: 1 };
@@ -52,6 +52,24 @@ describe('trackball', () => {
     }
   });
 
+  it('rolls an object with the pointer, from behind too', () => {
+    for (const turns of ['view', 'object'] as const) {
+      for (const [turn, tilt] of [[0, 0], [180, 0], [-180, 0], [0, 180], [180, 180], [130, 40], [-50, 20]]) {
+        const pose = { turn, tilt, roll: 25 };
+        const next = { ...pose, roll: 25 + rollDirection(pose, turns) * 10 };
+        // The object's own up, seen from the front point's place on screen.
+        const angle = (at: typeof pose) => {
+          const front = projectToBall(FRONT, at, turns);
+          const up = projectToBall(UP, at, turns);
+          return Math.atan2(up.y, up.x) * (Math.abs(front.z) > 0.99 || turns === 'view' ? 1 : NaN);
+        };
+        const moved = wrapDegrees((angle(next) - angle(pose)) * 180 / Math.PI);
+        if (Number.isNaN(moved)) assert.equal(rollDirection(pose, turns), projectToBall(FRONT, pose, turns).z < 0 ? -1 : 1);
+        else near(moved, 10, 1e-6);
+      }
+    }
+  });
+
   it('measures the ring counterclockwise, the short way around', () => {
     near(ringDrag({ x: 1, y: 0 }, { x: 0, y: -1 }), 90);
     near(ringDrag({ x: -1, y: -0.01 }, { x: -1, y: 0.01 }), 1.146, 0.001);
@@ -62,6 +80,11 @@ describe('trackball', () => {
     assert.equal(fitAngle(190, circle), -170);
     assert.equal(fitAngle(-190, circle), 170);
     assert.equal(fitAngle(180, circle), 180);
+    // A range of two circles goes around by one, so the value keeps its sign.
+    const wide = { min: -360, max: 360, step: 1 };
+    assert.equal(fitAngle(181, wide), 181);
+    assert.equal(fitAngle(361, wide), 1);
+    assert.equal(fitAngle(-361, wide), -1);
     assert.equal(fitAngle(95, { min: -90, max: 90, step: 0.1 }), 90);
     assert.equal(snapAngle(-0.04, circle), 0);
     assert.ok(!Object.is(snapAngle(-0.04, circle), -0));
