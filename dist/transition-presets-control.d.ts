@@ -1,4 +1,4 @@
-import { a as TransitionMode, T as TransitionConfig, c as CopiedTransition } from './DialStore-B5Hzx_dV.js';
+import { a as TransitionMode, T as TransitionConfig, c as CopiedTransition } from './DialStore-DatE8cjB.js';
 import './dial-pad.js';
 import './anchor.js';
 import './pictures.js';

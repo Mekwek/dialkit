@@ -43,6 +43,14 @@ type LayersConfig = {
     empty?: string;
 };
 
+/**
+ * What the angles turn. `view` is a camera that moves around the scene, as
+ * {@link TrackballPose} says. `object` is a thing that turns in front of a
+ * still camera: `tilt`, `turn` and `roll` are its X, Y and Z rotations,
+ * applied in the Euler order XYZ, so `roll` spins it around its own front.
+ */
+type TrackballTurns = 'view' | 'object';
+
 type SpringConfig = {
     type: 'spring';
     stiffness?: number;
@@ -198,6 +206,8 @@ type ControlMeta = {
     padGroup?: PadGroupConfig;
     /** Folder only: `_trackball` shows its angles as a ball with fields. See {@link TrackballConfig}. */
     trackball?: boolean;
+    /** Trackball only: what its angles turn, from `_trackball: { turns }`. See {@link TrackballConfig}. */
+    turns?: TrackballTurns;
     options?: SelectOption[];
     display?: SelectConfig['display'];
     hideLabel?: boolean;

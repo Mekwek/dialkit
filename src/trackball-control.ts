@@ -1,13 +1,16 @@
 import { mountFields, type FieldsProps } from './fields-control';
 import { setHint } from './hints';
 import type { ControlMeta, DialValue } from './store/DialStore';
-import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, snapAngle, wrapDegrees, type TrackballPose, type TrackballRange } from './trackball';
+import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, snapAngle, wrapDegrees, type TrackballPose, type TrackballRange, type TrackballTurns } from './trackball';
 
 /**
  * A `_trackball` folder's children: two or three angles in degrees, in the
  * order turn, tilt, roll. Without the third, the ball has no ring.
  */
-export type TrackballProps = FieldsProps;
+export type TrackballProps = FieldsProps & {
+  /** What the angles turn: the view of a camera, or an object in front of it. Defaults to `view`. */
+  turns?: TrackballTurns;
+};
 
 type Axis = keyof TrackballPose;
 const AXES: readonly Axis[] = ['turn', 'tilt', 'roll'];
@@ -151,11 +154,11 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
   function render() {
     const pose = read(values);
     for (const { circle, front, back } of circles) {
-      const paths = circlePaths(circle, pose, BALL_RADIUS);
+      const paths = circlePaths(circle, pose, BALL_RADIUS, props.turns);
       front.setAttribute('d', paths.front);
       back.setAttribute('d', paths.back);
     }
-    const front = projectToBall({ x: 0, y: 0, z: 1 }, pose);
+    const front = projectToBall({ x: 0, y: 0, z: 1 }, pose, props.turns);
     point.setAttribute('cx', (front.x * BALL_RADIUS).toFixed(2));
     point.setAttribute('cy', (-front.y * BALL_RADIUS).toFixed(2));
     point.toggleAttribute('data-behind', front.z < 0);
@@ -237,7 +240,7 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
         drag.lock = undefined;
       }
       const radius = box.width * BALL_RADIUS / 100;
-      const { turn, tilt } = ballDrag(dx / radius, dy / radius, drag.pose.roll);
+      const { turn, tilt } = ballDrag(dx / radius, dy / radius, drag.pose, props.turns);
       drag.pose.turn += turn;
       drag.pose.tilt += tilt;
     } else {
@@ -263,8 +266,9 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
       else resetAxes('roll');
     } else if (part === 'ball') {
       // Each key moves the ball the way a drag in its direction does.
-      if (event.key === 'ArrowRight') pose.turn -= step;
-      else if (event.key === 'ArrowLeft') pose.turn += step;
+      const right = Math.sign(ballDrag(1, 0, { ...pose, roll: 0 }, props.turns).turn) * step;
+      if (event.key === 'ArrowRight') pose.turn += right;
+      else if (event.key === 'ArrowLeft') pose.turn -= right;
       else if (event.key === 'ArrowDown') pose.tilt += step;
       else if (event.key === 'ArrowUp') pose.tilt -= step;
       else return;

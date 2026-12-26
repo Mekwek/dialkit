@@ -1,4 +1,4 @@
-import { C as ControlMeta, P as PanelConfig } from './DialStore-B5Hzx_dV.js';
+import { C as ControlMeta, P as PanelConfig } from './DialStore-DatE8cjB.js';
 import './dial-pad.js';
 import './anchor.js';
 import './pictures.js';

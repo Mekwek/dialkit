@@ -5,6 +5,7 @@ import { normalizeAnchorValue, type AnchorConfig, type AnchorValue } from '../an
 import { normalizeLayersValue, sameLayersValue, type LayersConfig, type LayersValue } from '../layers';
 import { normalizePictureFamilies, normalizePicturesValue, type PictureFamily, type PicturesConfig, type PicturesValue } from '../pictures';
 import { defaultTransitionPresets, type TransitionPresetOption } from '../transition-presets';
+import type { TrackballTurns } from '../trackball';
 import { cloneGradient, normalizeBackgroundValue, normalizeGradient, sameBackgroundValue, type BackgroundConfig, type BackgroundGradient, type BackgroundValue, type BackgroundValueUpdate, type SavedGradient } from '../background';
 export type { DialPadAxis, DialPadConfig, DialPadValue } from '../dial-pad';
 export type { AnchorConfig, AnchorValue } from '../anchor';
@@ -174,7 +175,14 @@ export type FieldsConfig = {
  * a small ball that turns with the view, with the numbers beside it. Each
  * value keeps its own path.
  */
-export type TrackballConfig = FieldsConfig;
+export type TrackballConfig = FieldsConfig & {
+  /**
+   * What the angles turn. `view`, the default, is a camera that moves around
+   * the scene. `object` is a thing that turns in front of the camera: turn,
+   * tilt and roll are its Y, X and Z rotations, in the Euler order XYZ.
+   */
+  turns?: TrackballTurns;
+};
 
 function fieldsConfigOf(value: unknown): FieldsConfig | undefined {
   if (value === true) return {};
@@ -333,6 +341,8 @@ export type ControlMeta = {
   padGroup?: PadGroupConfig;
   /** Folder only: `_trackball` shows its angles as a ball with fields. See {@link TrackballConfig}. */
   trackball?: boolean;
+  /** Trackball only: what its angles turn, from `_trackball: { turns }`. See {@link TrackballConfig}. */
+  turns?: TrackballTurns;
   options?: SelectOption[];
   display?: SelectConfig['display'];
   hideLabel?: boolean;
@@ -2325,11 +2335,12 @@ class DialStoreClass {
             const inlineLabels = inlineLabelsOf(folderConfig._inlineLabels);
             if (inlineLabels) control.inlineLabels = inlineLabels;
           }
-          const trackball = fieldsConfigOf(folderConfig._trackball);
+          const trackball: TrackballConfig | undefined = fieldsConfigOf(folderConfig._trackball);
           if (trackball) {
             if (canShowTrackball(children)) {
               control.trackball = true;
               applyFieldFormat(control, trackball);
+              if (trackball.turns) control.turns = trackball.turns;
             } else {
               console.warn(`[dialkit] "${path}" sets _trackball but needs two or three numbers and nothing else; showing it as a folder.`);
             }

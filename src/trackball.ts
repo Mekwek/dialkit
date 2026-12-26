@@ -7,6 +7,14 @@ import { roundValue } from './numeric';
  */
 export type TrackballPose = { turn: number; tilt: number; roll: number };
 
+/**
+ * What the angles turn. `view` is a camera that moves around the scene, as
+ * {@link TrackballPose} says. `object` is a thing that turns in front of a
+ * still camera: `tilt`, `turn` and `roll` are its X, Y and Z rotations,
+ * applied in the Euler order XYZ, so `roll` spins it around its own front.
+ */
+export type TrackballTurns = 'view' | 'object';
+
 export type TrackballRange = { min: number; max: number; step: number };
 
 /** A point on the ball, seen from the front: Y points up, and `z` above 0 faces the viewer. */
@@ -15,15 +23,8 @@ export type BallPoint = { x: number; y: number; z: number };
 const TO_RAD = Math.PI / 180;
 const TO_DEG = 180 / Math.PI;
 
-/** Where a point of the scene's unit ball appears for `pose`. */
-export function projectToBall(point: BallPoint, pose: TrackballPose): BallPoint {
-  const turn = pose.turn * TO_RAD;
-  const tilt = pose.tilt * TO_RAD;
-  const roll = pose.roll * TO_RAD;
-  const x = point.x * Math.cos(turn) - point.z * Math.sin(turn);
-  const depth = point.x * Math.sin(turn) + point.z * Math.cos(turn);
-  const y = point.y * Math.cos(tilt) - depth * Math.sin(tilt);
-  const z = point.y * Math.sin(tilt) + depth * Math.cos(tilt);
+/** Turns a point counterclockwise around the axis that faces the viewer. */
+function rollPoint({ x, y, z }: BallPoint, roll: number): BallPoint {
   return {
     x: x * Math.cos(roll) - y * Math.sin(roll),
     y: x * Math.sin(roll) + y * Math.cos(roll),
@@ -31,13 +32,39 @@ export function projectToBall(point: BallPoint, pose: TrackballPose): BallPoint 
   };
 }
 
+/** Turns a point to the right around the vertical axis, then tilts its front down. */
+function turnPoint(point: BallPoint, turn: number, tilt: number): BallPoint {
+  const x = point.x * Math.cos(turn) + point.z * Math.sin(turn);
+  const depth = point.z * Math.cos(turn) - point.x * Math.sin(turn);
+  return {
+    x,
+    y: point.y * Math.cos(tilt) - depth * Math.sin(tilt),
+    z: point.y * Math.sin(tilt) + depth * Math.cos(tilt),
+  };
+}
+
+/** Where a point of the scene's unit ball appears for `pose`. */
+export function projectToBall(point: BallPoint, pose: TrackballPose, turns: TrackballTurns = 'view'): BallPoint {
+  const turn = pose.turn * TO_RAD;
+  const tilt = pose.tilt * TO_RAD;
+  const roll = pose.roll * TO_RAD;
+  if (turns === 'object') return turnPoint(rollPoint(point, roll), turn, tilt);
+  // The scene appears to turn against the camera, and the picture rolls last.
+  return rollPoint(turnPoint(point, -turn, tilt), roll);
+}
+
 /**
  * How far a drag of the ball's surface turns and tilts it. The offsets are
  * parts of the ball's radius on screen, with Y pointing down, so the surface
  * at the middle of the ball stays under the pointer, at any roll.
  */
-export function ballDrag(dx: number, dy: number, roll: number): { turn: number; tilt: number } {
-  const angle = roll * TO_RAD;
+export function ballDrag(dx: number, dy: number, pose: TrackballPose, turns: TrackballTurns = 'view'): { turn: number; tilt: number } {
+  if (turns === 'object') {
+    // Tilted past a quarter turn, the object is upside down and turns the other way.
+    const upright = Math.abs(wrapDegrees(pose.tilt)) <= 90 ? 1 : -1;
+    return { turn: dx * upright * TO_DEG, tilt: dy * TO_DEG };
+  }
+  const angle = pose.roll * TO_RAD;
   const along = dx * Math.cos(angle) - dy * Math.sin(angle);
   const across = dx * Math.sin(angle) + dy * Math.cos(angle);
   return { turn: -along * TO_DEG, tilt: across * TO_DEG };
@@ -84,13 +111,13 @@ export const BALL_CIRCLES: readonly ((angle: number) => BallPoint)[] = [
 ];
 
 /** A great circle as two SVG paths: the half that faces the viewer, and the half behind the ball. */
-export function circlePaths(circle: (angle: number) => BallPoint, pose: TrackballPose, radius: number): { front: string; back: string } {
+export function circlePaths(circle: (angle: number) => BallPoint, pose: TrackballPose, radius: number, turns: TrackballTurns = 'view'): { front: string; back: string } {
   const paths = { front: '', back: '' };
   let last: BallPoint | undefined;
   let side: 'front' | 'back' | undefined;
   const at = (point: BallPoint) => `${(point.x * radius).toFixed(2)} ${(-point.y * radius).toFixed(2)}`;
   for (let index = 0; index <= CIRCLE_STEPS; index++) {
-    const point = projectToBall(circle(index / CIRCLE_STEPS * 2 * Math.PI), pose);
+    const point = projectToBall(circle(index / CIRCLE_STEPS * 2 * Math.PI), pose, turns);
     const next = point.z >= 0 ? 'front' : 'back';
     // Where the circle goes behind the ball, both halves meet at the last point.
     if (next !== side) paths[next] += `M${at(last ?? point)}`;

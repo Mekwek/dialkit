@@ -337,7 +337,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
 /** Fields read several values, so they follow the whole panel. */
 interface FieldsRowProps extends RowProps {
   /** What draws the numbers: a row of fields, or a trackball. */
-  view?: typeof Fields;
+  view?: typeof Trackball;
 }
 
 function FieldsRow({ panelId, control, values, view: View = Fields }: FieldsRowProps) {
@@ -351,6 +351,7 @@ function FieldsRow({ panelId, control, values, view: View = Fields }: FieldsRowP
       hint={control.hint}
       decimals={control.decimals}
       trim={control.trim}
+      turns={control.turns}
       onChange={(v) => DialStore.updateValues(panelId, v, { source: 'user' })}
     />
   );

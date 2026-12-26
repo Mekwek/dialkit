@@ -2319,6 +2319,7 @@ var DialStoreClass = class {
             if (canShowTrackball(children)) {
               control.trackball = true;
               applyFieldFormat(control, trackball);
+              if (trackball.turns) control.turns = trackball.turns;
             } else {
               console.warn(`[dialkit] "${path}" sets _trackball but needs two or three numbers and nothing else; showing it as a folder.`);
             }

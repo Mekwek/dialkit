@@ -2343,6 +2343,7 @@ var DialStoreClass = class {
             if (canShowTrackball(children)) {
               control.trackball = true;
               applyFieldFormat(control, trackball);
+              if (trackball.turns) control.turns = trackball.turns;
             } else {
               console.warn(`[dialkit] "${path}" sets _trackball but needs two or three numbers and nothing else; showing it as a folder.`);
             }
@@ -8346,22 +8347,35 @@ function mountFields(host, initial) {
 // src/trackball.ts
 var TO_RAD = Math.PI / 180;
 var TO_DEG = 180 / Math.PI;
-function projectToBall(point, pose) {
-  const turn = pose.turn * TO_RAD;
-  const tilt = pose.tilt * TO_RAD;
-  const roll = pose.roll * TO_RAD;
-  const x = point.x * Math.cos(turn) - point.z * Math.sin(turn);
-  const depth = point.x * Math.sin(turn) + point.z * Math.cos(turn);
-  const y = point.y * Math.cos(tilt) - depth * Math.sin(tilt);
-  const z = point.y * Math.sin(tilt) + depth * Math.cos(tilt);
+function rollPoint({ x, y, z }, roll) {
   return {
     x: x * Math.cos(roll) - y * Math.sin(roll),
     y: x * Math.sin(roll) + y * Math.cos(roll),
     z
   };
 }
-function ballDrag(dx, dy, roll) {
-  const angle = roll * TO_RAD;
+function turnPoint(point, turn, tilt) {
+  const x = point.x * Math.cos(turn) + point.z * Math.sin(turn);
+  const depth = point.z * Math.cos(turn) - point.x * Math.sin(turn);
+  return {
+    x,
+    y: point.y * Math.cos(tilt) - depth * Math.sin(tilt),
+    z: point.y * Math.sin(tilt) + depth * Math.cos(tilt)
+  };
+}
+function projectToBall(point, pose, turns = "view") {
+  const turn = pose.turn * TO_RAD;
+  const tilt = pose.tilt * TO_RAD;
+  const roll = pose.roll * TO_RAD;
+  if (turns === "object") return turnPoint(rollPoint(point, roll), turn, tilt);
+  return rollPoint(turnPoint(point, -turn, tilt), roll);
+}
+function ballDrag(dx, dy, pose, turns = "view") {
+  if (turns === "object") {
+    const upright = Math.abs(wrapDegrees(pose.tilt)) <= 90 ? 1 : -1;
+    return { turn: dx * upright * TO_DEG, tilt: dy * TO_DEG };
+  }
+  const angle = pose.roll * TO_RAD;
   const along = dx * Math.cos(angle) - dy * Math.sin(angle);
   const across = dx * Math.sin(angle) + dy * Math.cos(angle);
   return { turn: -along * TO_DEG, tilt: across * TO_DEG };
@@ -8392,13 +8406,13 @@ var BALL_CIRCLES = [
   (angle) => ({ x: Math.sin(angle), y: 0, z: Math.cos(angle) }),
   (angle) => ({ x: 0, y: Math.sin(angle), z: Math.cos(angle) })
 ];
-function circlePaths(circle, pose, radius) {
+function circlePaths(circle, pose, radius, turns = "view") {
   const paths = { front: "", back: "" };
   let last;
   let side;
   const at = (point) => `${(point.x * radius).toFixed(2)} ${(-point.y * radius).toFixed(2)}`;
   for (let index = 0; index <= CIRCLE_STEPS; index++) {
-    const point = projectToBall(circle(index / CIRCLE_STEPS * 2 * Math.PI), pose);
+    const point = projectToBall(circle(index / CIRCLE_STEPS * 2 * Math.PI), pose, turns);
     const next = point.z >= 0 ? "front" : "back";
     if (next !== side) paths[next] += `M${at(last ?? point)}`;
     paths[next] += `L${at(point)}`;
@@ -8508,11 +8522,11 @@ function mountTrackball(host, initial) {
   function render() {
     const pose = read(values);
     for (const { circle, front: front2, back } of circles) {
-      const paths = circlePaths(circle, pose, BALL_RADIUS);
+      const paths = circlePaths(circle, pose, BALL_RADIUS, props.turns);
       front2.setAttribute("d", paths.front);
       back.setAttribute("d", paths.back);
     }
-    const front = projectToBall({ x: 0, y: 0, z: 1 }, pose);
+    const front = projectToBall({ x: 0, y: 0, z: 1 }, pose, props.turns);
     point.setAttribute("cx", (front.x * BALL_RADIUS).toFixed(2));
     point.setAttribute("cy", (-front.y * BALL_RADIUS).toFixed(2));
     point.toggleAttribute("data-behind", front.z < 0);
@@ -8584,7 +8598,7 @@ function mountTrackball(host, initial) {
         drag.lock = void 0;
       }
       const radius = box.width * BALL_RADIUS / 100;
-      const { turn, tilt } = ballDrag(dx / radius, dy / radius, drag.pose.roll);
+      const { turn, tilt } = ballDrag(dx / radius, dy / radius, drag.pose, props.turns);
       drag.pose.turn += turn;
       drag.pose.tilt += tilt;
     } else {
@@ -8608,8 +8622,9 @@ function mountTrackball(host, initial) {
       if (part === "ball") resetAxes("turn", "tilt");
       else resetAxes("roll");
     } else if (part === "ball") {
-      if (event.key === "ArrowRight") pose.turn -= step;
-      else if (event.key === "ArrowLeft") pose.turn += step;
+      const right = Math.sign(ballDrag(1, 0, { ...pose, roll: 0 }, props.turns).turn) * step;
+      if (event.key === "ArrowRight") pose.turn += right;
+      else if (event.key === "ArrowLeft") pose.turn -= right;
       else if (event.key === "ArrowDown") pose.tilt += step;
       else if (event.key === "ArrowUp") pose.tilt -= step;
       else return;
@@ -11905,6 +11920,7 @@ function FieldsRow({ panelId, control, values, view: View = Fields }) {
       hint: control.hint,
       decimals: control.decimals,
       trim: control.trim,
+      turns: control.turns,
       onChange: (v) => DialStore.updateValues(panelId, v, { source: "user" })
     }
   );
