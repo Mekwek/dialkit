@@ -66,7 +66,6 @@ var DialKit = (() => {
     getActivePictureFamily: () => getActivePictureFamily,
     getBackgroundHost: () => getBackgroundHost,
     getColorHost: () => getColorHost,
-    getColorSwatches: () => getColorSwatches,
     getPictureHost: () => getPictureHost,
     getSavedColors: () => getSavedColors,
     getSavedGradients: () => getSavedGradients,
@@ -111,7 +110,6 @@ var DialKit = (() => {
     setActivePictureFamily: () => setActivePictureFamily,
     setBackgroundHost: () => setBackgroundHost,
     setColorHost: () => setColorHost,
-    setColorSwatches: () => setColorSwatches,
     setPictureHost: () => setPictureHost,
     setSavedColors: () => setSavedColors,
     setSavedGradients: () => setSavedGradients,
@@ -4046,7 +4044,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
       swatch.addEventListener("click", () => options.use(value));
       hint2(swatch, hints.use);
       item.append(swatch);
-      if (id !== void 0 && options.remove()) {
+      if (options.remove()) {
         const deleteButton = button("dialkit-background-icon-button dialkit-saved-delete");
         deleteButton.setAttribute("aria-label", `Delete ${name}`);
         deleteButton.append(closeIcon());
@@ -4062,7 +4060,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
       if (next !== signature) {
         signature = next;
         row.querySelectorAll("[data-hint]").forEach((part) => hint2(part, void 0));
-        row.replaceChildren(...list.map((swatch, i) => swatchItem(swatch, `${swatch.id === void 0 ? "" : "saved "}${noun} ${options.name?.(swatch.value) ?? i + 1}`)));
+        row.replaceChildren(...list.map((swatch, i) => swatchItem(swatch, `saved ${noun} ${options.name?.(swatch.value) ?? i + 1}`)));
       }
       row.hidden = list.length === 0;
       list.forEach(({ value }, i) => row.children[i].firstElementChild.setAttribute("aria-pressed", String(options.isCurrent(value))));
@@ -4095,7 +4093,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
   var STATE_KEY = /* @__PURE__ */ Symbol.for("dialkit.colorHost");
   function state() {
     const scope = globalThis;
-    return scope[STATE_KEY] ?? (scope[STATE_KEY] = { host: {}, swatches: [], saved: [], listeners: /* @__PURE__ */ new Set() });
+    return scope[STATE_KEY] ?? (scope[STATE_KEY] = { host: {}, saved: [], listeners: /* @__PURE__ */ new Set() });
   }
   function notify() {
     state().listeners.forEach((listener) => listener());
@@ -4106,13 +4104,6 @@ Apply these values as the new defaults in the ${hookName} call.`;
   }
   function getColorHost() {
     return state().host;
-  }
-  function setColorSwatches(colors) {
-    state().swatches = colors.filter((color) => parseColor(color) !== null);
-    notify();
-  }
-  function getColorSwatches() {
-    return state().swatches;
   }
   function setSavedColors(list) {
     state().saved = list.filter(({ color }) => parseColor(color) !== null).map(({ id, color }) => ({ id, color }));
@@ -4510,21 +4501,17 @@ Apply these values as the new defaults in the ${hookName} call.`;
         const interpolation = kind === "oklch" ? " in oklab" : space === "p3" ? " in display-p3" : "";
         return `linear-gradient(to right${interpolation}, ${stops.join(", ")})`;
       };
-      let swatchList = [];
-      const readSwatches = () => {
-        const swatchColor = (css) => ({ css, key: colorKey(parseColor(css)) });
-        const saved = getSavedColors().map(({ id, color: css }) => ({ id, value: swatchColor(css) }));
-        const shown = new Set(saved.map(({ value }) => value.key));
-        const offered = getColorSwatches().map(swatchColor).filter(({ key }) => !shown.has(key) && shown.add(key));
-        swatchList = [...offered.map((value) => ({ value })), ...saved];
+      let savedList = [];
+      const readSaved = () => {
+        savedList = getSavedColors().map(({ id, color: css }) => ({ id, value: { css, key: colorKey(parseColor(css)) } }));
       };
-      readSwatches();
+      readSaved();
       const swatches = savedSwatches({
         noun: "color",
-        label: "Color swatches",
+        label: "Saved colors",
         hints: { save: PICKER_HINTS.save, use: PICKER_HINTS.swatch, remove: PICKER_HINTS.swatchDelete },
         hint: setHint,
-        list: () => swatchList,
+        list: () => savedList,
         name: ({ css }) => shownColorValue(css),
         fill: ({ css }) => `linear-gradient(${css}, ${css})`,
         isCurrent: ({ key }) => key === colorKey(color),
@@ -4534,7 +4521,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
           const save = getColorHost().saveColor;
           return save && (async () => {
             const key = colorKey(color);
-            if (swatchList.some(({ id, value }) => id !== void 0 && value.key === key)) return;
+            if (savedList.some(({ value }) => value.key === key)) return;
             const entry = await save(formatColor(color, format));
             if (entry && typeof entry.id === "string" && !getSavedColors().some(({ id }) => id === entry.id)) {
               setSavedColors([...getSavedColors(), entry]);
@@ -4553,7 +4540,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
         }
       });
       stopSwatches = subscribeColorHost(() => {
-        readSwatches();
+        readSaved();
         swatches.sync();
       });
       updatePicker = () => {

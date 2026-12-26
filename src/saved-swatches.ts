@@ -1,7 +1,7 @@
 import { ICON_CLOSE } from './icons';
 
-/** One swatch of the row. A saved one has an id, and can be deleted. */
-export type Swatch<T> = { id?: string; value: T };
+/** One saved value of the row. */
+export type Swatch<T> = { id: string; value: T };
 
 export type SavedSwatchesOptions<T> = {
   /** What a swatch holds, as the button and the labels name it: "gradient" or "color". */
@@ -107,7 +107,7 @@ export function savedSwatches<T>(options: SavedSwatchesOptions<T>) {
     swatch.addEventListener('click', () => options.use(value));
     hint(swatch, hints.use);
     item.append(swatch);
-    if (id !== undefined && options.remove()) {
+    if (options.remove()) {
       const deleteButton = button('dialkit-background-icon-button dialkit-saved-delete');
       deleteButton.setAttribute('aria-label', `Delete ${name}`);
       deleteButton.append(closeIcon());
@@ -125,7 +125,7 @@ export function savedSwatches<T>(options: SavedSwatchesOptions<T>) {
       signature = next;
       row.querySelectorAll<HTMLElement>('[data-hint]').forEach(part => hint(part, undefined));
       row.replaceChildren(...list.map((swatch, i) =>
-        swatchItem(swatch, `${swatch.id === undefined ? '' : 'saved '}${noun} ${options.name?.(swatch.value) ?? i + 1}`)));
+        swatchItem(swatch, `saved ${noun} ${options.name?.(swatch.value) ?? i + 1}`)));
     }
     row.hidden = list.length === 0;
     list.forEach(({ value }, i) => row.children[i].firstElementChild!.setAttribute('aria-pressed', String(options.isCurrent(value))));

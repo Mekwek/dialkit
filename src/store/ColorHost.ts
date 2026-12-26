@@ -6,10 +6,10 @@ export type SavedColor = { id: string; color: string };
 /**
  * What a host gives every color control: where saved colors live.
  *
- * The picker shows one row of swatches: the host's own colors
- * (`setColorSwatches`), then the saved colors (`setSavedColors`). It saves
- * and deletes through `saveColor` and `deleteColor`, and hides each button
- * the host leaves out. Nothing is kept in the panel or in browser storage.
+ * The picker shows the saved colors (`setSavedColors`) as a row of swatches.
+ * It saves and deletes through `saveColor` and `deleteColor`, and hides each
+ * button the host leaves out. Nothing is kept in the panel or in browser
+ * storage.
  * Without a host the picker shows no swatches.
  */
 export type ColorHost = {
@@ -23,7 +23,6 @@ type Listener = () => void;
 
 type ColorHostState = {
   host: ColorHost;
-  swatches: string[];
   saved: SavedColor[];
   listeners: Set<Listener>;
 };
@@ -33,7 +32,7 @@ const STATE_KEY = Symbol.for('dialkit.colorHost');
 
 function state(): ColorHostState {
   const scope = globalThis as unknown as Record<symbol, ColorHostState | undefined>;
-  return scope[STATE_KEY] ??= { host: {}, swatches: [], saved: [], listeners: new Set() };
+  return scope[STATE_KEY] ??= { host: {}, saved: [], listeners: new Set() };
 }
 
 function notify(): void {
@@ -50,16 +49,6 @@ export function getColorHost(): ColorHost {
   return state().host;
 }
 
-/** Sets the colors every picker offers before the saved ones, such as the main colors of the user's work. Values that are no color are left out. */
-export function setColorSwatches(colors: readonly string[]): void {
-  state().swatches = colors.filter(color => parseColor(color) !== null);
-  notify();
-}
-
-export function getColorSwatches(): string[] {
-  return state().swatches;
-}
-
 /** Sets the saved colors every picker shows. Values that are no color are left out. */
 export function setSavedColors(list: readonly SavedColor[]): void {
   state().saved = list.filter(({ color }) => parseColor(color) !== null).map(({ id, color }) => ({ id, color }));
@@ -70,7 +59,7 @@ export function getSavedColors(): SavedColor[] {
   return state().saved;
 }
 
-/** Calls `listener` when the host, its swatches or the saved colors change. Returns the unsubscribe. */
+/** Calls `listener` when the host or the saved colors change. Returns the unsubscribe. */
 export function subscribeColorHost(listener: Listener): () => void {
   const listeners = state().listeners;
   listeners.add(listener);

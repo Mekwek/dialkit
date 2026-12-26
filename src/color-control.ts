@@ -5,7 +5,7 @@ import { numberField, segmentedControl, textField, type SegmentedOption } from '
 import { getDialKitPortalRoot, getDropdownPosition, observeDropdownPosition } from './dropdown-position';
 import { HINTS, isHintKey, setHint } from './hints';
 import { savedSwatches } from './saved-swatches';
-import { getColorHost, getColorSwatches, getSavedColors, setSavedColors, subscribeColorHost } from './store/ColorHost';
+import { getColorHost, getSavedColors, setSavedColors, subscribeColorHost } from './store/ColorHost';
 
 export type ColorControlProps = { label: string; value: string; onChange: (value: string) => void; hint?: string };
 
@@ -408,24 +408,18 @@ export function mountColorControl(host: HTMLElement, initial: ColorControlProps,
       const interpolation = kind === 'oklch' ? ' in oklab' : space === 'p3' ? ' in display-p3' : '';
       return `linear-gradient(to right${interpolation}, ${stops.join(', ')})`;
     };
-    // The host's own colors, then the user's saved ones. A saved color takes
-    // the place of the same color from the host, so no swatch shows twice.
     type SwatchColor = { css: string; key: string };
-    let swatchList: { id?: string; value: SwatchColor }[] = [];
-    const readSwatches = () => {
-      const swatchColor = (css: string): SwatchColor => ({ css, key: colorKey(parseColor(css)!) });
-      const saved = getSavedColors().map(({ id, color: css }) => ({ id, value: swatchColor(css) }));
-      const shown = new Set(saved.map(({ value }) => value.key));
-      const offered = getColorSwatches().map(swatchColor).filter(({ key }) => !shown.has(key) && shown.add(key));
-      swatchList = [...offered.map(value => ({ value })), ...saved];
+    let savedList: { id: string; value: SwatchColor }[] = [];
+    const readSaved = () => {
+      savedList = getSavedColors().map(({ id, color: css }) => ({ id, value: { css, key: colorKey(parseColor(css)!) } }));
     };
-    readSwatches();
+    readSaved();
     const swatches = savedSwatches<SwatchColor>({
       noun: 'color',
-      label: 'Color swatches',
+      label: 'Saved colors',
       hints: { save: PICKER_HINTS.save, use: PICKER_HINTS.swatch, remove: PICKER_HINTS.swatchDelete },
       hint: setHint,
-      list: () => swatchList,
+      list: () => savedList,
       name: ({ css }) => shownColorValue(css),
       fill: ({ css }) => `linear-gradient(${css}, ${css})`,
       isCurrent: ({ key }) => key === colorKey(color),
@@ -435,7 +429,7 @@ export function mountColorControl(host: HTMLElement, initial: ColorControlProps,
         const save = getColorHost().saveColor;
         return save && (async () => {
           const key = colorKey(color);
-          if (swatchList.some(({ id, value }) => id !== undefined && value.key === key)) return;
+          if (savedList.some(({ value }) => value.key === key)) return;
           const entry = await save(formatColor(color, format));
           // The host may have pushed its new list already; add the color only if it is missing.
           if (entry && typeof entry.id === 'string' && !getSavedColors().some(({ id }) => id === entry.id)) {
@@ -453,7 +447,7 @@ export function mountColorControl(host: HTMLElement, initial: ColorControlProps,
       },
       render: () => { if (popup) swatches.sync(); },
     });
-    stopSwatches = subscribeColorHost(() => { readSwatches(); swatches.sync(); });
+    stopSwatches = subscribeColorHost(() => { readSaved(); swatches.sync(); });
     updatePicker = () => {
       popup?.setAttribute('aria-label', `${props.label} color picker`);
       plane.setAttribute('aria-label', PLANE_LABEL[planeKind()]);
