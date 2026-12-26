@@ -69,8 +69,12 @@ declare function resetFields(controls: ControlMeta[], values: Record<string, Dia
  * One row of number fields shared by all five adapters. Drag a field's label to
  * scrub its value. Each value is a button; clicking it, or Enter or Space,
  * opens an input to type in, where Up/Down step it.
+ *
+ * A caption above the fields shows the label, the reset and the lock. With
+ * `resetHost` there is no caption: the reset goes there, and the label only
+ * names the group for screen readers.
  */
-declare function mountFields(host: HTMLElement, initial: FieldsProps): {
+declare function mountFields(host: HTMLElement, initial: FieldsProps, resetHost?: HTMLElement): {
     update(next: FieldsProps): void;
     destroy(): void;
 };

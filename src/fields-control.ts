@@ -148,8 +148,12 @@ function rangeOf(control: ControlMeta): FieldRange {
  * One row of number fields shared by all five adapters. Drag a field's label to
  * scrub its value. Each value is a button; clicking it, or Enter or Space,
  * opens an input to type in, where Up/Down step it.
+ *
+ * A caption above the fields shows the label, the reset and the lock. With
+ * `resetHost` there is no caption: the reset goes there, and the label only
+ * names the group for screen readers.
  */
-export function mountFields(host: HTMLElement, initial: FieldsProps) {
+export function mountFields(host: HTMLElement, initial: FieldsProps, resetHost?: HTMLElement) {
   let props = initial;
   let values = props.values;
   let signature = '';
@@ -172,9 +176,14 @@ export function mountFields(host: HTMLElement, initial: FieldsProps) {
   reset.append(strokeIcon(ICON_RESET));
   const lock = element('button', 'dialkit-fields-lock');
   lock.append(strokeIcon(ICON_LINK));
-  caption.append(label, reset);
   const row = element('div', 'dialkit-fields-row');
-  root.append(caption, row);
+  if (resetHost) {
+    resetHost.append(reset);
+  } else {
+    caption.append(label, reset);
+    root.append(caption);
+  }
+  root.append(row);
   host.append(root);
 
   const axes = () => props.controls.filter(control => control.type === 'slider');
@@ -411,6 +420,7 @@ export function mountFields(host: HTMLElement, initial: FieldsProps) {
       endScrub();
       fields.forEach(({ field }) => setHint(field, undefined));
       setHint(root, undefined);
+      reset.remove();
       root.remove();
     },
   };

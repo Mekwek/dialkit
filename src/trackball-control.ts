@@ -38,6 +38,7 @@ function svgElement<K extends keyof SVGElementTagNameMap>(tag: K, className: str
 /**
  * A small ball that turns with a view in 3D, with its angles as number fields
  * beside it. Drag the ball to turn and tilt, or the ring around it to roll.
+ * A reset shows in the square's top right corner once an angle has changed.
  */
 export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
   let props = initial;
@@ -67,7 +68,6 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
 
   const root = document.createElement('div');
   root.className = 'dialkit-trackball';
-  const fields = mountFields(root, fieldProps());
 
   const surface = document.createElement('div');
   surface.className = 'dialkit-trackball-surface';
@@ -102,6 +102,8 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
   );
   svg.append(ring, ball);
   surface.append(svg, help);
+  // The reset sits in the corner of the ball's square, so the folder needs no caption.
+  const fields = mountFields(root, fieldProps(), surface);
   root.append(surface);
   host.append(root);
 

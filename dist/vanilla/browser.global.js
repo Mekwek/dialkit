@@ -8274,7 +8274,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
   function rangeOf(control) {
     return { min: control.min ?? 0, max: control.max ?? 1, step: control.step ?? 0.01 };
   }
-  function mountFields(host, initial) {
+  function mountFields(host, initial, resetHost) {
     let props = initial;
     let values = props.values;
     let signature = "";
@@ -8289,9 +8289,14 @@ Apply these values as the new defaults in the ${hookName} call.`;
     reset.append(strokeIcon(ICON_RESET));
     const lock = element8("button", "dialkit-fields-lock");
     lock.append(strokeIcon(ICON_LINK));
-    caption.append(label, reset);
     const row = element8("div", "dialkit-fields-row");
-    root.append(caption, row);
+    if (resetHost) {
+      resetHost.append(reset);
+    } else {
+      caption.append(label, reset);
+      root.append(caption);
+    }
+    root.append(row);
     host.append(root);
     const axes = () => props.controls.filter((control) => control.type === "slider");
     const lockControl = () => props.controls.find((control) => control.type === "toggle");
@@ -8503,6 +8508,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
         endScrub();
         fields.forEach(({ field: field2 }) => setHint(field2, void 0));
         setHint(root, void 0);
+        reset.remove();
         root.remove();
       }
     };

@@ -8110,7 +8110,7 @@ function strokeIcon(paths) {
 function rangeOf(control) {
   return { min: control.min ?? 0, max: control.max ?? 1, step: control.step ?? 0.01 };
 }
-function mountFields(host, initial) {
+function mountFields(host, initial, resetHost) {
   let props = initial;
   let values = props.values;
   let signature = "";
@@ -8125,9 +8125,14 @@ function mountFields(host, initial) {
   reset.append(strokeIcon(ICON_RESET));
   const lock = element6("button", "dialkit-fields-lock");
   lock.append(strokeIcon(ICON_LINK));
-  caption.append(label, reset);
   const row = element6("div", "dialkit-fields-row");
-  root.append(caption, row);
+  if (resetHost) {
+    resetHost.append(reset);
+  } else {
+    caption.append(label, reset);
+    root.append(caption);
+  }
+  root.append(row);
   host.append(root);
   const axes = () => props.controls.filter((control) => control.type === "slider");
   const lockControl = () => props.controls.find((control) => control.type === "toggle");
@@ -8339,6 +8344,7 @@ function mountFields(host, initial) {
       endScrub();
       fields.forEach(({ field: field2 }) => setHint(field2, void 0));
       setHint(root, void 0);
+      reset.remove();
       root.remove();
     }
   };
@@ -8445,7 +8451,6 @@ function mountTrackball(host, initial) {
   const fieldProps = () => ({ ...props, values, units: true, nudge: KEY_STEP, onChange: emit });
   const root = document.createElement("div");
   root.className = "dialkit-trackball";
-  const fields = mountFields(root, fieldProps());
   const surface = document.createElement("div");
   surface.className = "dialkit-trackball-surface";
   const help = document.createElement("span");
@@ -8478,6 +8483,7 @@ function mountTrackball(host, initial) {
   );
   svg2.append(ring, ball);
   surface.append(svg2, help);
+  const fields = mountFields(root, fieldProps(), surface);
   root.append(surface);
   host.append(root);
   const control = (axis) => props.controls.filter((child) => child.type === "slider")[AXES.indexOf(axis)];

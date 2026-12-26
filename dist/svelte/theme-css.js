@@ -2195,12 +2195,14 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 @media (prefers-reduced-motion: reduce) { .dialkit-pad-point { transition: none; } }
 
 /* ── Trackball (trackball-control.ts): stacked angle fields, and the ball beside them ── */
-.dialkit-trackball { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--dial-row-gap); min-width: 0; padding-top: var(--dial-row-gap); }
+.dialkit-trackball { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--dial-row-gap); min-width: 0; }
 .dialkit-trackball .dialkit-fields { padding-top: 0; border-top: none; }
 .dialkit-trackball .dialkit-fields-row { grid-auto-flow: row; gap: var(--dial-row-gap); }
 .dialkit-trackball .dialkit-fields-field { padding: 0 12px; }
 /* As tall as the three fields. */
 .dialkit-trackball-surface { --size: var(--dial-trackball-size, calc(3 * var(--dial-row-height) + 2 * var(--dial-row-gap))); position: relative; width: var(--size); height: var(--size); border-radius: var(--dial-radius); background: var(--dial-surface); }
+/* In the corner outside the ring, not beside a label, so without the label's lift. */
+.dialkit-trackball-surface > .dialkit-fields-reset { position: absolute; top: 4px; right: 4px; translate: none; }
 .dialkit-trackball-view { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dialkit-trackball-ball, .dialkit-trackball-ring { cursor: grab; outline: none; }
 .dialkit-trackball-surface[data-dragging] :is(.dialkit-trackball-ball, .dialkit-trackball-ring) { cursor: grabbing; }
