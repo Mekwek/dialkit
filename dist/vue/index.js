@@ -453,11 +453,11 @@ function normalizePictureFamilies(value) {
     const family = { id: raw.id, label: raw.label, items };
     if (nonEmpty(raw.hint)) family.hint = raw.hint;
     if (nonEmpty(raw.empty)) family.empty = raw.empty;
-    const button = raw.button;
-    if (isRecord2(button) && nonEmpty(button.id) && nonEmpty(button.label) && !itemIds.has(button.id)) {
-      itemIds.add(button.id);
-      family.button = { id: button.id, label: button.label };
-      if (nonEmpty(button.hint)) family.button.hint = button.hint;
+    const button2 = raw.button;
+    if (isRecord2(button2) && nonEmpty(button2.id) && nonEmpty(button2.label) && !itemIds.has(button2.id)) {
+      itemIds.add(button2.id);
+      family.button = { id: button2.id, label: button2.label };
+      if (nonEmpty(button2.hint)) family.button.hint = button2.hint;
     }
     families.push(family);
   }
@@ -2095,18 +2095,18 @@ var DialStoreClass = class {
     if (!storage) return;
     const values = this.snapshots.get(id) ?? this.panels.get(id)?.values;
     if (!values) return;
-    const state3 = { version: 1, values };
+    const state4 = { version: 1, values };
     if (config.presets) {
-      state3.baseValues = this.baseValues.get(id) ?? values;
-      state3.presets = this.presets.get(id) ?? [];
-      state3.activePresetId = this.activePreset.get(id) ?? null;
+      state4.baseValues = this.baseValues.get(id) ?? values;
+      state4.presets = this.presets.get(id) ?? [];
+      state4.activePresetId = this.activePreset.get(id) ?? null;
       const baseName = this.baseNames.get(id);
-      if (baseName) state3.baseName = baseName;
+      if (baseName) state4.baseName = baseName;
     }
     const gradients = this.gradients.get(id);
-    if (gradients?.length) state3.gradients = gradients;
+    if (gradients?.length) state4.gradients = gradients;
     try {
-      storage.setItem(config.key, JSON.stringify(state3));
+      storage.setItem(config.key, JSON.stringify(state4));
     } catch {
     }
   }
@@ -3833,12 +3833,12 @@ function buildTimelineValues(staticClips, transport, timelineDuration, loopStart
   const span = loopSpan(transport.duration, loopStart);
   const cycleTime = (span > 0 ? transport.wraps * span : 0) + transport.time;
   for (const clip of staticClips) {
-    const state3 = computeClipState(clip, transport.time, cycleTime);
+    const state4 = computeClipState(clip, transport.time, cycleTime);
     if (clip.group) {
       const bucket = result[_a = clip.group] ?? (result[_a] = {});
-      bucket[clip.childKey] = state3;
+      bucket[clip.childKey] = state4;
     } else {
-      result[clip.key] = state3;
+      result[clip.key] = state4;
     }
   }
   return result;
@@ -5025,28 +5025,28 @@ function segmentedControl(className, label, options, pick, buttonClassName = "")
   pill.setAttribute("aria-hidden", "true");
   root.append(pill);
   const buttons = options.map((option) => {
-    const button = element("button", `dialkit-segmented-button ${buttonClassName}`.trim(), option.icon ? void 0 : option.label);
-    button.setAttribute("role", "radio");
-    if (option.icon) button.append(option.icon);
+    const button2 = element("button", `dialkit-segmented-button ${buttonClassName}`.trim(), option.icon ? void 0 : option.label);
+    button2.setAttribute("role", "radio");
+    if (option.icon) button2.append(option.icon);
     const name = option.ariaLabel ?? (option.icon && option.label);
-    if (name) button.setAttribute("aria-label", name);
-    button.addEventListener("click", () => pick(option.value));
-    root.append(button);
-    return button;
+    if (name) button2.setAttribute("aria-label", name);
+    button2.addEventListener("click", () => pick(option.value));
+    root.append(button2);
+    return button2;
   });
-  const width = (button) => {
-    const style = getComputedStyle(button);
+  const width = (button2) => {
+    const style = getComputedStyle(button2);
     const inner = parseFloat(style.width);
     if (style.boxSizing === "border-box") return inner;
     return inner + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
   };
   const place2 = (slide) => {
-    const index = buttons.findIndex((button) => button.dataset.active === "true");
+    const index = buttons.findIndex((button2) => button2.dataset.active === "true");
     if (!buttons[index]?.offsetWidth) return;
     const row = getComputedStyle(root);
     const gap = parseFloat(row.columnGap) || 0;
     let left = parseFloat(row.paddingLeft);
-    for (const button of buttons.slice(0, index)) left += width(button) + gap;
+    for (const button2 of buttons.slice(0, index)) left += width(button2) + gap;
     if (!slide) pill.style.transition = "none";
     pill.style.left = `${left}px`;
     pill.style.width = `${width(buttons[index])}px`;
@@ -5056,7 +5056,7 @@ function segmentedControl(className, label, options, pick, buttonClassName = "")
     }
   };
   const observer = new ResizeObserver(() => place2(false));
-  buttons.forEach((button) => observer.observe(button));
+  buttons.forEach((button2) => observer.observe(button2));
   let current2;
   return {
     root,
@@ -5272,6 +5272,156 @@ function getDialKitPortalRoot(trigger) {
   return trigger?.closest(".dialkit-root") ?? null;
 }
 
+// src/saved-swatches.ts
+function button(className, text = "") {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+function closeIcon() {
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg2.setAttribute("viewBox", "0 0 24 24");
+  svg2.setAttribute("fill", "none");
+  svg2.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg2.namespaceURI, "path");
+  path.setAttribute("d", ICON_CLOSE);
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "2");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg2.append(path);
+  return svg2;
+}
+function savedSwatches(options) {
+  const { noun, hints, hint: hint2 } = options;
+  const saveButton = button("dialkit-saved-save");
+  hint2(saveButton, hints.save);
+  const statusLine = document.createElement("div");
+  statusLine.className = "dialkit-background-status";
+  statusLine.setAttribute("role", "status");
+  const row = document.createElement("div");
+  row.className = "dialkit-saved";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", options.label);
+  let saving = false;
+  let status = "";
+  let signature = "";
+  const currentSignature = () => JSON.stringify([options.list(), !!options.remove()]);
+  const attempt = async (run, verb) => {
+    status = "";
+    try {
+      await run();
+    } catch (error) {
+      status = error instanceof Error && error.message ? error.message : `Could not ${verb} the ${noun}.`;
+    }
+  };
+  const keepFocus = (hadFocus) => {
+    if (hadFocus && document.activeElement === document.body) saveButton.focus({ preventScroll: true });
+  };
+  const deleteSaved = async (id, deleteButton) => {
+    const remove = options.remove();
+    if (!remove) return;
+    const hadFocus = document.activeElement === deleteButton;
+    deleteButton.disabled = true;
+    await attempt(() => remove(id), "delete");
+    deleteButton.disabled = false;
+    options.render();
+    keepFocus(hadFocus);
+  };
+  const swatchItem = ({ id, value }, name) => {
+    const item = document.createElement("div");
+    item.className = "dialkit-saved-item";
+    const swatch = button("dialkit-saved-swatch");
+    swatch.setAttribute("aria-label", `Use ${name}`);
+    swatch.style.setProperty("--dial-gradient", options.fill(value));
+    swatch.addEventListener("click", () => options.use(value));
+    hint2(swatch, hints.use);
+    item.append(swatch);
+    if (id !== void 0 && options.remove()) {
+      const deleteButton = button("dialkit-background-icon-button dialkit-saved-delete");
+      deleteButton.setAttribute("aria-label", `Delete ${name}`);
+      deleteButton.append(closeIcon());
+      hint2(deleteButton, hints.remove);
+      deleteButton.addEventListener("click", () => void deleteSaved(id, deleteButton));
+      item.append(deleteButton);
+    }
+    return item;
+  };
+  const sync = () => {
+    const list = options.list();
+    const next = currentSignature();
+    if (next !== signature) {
+      signature = next;
+      row.querySelectorAll("[data-hint]").forEach((part) => hint2(part, void 0));
+      row.replaceChildren(...list.map((swatch, i) => swatchItem(swatch, `${swatch.id === void 0 ? "" : "saved "}${noun} ${options.name?.(swatch.value) ?? i + 1}`)));
+    }
+    row.hidden = list.length === 0;
+    list.forEach(({ value }, i) => row.children[i].firstElementChild.setAttribute("aria-pressed", String(options.isCurrent(value))));
+    saveButton.hidden = !options.save();
+    saveButton.disabled = saving;
+    saveButton.textContent = saving ? "Saving\u2026" : `Save ${noun}`;
+    statusLine.textContent = status;
+    statusLine.hidden = !status;
+  };
+  saveButton.addEventListener("click", async () => {
+    const save = options.save();
+    if (!save || saving) return;
+    const hadFocus = document.activeElement === saveButton;
+    saving = true;
+    options.render();
+    await attempt(save, "save");
+    saving = false;
+    options.render();
+    keepFocus(hadFocus);
+  });
+  return {
+    parts: [saveButton, statusLine, row],
+    sync,
+    /** Whether the list differs from the row drawn last. */
+    isStale: () => currentSignature() !== signature
+  };
+}
+
+// src/store/ColorHost.ts
+var STATE_KEY = /* @__PURE__ */ Symbol.for("dialkit.colorHost");
+function state() {
+  const scope = globalThis;
+  return scope[STATE_KEY] ?? (scope[STATE_KEY] = { host: {}, swatches: [], saved: [], listeners: /* @__PURE__ */ new Set() });
+}
+function notify() {
+  state().listeners.forEach((listener) => listener());
+}
+function setColorHost(host) {
+  state().host = { ...host };
+  notify();
+}
+function getColorHost() {
+  return state().host;
+}
+function setColorSwatches(colors) {
+  state().swatches = colors.filter((color) => parseColor(color) !== null);
+  notify();
+}
+function getColorSwatches() {
+  return state().swatches;
+}
+function setSavedColors(list) {
+  state().saved = list.filter(({ color }) => parseColor(color) !== null).map(({ id, color }) => ({ id, color }));
+  notify();
+}
+function getSavedColors() {
+  return state().saved;
+}
+function subscribeColorHost(listener) {
+  const listeners = state().listeners;
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 // src/color-control.ts
 var FORMATS = [
   { value: "hex", label: "Hex" },
@@ -5283,8 +5433,12 @@ var FORMATS = [
 var PICKER_HINTS = {
   format: "Shows the color as hex, RGB, HSL, OKLCH or P3.",
   fields: "Type a value, or drag a letter or the % to change it.",
-  eyedropper: "Picks a color from anywhere on the screen."
+  eyedropper: "Picks a color from anywhere on the screen.",
+  save: "Keeps this color in your list.",
+  swatch: "Click to use this color.",
+  swatchDelete: "Deletes this saved color."
 };
+var colorKey = (color) => formatColor(color, "hex");
 var OPACITY = { name: "%", label: "Opacity", max: 100, step: 1, digits: 0 };
 function element2(tag, className, text) {
   const el = document.createElement(tag);
@@ -5335,6 +5489,7 @@ function mountColorControl(host, initial, presentation = "popover") {
   let paintFrame = 0;
   let stopFormats;
   let eyedropperAbort;
+  let stopSwatches;
   let updatePicker = () => {
   };
   const row = element2("div", "dialkit-color-control");
@@ -5411,6 +5566,8 @@ function mountColorControl(host, initial, presentation = "popover") {
     if (popup) popup.querySelectorAll("[data-hint]").forEach((part) => setHint(part, void 0));
     stopFormats?.();
     stopFormats = void 0;
+    stopSwatches?.();
+    stopSwatches = void 0;
     eyedropperAbort?.abort();
     eyedropperAbort = void 0;
     popup?.remove();
@@ -5646,6 +5803,52 @@ function mountColorControl(host, initial, presentation = "popover") {
       const interpolation = kind === "oklch" ? " in oklab" : space === "p3" ? " in display-p3" : "";
       return `linear-gradient(to right${interpolation}, ${stops.join(", ")})`;
     };
+    let swatchList = [];
+    const readSwatches = () => {
+      const swatchColor = (css) => ({ css, key: colorKey(parseColor(css)) });
+      const saved = getSavedColors().map(({ id, color: css }) => ({ id, value: swatchColor(css) }));
+      const shown = new Set(saved.map(({ value }) => value.key));
+      const offered = getColorSwatches().map(swatchColor).filter(({ key }) => !shown.has(key) && shown.add(key));
+      swatchList = [...offered.map((value) => ({ value })), ...saved];
+    };
+    readSwatches();
+    const swatches = savedSwatches({
+      noun: "color",
+      label: "Color swatches",
+      hints: { save: PICKER_HINTS.save, use: PICKER_HINTS.swatch, remove: PICKER_HINTS.swatchDelete },
+      hint: setHint,
+      list: () => swatchList,
+      name: ({ css }) => shownColorValue(css),
+      fill: ({ css }) => `linear-gradient(${css}, ${css})`,
+      isCurrent: ({ key }) => key === colorKey(color),
+      // The color keeps the format tab that is open.
+      use: ({ css }) => commit(parseColor(css)),
+      save: () => {
+        const save = getColorHost().saveColor;
+        return save && (async () => {
+          const key = colorKey(color);
+          if (swatchList.some(({ id, value }) => id !== void 0 && value.key === key)) return;
+          const entry = await save(formatColor(color, format));
+          if (entry && typeof entry.id === "string" && !getSavedColors().some(({ id }) => id === entry.id)) {
+            setSavedColors([...getSavedColors(), entry]);
+          }
+        });
+      },
+      remove: () => {
+        const remove = getColorHost().deleteColor;
+        return remove && (async (id) => {
+          await remove(id);
+          if (getSavedColors().some((entry) => entry.id === id)) setSavedColors(getSavedColors().filter((entry) => entry.id !== id));
+        });
+      },
+      render: () => {
+        if (popup) swatches.sync();
+      }
+    });
+    stopSwatches = subscribeColorHost(() => {
+      readSwatches();
+      swatches.sync();
+    });
     updatePicker = () => {
       popup?.setAttribute("aria-label", `${props.label} color picker`);
       plane.setAttribute("aria-label", PLANE_LABEL[planeKind()]);
@@ -5669,6 +5872,7 @@ function mountColorControl(host, initial, presentation = "popover") {
       formats.set(format);
       if (fieldsFormat !== format) buildFields();
       syncFields.forEach((sync) => sync());
+      swatches.sync();
       cancelAnimationFrame(paintFrame);
       paintFrame = requestAnimationFrame(paint);
     };
@@ -5705,15 +5909,16 @@ function mountColorControl(host, initial, presentation = "popover") {
         close2(true);
       }
       if (e.key === "Tab") {
-        const first = formats.buttons.find((button) => button.tabIndex === 0);
-        if (e.shiftKey && document.activeElement === first || !e.shiftKey && document.activeElement === opacityField.input) {
+        const first = formats.buttons.find((button2) => button2.tabIndex === 0);
+        const last = [...popup.querySelectorAll("input, button:not(:disabled)")].filter((part) => !part.closest("[hidden]")).pop();
+        if (e.shiftKey && document.activeElement === first || !e.shiftKey && document.activeElement === last) {
           swatch.focus({ preventScroll: true });
           close2();
         }
       }
       if (!isHintKey(e)) e.stopPropagation();
     });
-    popup.append(formatRow, plane, tracks, fieldsRow);
+    popup.append(formatRow, plane, tracks, fieldsRow, ...swatches.parts);
     root.append(popup);
     const updatePosition = () => {
       if (!popup) return;
@@ -5731,7 +5936,7 @@ function mountColorControl(host, initial, presentation = "popover") {
     swatch.setAttribute("aria-expanded", "true");
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", focusOutside);
-    formats.buttons.find((button) => button.getAttribute("aria-checked") === "true")?.focus({ preventScroll: true });
+    formats.buttons.find((button2) => button2.getAttribute("aria-checked") === "true")?.focus({ preventScroll: true });
   };
   swatch.addEventListener("click", open);
   render();
@@ -6006,7 +6211,7 @@ function mountImageControl(host, initial, presentation = "popover") {
           setBusy(false);
           if (!uploaded.some((item) => item.value === value)) uploaded.push({ value, label: file.name });
           commit(value);
-          buttons.find((button) => button.getAttribute("aria-pressed") === "true")?.focus({ preventScroll: true });
+          buttons.find((button2) => button2.getAttribute("aria-pressed") === "true")?.focus({ preventScroll: true });
         };
         check.src = value;
       });
@@ -6040,12 +6245,12 @@ function mountImageControl(host, initial, presentation = "popover") {
       const next = event.key === "ArrowRight" ? index + 1 : event.key === "ArrowLeft" ? index - 1 : event.key === "ArrowDown" ? index + columns : event.key === "ArrowUp" ? index - columns : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : void 0;
       if (next === void 0) return;
       event.preventDefault();
-      const button = buttons[Math.max(0, Math.min(buttons.length - 1, next))];
+      const button2 = buttons[Math.max(0, Math.min(buttons.length - 1, next))];
       buttons.forEach((item) => {
-        item.tabIndex = item === button ? 0 : -1;
+        item.tabIndex = item === button2 ? 0 : -1;
       });
-      button.focus({ preventScroll: true });
-      button.scrollIntoView({ block: "nearest" });
+      button2.focus({ preventScroll: true });
+      button2.scrollIntoView({ block: "nearest" });
     });
     popup.addEventListener("keydown", (event) => {
       if (inline) return;
@@ -6055,7 +6260,7 @@ function mountImageControl(host, initial, presentation = "popover") {
         close2(true);
       }
       if (event.key === "Tab") {
-        const first = clear.hidden ? buttons.find((button) => button.tabIndex === 0) ?? upload : clear;
+        const first = clear.hidden ? buttons.find((button2) => button2.tabIndex === 0) ?? upload : clear;
         if (event.shiftKey && document.activeElement === first || !event.shiftKey && document.activeElement === upload) {
           const next = adjacentTabStop(trigger, event.shiftKey);
           close2(true);
@@ -6078,24 +6283,24 @@ function mountImageControl(host, initial, presentation = "popover") {
         const focusedIndex = buttons.indexOf(document.activeElement);
         previousItems = items;
         buttons = items.map((item) => {
-          const button = element3("button", "dialkit-image-option");
-          button.setAttribute("aria-label", item.label);
+          const button2 = element3("button", "dialkit-image-option");
+          button2.setAttribute("aria-label", item.label);
           const thumb = preview("dialkit-image-option-preview");
           thumb.update(item.value);
-          button.append(thumb.frame);
-          button.addEventListener("click", () => {
+          button2.append(thumb.frame);
+          button2.addEventListener("click", () => {
             resetUpload();
             commit(item.value);
           });
-          return button;
+          return button2;
         });
         grid.replaceChildren(...buttons);
         if (focusedIndex >= 0) buttons[Math.min(focusedIndex, buttons.length - 1)]?.focus({ preventScroll: true });
       }
       const selected = items.findIndex((item) => item.value === props.value);
-      buttons.forEach((button, index) => {
-        button.setAttribute("aria-pressed", String(index === selected));
-        button.tabIndex = index === Math.max(0, selected) ? 0 : -1;
+      buttons.forEach((button2, index) => {
+        button2.setAttribute("aria-pressed", String(index === selected));
+        button2.tabIndex = index === Math.max(0, selected) ? 0 : -1;
       });
     };
     popup.append(heading, grid, empty, upload, status);
@@ -6117,7 +6322,7 @@ function mountImageControl(host, initial, presentation = "popover") {
     trigger.setAttribute("aria-controls", popupId);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", focusOutside);
-    (buttons.find((button) => button.tabIndex === 0) ?? upload).focus({ preventScroll: true });
+    (buttons.find((button2) => button2.tabIndex === 0) ?? upload).focus({ preventScroll: true });
   };
   trigger.addEventListener("click", open);
   trigger.addEventListener("keydown", (event) => {
@@ -6628,63 +6833,63 @@ function animateSpring(node, frame, visualDuration = 0.35, bounce = 0.1) {
 }
 
 // src/store/PictureHost.ts
-var STATE_KEY = /* @__PURE__ */ Symbol.for("dialkit.pictureHost");
-function state() {
+var STATE_KEY2 = /* @__PURE__ */ Symbol.for("dialkit.pictureHost");
+function state2() {
   const scope = globalThis;
-  let current2 = scope[STATE_KEY];
+  let current2 = scope[STATE_KEY2];
   if (!current2) {
     current2 = { host: {}, listeners: /* @__PURE__ */ new Set(), family: void 0, familyListeners: /* @__PURE__ */ new Set(), activeFamily: null, activeFamilyListeners: /* @__PURE__ */ new Set() };
-    scope[STATE_KEY] = current2;
+    scope[STATE_KEY2] = current2;
   }
   return current2;
 }
 function setPictureHost(host) {
-  const current2 = state();
+  const current2 = state2();
   current2.host = { ...host };
   current2.listeners.forEach((listener) => listener());
 }
 function getPictureHost() {
-  return state().host;
+  return state2().host;
 }
 function subscribePictureHost(listener) {
-  const listeners = state().listeners;
+  const listeners = state2().listeners;
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 function showPictureFamily(id) {
-  const current2 = state();
+  const current2 = state2();
   current2.family = id;
   current2.familyListeners.forEach((listener) => listener());
 }
 function getShownPictureFamily() {
-  return state().family;
+  return state2().family;
 }
 function rememberPictureFamily(id) {
-  state().family = id;
+  state2().family = id;
 }
 function forgetPictureFamily() {
-  state().family = void 0;
+  state2().family = void 0;
 }
 function subscribePictureFamily(listener) {
-  const listeners = state().familyListeners;
+  const listeners = state2().familyListeners;
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 function setActivePictureFamily(id) {
-  const current2 = state();
+  const current2 = state2();
   if (current2.activeFamily === id) return;
   current2.activeFamily = id;
   current2.activeFamilyListeners.forEach((listener) => listener());
 }
 function getActivePictureFamily() {
-  return state().activeFamily;
+  return state2().activeFamily;
 }
 function subscribeActivePictureFamily(listener) {
-  const listeners = state().activeFamilyListeners;
+  const listeners = state2().activeFamilyListeners;
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -6821,12 +7026,12 @@ function mountPictureListControl(host, initial) {
     const inner = element6("div", "dialkit-pictures-inner");
     const grid = element6("div", "dialkit-pictures-grid");
     const empty = element6("p", "dialkit-pictures-empty");
-    const button = element6("button", "dialkit-pictures-button");
-    button.addEventListener("click", () => {
+    const button2 = element6("button", "dialkit-pictures-button");
+    button2.addEventListener("click", () => {
       const buttonId = families.find((family) => family.id === id)?.button?.id;
       if (buttonId !== void 0) props.onPick(buttonId);
     });
-    inner.append(grid, empty, button);
+    inner.append(grid, empty, button2);
     body.append(inner);
     body.id = `${uid}-${++bodies}`;
     body.hidden = true;
@@ -6837,7 +7042,7 @@ function mountPictureListControl(host, initial) {
       open = open === id ? null : id;
       render();
     });
-    return { root: familyRoot, row, name, count, chevron, body, inner, grid, empty, button, tiles: /* @__PURE__ */ new Map() };
+    return { root: familyRoot, row, name, count, chevron, body, inner, grid, empty, button: button2, tiles: /* @__PURE__ */ new Map() };
   };
   const renderBody = (entry, family) => {
     const items = family.items;
@@ -7161,13 +7366,13 @@ function mountFields(host, initial, captioned = true) {
     axis.setAttribute("aria-hidden", "true");
     const value = element7("button", "dialkit-fields-value");
     field2.append(axis, value);
-    const state3 = { field: field2, axis, value };
+    const state4 = { field: field2, axis, value };
     const control = () => axes()[index];
     let scrubbed = false;
     const finish = (apply) => {
-      const input = state3.input;
+      const input = state4.input;
       if (!input) return;
-      state3.input = void 0;
+      state4.input = void 0;
       const text = input.value.trim();
       const number2 = text === "" ? NaN : Number(text);
       if (apply && text !== format(control()) && Number.isFinite(number2)) commit(index, number2);
@@ -7175,7 +7380,7 @@ function mountFields(host, initial, captioned = true) {
       render();
     };
     value.addEventListener("click", () => {
-      if (state3.input) return;
+      if (state4.input) return;
       const input = element7("input", "dialkit-fields-input");
       input.type = "text";
       input.inputMode = "decimal";
@@ -7200,7 +7405,7 @@ function mountFields(host, initial, captioned = true) {
         input.value = input.defaultValue = format(control());
         input.select();
       });
-      state3.input = input;
+      state4.input = input;
       value.replaceWith(input);
       input.focus();
       input.select();
@@ -7242,7 +7447,7 @@ function mountFields(host, initial, captioned = true) {
       scrubbed = false;
     });
     row.append(field2);
-    return state3;
+    return state4;
   }
   reset.addEventListener("click", () => {
     fieldLock.reset();
@@ -8086,35 +8291,35 @@ function mountGradientGizmo(target, initial, callbacks) {
 }
 
 // src/store/BackgroundHost.ts
-var STATE_KEY2 = /* @__PURE__ */ Symbol.for("dialkit.backgroundHost");
-function state2() {
+var STATE_KEY3 = /* @__PURE__ */ Symbol.for("dialkit.backgroundHost");
+function state3() {
   const scope = globalThis;
-  let current2 = scope[STATE_KEY2];
+  let current2 = scope[STATE_KEY3];
   if (!current2) {
     current2 = { host: {}, saved: [], listeners: /* @__PURE__ */ new Set() };
-    scope[STATE_KEY2] = current2;
+    scope[STATE_KEY3] = current2;
   }
   return current2;
 }
-function notify() {
-  state2().listeners.forEach((listener) => listener());
+function notify2() {
+  state3().listeners.forEach((listener) => listener());
 }
 function setBackgroundHost(host) {
-  state2().host = { ...host };
-  notify();
+  state3().host = { ...host };
+  notify2();
 }
 function getBackgroundHost() {
-  return state2().host;
+  return state3().host;
 }
 function hasBackgroundHost() {
-  return Object.values(state2().host).some((hook) => hook !== void 0);
+  return Object.values(state3().host).some((hook) => hook !== void 0);
 }
 function setSavedGradients(list) {
-  state2().saved = list.map((saved) => ({ id: saved.id, gradient: normalizeGradient(saved.gradient) }));
-  notify();
+  state3().saved = list.map((saved) => ({ id: saved.id, gradient: normalizeGradient(saved.gradient) }));
+  notify2();
 }
 function getSavedGradients() {
-  return state2().saved;
+  return state3().saved;
 }
 function backgroundUploader(own, fallback) {
   if (own) return async (file, kind) => ({ src: await own(file), kind });
@@ -8132,7 +8337,7 @@ function backgroundUploader(own, fallback) {
   return async (file, kind) => ({ src: await fallback(file), kind });
 }
 function subscribeBackgroundHost(listener) {
-  const listeners = state2().listeners;
+  const listeners = state3().listeners;
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -8554,7 +8759,6 @@ var REMOVE_DISTANCE = 24;
 var DRAG_THRESHOLD2 = 3;
 var STRIP_HANDLES = { start: { x: 0.5, y: 0.5 }, end: { x: 1, y: 0.5 }, width: { x: 0.5, y: 0 } };
 var MAX_FILE_SIZE2 = 10 * 1024 * 1024;
-var errorMessage = (error, fallback) => error instanceof Error && error.message ? error.message : fallback;
 var BG_HINTS = {
   mode: {
     solid: "Fills the background with one color.",
@@ -8620,10 +8824,10 @@ function icon3(paths) {
   return svg2;
 }
 function iconButton(className, label, paths) {
-  const button = element9("button", `dialkit-background-icon-button ${className}`);
-  button.setAttribute("aria-label", label);
-  button.append(icon3(paths));
-  return button;
+  const button2 = element9("button", `dialkit-background-icon-button ${className}`);
+  button2.setAttribute("aria-label", label);
+  button2.append(icon3(paths));
+  return button2;
 }
 function field(options) {
   return numberField({
@@ -8682,7 +8886,7 @@ function mountBackgroundControl(host, initial) {
   const root = element9("div", "dialkit-background");
   const hints = mountHints();
   const modes = segmentedControl("dialkit-background-modes", "Background type", MODES2, (mode) => emit({ ...value, mode }));
-  modes.buttons.forEach((button, i) => hint(button, BG_HINTS.mode[MODES2[i].value]));
+  modes.buttons.forEach((button2, i) => hint(button2, BG_HINTS.mode[MODES2[i].value]));
   root.append(modes.root);
   const solidPane = element9("div", "dialkit-background-pane");
   const solidHost = element9("div", "dialkit-color-host");
@@ -8811,15 +9015,7 @@ function mountBackgroundControl(host, initial) {
   stopsHeader.append(element9("span", "dialkit-background-stops-title", "Stops"), addButton);
   hint(addButton, BG_HINTS.add);
   const stopList = element9("div", "dialkit-background-stops");
-  const saveButton = element9("button", "dialkit-background-save", "Save gradient");
-  hint(saveButton, BG_HINTS.save);
-  const gradientStatusLine = element9("div", "dialkit-background-status");
-  gradientStatusLine.setAttribute("role", "status");
-  gradientStatusLine.hidden = true;
-  const savedList = element9("div", "dialkit-background-saved");
-  savedList.setAttribute("role", "group");
-  savedList.setAttribute("aria-label", "Saved gradients");
-  gradientPane.append(shapeRow, bar, stopsHeader, stopList, saveButton, gradientStatusLine, savedList);
+  gradientPane.append(shapeRow, bar, stopsHeader, stopList);
   let nextId3 = 0;
   let ids = value.gradient.stops.map(() => ++nextId3);
   let selectedId = ids[0];
@@ -9235,86 +9431,42 @@ function mountBackgroundControl(host, initial) {
   gradientPane.addEventListener("focusin", (event) => {
     if (gizmoRowId !== void 0) event.stopPropagation();
   });
-  let saving = false;
-  let gradientStatus = "";
-  const savedGradients = () => hasBackgroundHost() ? getSavedGradients() : DialStore.getSavedGradients(props.panelId);
-  const canSave = () => !hasBackgroundHost() || !!getBackgroundHost().saveGradient;
-  const canDelete = () => !hasBackgroundHost() || !!getBackgroundHost().deleteGradient;
-  const savedKey = () => JSON.stringify([savedGradients(), canDelete()]);
-  let savedSignature = "";
-  const deleteSaved = async (id, button) => {
-    if (!hasBackgroundHost()) {
-      DialStore.deleteGradient(props.panelId, id);
-      return;
-    }
-    const remove = getBackgroundHost().deleteGradient;
-    if (!remove) return;
-    button.disabled = true;
-    try {
-      await remove(id);
-      if (getSavedGradients().some((saved) => saved.id === id)) setSavedGradients(getSavedGradients().filter((saved) => saved.id !== id));
-      gradientStatus = "";
-    } catch (error) {
-      gradientStatus = errorMessage(error, "Could not delete the gradient.");
-      button.disabled = false;
-    }
-    render();
-  };
-  const renderSaved = () => {
-    const saved = savedGradients();
-    const signature = savedKey();
-    if (signature !== savedSignature) {
-      savedSignature = signature;
-      const deletable = canDelete();
-      savedList.replaceChildren(...saved.map(({ id, gradient }, i) => {
-        const item = element9("div", "dialkit-background-saved-item");
-        const swatch = element9("button", "dialkit-background-saved-swatch");
-        swatch.setAttribute("aria-label", `Use saved gradient ${i + 1}`);
-        swatch.style.setProperty("--dial-gradient", backgroundGradientCss(gradient));
-        swatch.addEventListener("click", () => emit({ ...value, mode: "gradient", gradient: cloneGradient(gradient) }));
-        hint(swatch, BG_HINTS.saved);
-        item.append(swatch);
-        if (deletable) {
-          const remove = iconButton("dialkit-background-saved-delete", `Delete saved gradient ${i + 1}`, ICON_CLOSE);
-          hint(remove, BG_HINTS.savedDelete);
-          remove.addEventListener("click", () => void deleteSaved(id, remove));
-          item.append(remove);
+  const saved = savedSwatches({
+    noun: "gradient",
+    label: "Saved gradients",
+    hints: { save: BG_HINTS.save, use: BG_HINTS.saved, remove: BG_HINTS.savedDelete },
+    hint: (part, text) => {
+      if (text) hint(part, text);
+    },
+    list: () => (hasBackgroundHost() ? getSavedGradients() : DialStore.getSavedGradients(props.panelId)).map(({ id, gradient }) => ({ id, value: gradient })),
+    fill: backgroundGradientCss,
+    isCurrent: (gradient) => sameGradient(gradient, value.gradient),
+    use: (gradient) => emit({ ...value, mode: "gradient", gradient: cloneGradient(gradient) }),
+    save: () => {
+      if (!hasBackgroundHost()) return () => {
+        DialStore.saveGradient(props.panelId, value.gradient);
+      };
+      const save = getBackgroundHost().saveGradient;
+      return save && (async () => {
+        const entry = await save(cloneGradient(value.gradient));
+        if (entry && typeof entry.id === "string" && !getSavedGradients().some(({ id }) => id === entry.id)) {
+          setSavedGradients([...getSavedGradients(), entry]);
         }
-        return item;
-      }));
-    }
-    savedList.hidden = saved.length === 0;
-    saved.forEach(({ gradient }, i) => savedList.children[i]?.firstElementChild?.setAttribute("aria-pressed", String(sameGradient(gradient, value.gradient))));
-    saveButton.hidden = !canSave();
-    saveButton.disabled = saving;
-    saveButton.textContent = saving ? "Saving\u2026" : "Save gradient";
-    gradientStatusLine.textContent = gradientStatus;
-    gradientStatusLine.hidden = !gradientStatus;
-  };
-  saveButton.addEventListener("click", async () => {
-    if (!hasBackgroundHost()) {
-      DialStore.saveGradient(props.panelId, value.gradient);
-      return;
-    }
-    const save = getBackgroundHost().saveGradient;
-    if (!save || saving) return;
-    saving = true;
-    gradientStatus = "";
-    render();
-    try {
-      const saved = await save(cloneGradient(value.gradient));
-      if (saved && typeof saved.id === "string" && !getSavedGradients().some((entry) => entry.id === saved.id)) {
-        setSavedGradients([...getSavedGradients(), saved]);
-      }
-    } catch (error) {
-      gradientStatus = errorMessage(error, "Could not save the gradient.");
-    } finally {
-      saving = false;
-      render();
-    }
+      });
+    },
+    remove: () => {
+      if (!hasBackgroundHost()) return (id) => DialStore.deleteGradient(props.panelId, id);
+      const remove = getBackgroundHost().deleteGradient;
+      return remove && (async (id) => {
+        await remove(id);
+        if (getSavedGradients().some((entry) => entry.id === id)) setSavedGradients(getSavedGradients().filter((entry) => entry.id !== id));
+      });
+    },
+    render: () => render()
   });
+  gradientPane.append(...saved.parts);
   const onStore = () => {
-    if (savedKey() !== savedSignature) render();
+    if (saved.isStale()) render();
   };
   let unsubscribe = DialStore.subscribe(props.panelId, onStore);
   const unsubscribeHost = subscribeBackgroundHost(() => render());
@@ -9501,7 +9653,7 @@ function mountBackgroundControl(host, initial) {
       return wrap;
     };
     const fits = segmentedControl("dialkit-background-fits", "Sizing", MEDIA_FITS.map((fit) => ({ value: fit, label: FIT_LABELS[fit] })), (fit) => setDisplay({ fit }));
-    fits.buttons.forEach((button, i) => hint(button, BG_HINTS.fit[MEDIA_FITS[i]]));
+    fits.buttons.forEach((button2, i) => hint(button2, BG_HINTS.fit[MEDIA_FITS[i]]));
     hint(section("Sizing", fits.root), BG_HINTS.sizing);
     const tileSizeWrap = element9("div", "dialkit-background-tile-size");
     const tileSizeProps = () => ({
@@ -9519,7 +9671,7 @@ function mountBackgroundControl(host, initial) {
     shell.append(tileSizeWrap);
     const tileSizeRow = revealRow(tileSizeWrap);
     const ratios = segmentedControl("dialkit-background-ratios", "Ratio", MEDIA_RATIOS.map((ratio) => ratio === "source" ? { value: ratio, label: "Source", icon: icon3(ICON_SOURCE) } : { value: ratio, label: ratio }), (ratio) => setDisplay({ ratio }));
-    ratios.buttons.forEach((button, i) => hint(button, BG_HINTS.ratio(MEDIA_RATIOS[i])));
+    ratios.buttons.forEach((button2, i) => hint(button2, BG_HINTS.ratio(MEDIA_RATIOS[i])));
     hint(section("Ratio", ratios.root), BG_HINTS.ratioSection);
     const zoomProps = () => ({ label: "Zoom", unit: "\xD7", ...MEDIA_ZOOM, value: value.mediaDisplay.zoom, seekOnPress: true, hint: BG_HINTS.zoom, onChange: (zoom2) => setDisplay({ zoom: zoom2 }) });
     const zoom = mountSlider(shell, zoomProps());
@@ -9741,7 +9893,7 @@ function mountBackgroundControl(host, initial) {
       gizmo?.update(gizmoProps());
     }
     addButton.disabled = stops.length >= MAX_GRADIENT_STOPS;
-    renderSaved();
+    saved.sync();
     const media = value.media;
     const canUpload = !!uploader();
     drop.hidden = !!media;
@@ -9859,12 +10011,12 @@ var SegmentedControl = defineComponent9({
     let hasAnimated = false;
     let pillAnim = null;
     const measurePill = () => {
-      const button = buttonRefs.get(props.value);
+      const button2 = buttonRefs.get(props.value);
       const container = containerRef.value;
-      if (!button || !container) return null;
+      if (!button2 || !container) return null;
       labelSegmentedControl(container);
       const containerRect = container.getBoundingClientRect();
-      const buttonRect = button.getBoundingClientRect();
+      const buttonRect = button2.getBoundingClientRect();
       if (!containerRect.width) return null;
       return {
         left: `${(buttonRect.left - containerRect.left) / containerRect.width * 100}%`,
@@ -11094,36 +11246,36 @@ function mountEasingVisualization(host, initial) {
   help.textContent = "Drag to adjust X from 0 to 1 and Y from -1 to 2. Arrow keys adjust by 0.01. Shift adjusts by 0.1. Escape cancels a drag.";
   root.append(svg2, help);
   const handles = [0, 1].map((handle) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "dialkit-easing-handle";
-    button.setAttribute("aria-describedby", help.id);
-    button.addEventListener("pointerdown", (event) => {
+    const button2 = document.createElement("button");
+    button2.type = "button";
+    button2.className = "dialkit-easing-handle";
+    button2.setAttribute("aria-describedby", help.id);
+    button2.addEventListener("pointerdown", (event) => {
       if (!props.onChange || event.button !== 0 || drag) return;
       event.preventDefault();
       event.stopPropagation();
-      button.focus({ preventScroll: true });
+      button2.focus({ preventScroll: true });
       stopMorph();
       measure();
       const bounds = root.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
       drag = { id: event.pointerId, handle, x: event.clientX, y: event.clientY, scale: fitEasingGraph(value, width, height).scale, ratioX: width / bounds.width, ratioY: height / bounds.height, value: [...value] };
-      button.setPointerCapture(event.pointerId);
-      button.dataset.dragging = "true";
+      button2.setPointerCapture(event.pointerId);
+      button2.dataset.dragging = "true";
     });
-    button.addEventListener("pointermove", move);
-    button.addEventListener("pointerup", (event) => {
+    button2.addEventListener("pointermove", move);
+    button2.addEventListener("pointerup", (event) => {
       if (event.pointerId !== drag?.id) return;
       move(event);
       endDrag();
     });
-    button.addEventListener("pointercancel", (event) => {
+    button2.addEventListener("pointercancel", (event) => {
       if (event.pointerId === drag?.id) cancelDrag();
     });
-    button.addEventListener("lostpointercapture", (event) => {
+    button2.addEventListener("lostpointercapture", (event) => {
       if (event.pointerId === drag?.id) endDrag();
     });
-    button.addEventListener("keydown", (event) => {
+    button2.addEventListener("keydown", (event) => {
       if (!props.onChange || event.altKey || event.metaKey || event.ctrlKey) return;
       if (event.key === "Escape" && drag) {
         event.preventDefault();
@@ -11139,8 +11291,8 @@ function mountEasingVisualization(host, initial) {
         commit(next);
       }
     });
-    root.append(button);
-    return button;
+    root.append(button2);
+    return button2;
   });
   host.append(root);
   function line(node, a, b) {
@@ -11158,11 +11310,11 @@ function mountEasingVisualization(host, initial) {
       endpoints[index].setAttribute("cx", String(point.x));
       endpoints[index].setAttribute("cy", String(point.y));
       endpoints[index].setAttribute("r", "2.5");
-      const button = handles[index];
-      button.style.left = `${graph.handles[index].x / width * 100}%`;
-      button.style.top = `${graph.handles[index].y / height * 100}%`;
-      button.disabled = !props.onChange;
-      button.setAttribute("aria-label", `B\xE9zier handle ${index + 1}: X ${value[index * 2]}, Y ${value[index * 2 + 1]}`);
+      const button2 = handles[index];
+      button2.style.left = `${graph.handles[index].x / width * 100}%`;
+      button2.style.top = `${graph.handles[index].y / height * 100}%`;
+      button2.disabled = !props.onChange;
+      button2.setAttribute("aria-label", `B\xE9zier handle ${index + 1}: X ${value[index * 2]}, Y ${value[index * 2 + 1]}`);
     });
     root.setAttribute("role", props.onChange ? "group" : "img");
     const { start, end, handles: [a, b] } = graph;
@@ -11448,14 +11600,14 @@ function mountTransitionPresets(host, initial) {
   pill.setAttribute("aria-hidden", "true");
   tabs.append(pill);
   const tabButtons = ["defaults", "custom"].map((value) => {
-    const button = element10("button", "dialkit-segmented-button dialkit-transition-preset-tab", value === "defaults" ? "Defaults" : "Custom");
-    button.setAttribute("role", "radio");
-    button.addEventListener("click", () => {
+    const button2 = element10("button", "dialkit-segmented-button dialkit-transition-preset-tab", value === "defaults" ? "Defaults" : "Custom");
+    button2.setAttribute("role", "radio");
+    button2.addEventListener("click", () => {
       tab = value;
       render();
     });
-    tabs.append(button);
-    return button;
+    tabs.append(button2);
+    return button2;
   });
   const list = element10("div", "dialkit-transition-preset-list");
   list.setAttribute("role", "group");
@@ -11529,11 +11681,11 @@ function mountTransitionPresets(host, initial) {
       buildItems(options);
       if (focused >= 0) (items[Math.min(focused, items.length - 1)]?.pick ?? save).focus({ preventScroll: true });
     }
-    tabButtons.forEach((button, index) => {
+    tabButtons.forEach((button2, index) => {
       const active = index === 0 === (tab === "defaults");
-      button.dataset.active = String(active);
-      button.setAttribute("aria-checked", String(active));
-      button.tabIndex = active ? 0 : -1;
+      button2.dataset.active = String(active);
+      button2.setAttribute("aria-checked", String(active));
+      button2.tabIndex = active ? 0 : -1;
       if (active) pill.style.transform = `translateX(${index * 100}%)`;
     });
     for (const item of items) {
@@ -11599,14 +11751,14 @@ function mountTransitionCopy(host, initial) {
   const root = element10("div", "dialkit-copy-actions");
   const group = element10("div", "dialkit-copy-group");
   const action = (label, paths, run) => {
-    const button = element10("button", "dialkit-copy-action");
-    button.setAttribute("aria-label", label);
-    button.append(svgIcon(paths, ""));
-    button.addEventListener("click", () => {
+    const button2 = element10("button", "dialkit-copy-action");
+    button2.setAttribute("aria-label", label);
+    button2.append(svgIcon(paths, ""));
+    button2.addEventListener("click", () => {
       run();
       finish();
     });
-    return button;
+    return button2;
   };
   const copy = action("Copy transition", ICON_COPY, () => DialStore.copyTransition(props.value, props.mode));
   const paste = action("Paste transition", ICON_PASTE, () => {
@@ -14566,10 +14718,10 @@ function mountDialRoot(el, value) {
   states.set(el, { app, host, props });
 }
 function unmountDialRoot(el) {
-  const state3 = states.get(el);
-  if (!state3) return;
-  state3.app.unmount();
-  state3.host.remove();
+  const state4 = states.get(el);
+  if (!state4) return;
+  state4.app.unmount();
+  state4.host.remove();
   states.delete(el);
 }
 var vDialKit = {
@@ -14577,12 +14729,12 @@ var vDialKit = {
     mountDialRoot(el, binding.value);
   },
   updated(el, binding) {
-    const state3 = states.get(el);
-    if (!state3) {
+    const state4 = states.get(el);
+    if (!state4) {
       mountDialRoot(el, binding.value);
       return;
     }
-    state3.props.value = normalizeDirectiveValue(binding.value);
+    state4.props.value = normalizeDirectiveValue(binding.value);
   },
   beforeUnmount(el) {
     unmountDialRoot(el);
@@ -15160,11 +15312,11 @@ var TimelineSection = defineComponent26({
         anchor: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }
       };
     };
-    const toggleSet = (state3, key) => {
-      const next = new Set(state3.value);
+    const toggleSet = (state4, key) => {
+      const next = new Set(state4.value);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      state3.value = next;
+      state4.value = next;
     };
     const toggleTracks = (key) => toggleSet(expandedTracks, key);
     const toggleGroup = (key) => toggleSet(collapsedGroups, key);
@@ -15973,7 +16125,7 @@ var ButtonGroup = defineComponent28({
       "div",
       { class: "dialkit-button-group" },
       props.buttons.map(
-        (button) => h28("button", { class: "dialkit-button", onClick: button.onClick }, button.label)
+        (button2) => h28("button", { class: "dialkit-button", onClick: button2.onClick }, button2.label)
       )
     );
   }
@@ -16034,7 +16186,10 @@ export {
   formatGizmoAngle,
   getActivePictureFamily,
   getBackgroundHost,
+  getColorHost,
+  getColorSwatches,
   getPictureHost,
+  getSavedColors,
   getSavedGradients,
   getShownPictureFamily,
   gizmoAngle,
@@ -16054,13 +16209,17 @@ export {
   rotateGradientHandles,
   setActivePictureFamily,
   setBackgroundHost,
+  setColorHost,
+  setColorSwatches,
   setPictureHost,
+  setSavedColors,
   setSavedGradients,
   showPictureFamily,
   stopPlacement,
   stopPositionAt,
   subscribeActivePictureFamily,
   subscribeBackgroundHost,
+  subscribeColorHost,
   subscribePictureFamily,
   subscribePictureHost,
   switchGradientShape,

@@ -33,6 +33,7 @@ export { default as BackgroundControl } from './components/BackgroundControl.sve
 export type { BackgroundControlProps } from '../background-control';
 export { backgroundGradientCss, backgroundMediaCss, paintGradient } from '../background';
 export * from '../background-api';
+export * from '../color-api';
 export { default as PresetManager } from './components/PresetManager.svelte';
 export { default as VersionGallery } from './components/VersionGallery.svelte';
 export { default as DialTimeline } from './components/Timeline/DialTimeline.svelte';

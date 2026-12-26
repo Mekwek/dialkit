@@ -4,18 +4,25 @@ import {
 import { numberField, segmentedControl, textField, type SegmentedOption } from './control-fields';
 import { getDialKitPortalRoot, getDropdownPosition, observeDropdownPosition } from './dropdown-position';
 import { HINTS, isHintKey, setHint } from './hints';
+import { savedSwatches } from './saved-swatches';
+import { getColorHost, getColorSwatches, getSavedColors, setSavedColors, subscribeColorHost } from './store/ColorHost';
 
 export type ColorControlProps = { label: string; value: string; onChange: (value: string) => void; hint?: string };
 
 const FORMATS: SegmentedOption<ColorFormat>[] = [
   { value: 'hex', label: 'Hex' }, { value: 'rgb', label: 'RGB' }, { value: 'hsl', label: 'HSL' }, { value: 'oklch', label: 'OKLCH' }, { value: 'p3', label: 'P3', ariaLabel: 'Display P3' },
 ];
-/** The hints of the picker's format tabs, fields and eyedropper, shown while the hint key (H) is held. */
+/** The hints of the picker's format tabs, fields, eyedropper and swatches, shown while the hint key (H) is held. */
 const PICKER_HINTS = {
   format: 'Shows the color as hex, RGB, HSL, OKLCH or P3.',
   fields: 'Type a value, or drag a letter or the % to change it.',
   eyedropper: 'Picks a color from anywhere on the screen.',
+  save: 'Keeps this color in your list.',
+  swatch: 'Click to use this color.',
+  swatchDelete: 'Deletes this saved color.',
 };
+/** One text per color, whatever format it was written in. */
+const colorKey = (color: Color) => formatColor(color, 'hex');
 const OPACITY: ColorChannel = { name: '%', label: 'Opacity', max: 100, step: 1, digits: 0 };
 type EyeDropperConstructor = new () => { open: (options?: { signal?: AbortSignal }) => Promise<{ sRGBHex: string }> };
 
@@ -67,6 +74,7 @@ export function mountColorControl(host: HTMLElement, initial: ColorControlProps,
   let paintFrame = 0;
   let stopFormats: (() => void) | undefined;
   let eyedropperAbort: AbortController | undefined;
+  let stopSwatches: (() => void) | undefined;
   let updatePicker = () => {};
   const row = element('div', 'dialkit-color-control');
   const label = element('span', 'dialkit-color-label');
@@ -140,6 +148,8 @@ export function mountColorControl(host: HTMLElement, initial: ColorControlProps,
     if (popup) popup.querySelectorAll<HTMLElement>('[data-hint]').forEach(part => setHint(part, undefined));
     stopFormats?.();
     stopFormats = undefined;
+    stopSwatches?.();
+    stopSwatches = undefined;
     eyedropperAbort?.abort();
     eyedropperAbort = undefined;
     popup?.remove();
@@ -398,6 +408,52 @@ export function mountColorControl(host: HTMLElement, initial: ColorControlProps,
       const interpolation = kind === 'oklch' ? ' in oklab' : space === 'p3' ? ' in display-p3' : '';
       return `linear-gradient(to right${interpolation}, ${stops.join(', ')})`;
     };
+    // The host's own colors, then the user's saved ones. A saved color takes
+    // the place of the same color from the host, so no swatch shows twice.
+    type SwatchColor = { css: string; key: string };
+    let swatchList: { id?: string; value: SwatchColor }[] = [];
+    const readSwatches = () => {
+      const swatchColor = (css: string): SwatchColor => ({ css, key: colorKey(parseColor(css)!) });
+      const saved = getSavedColors().map(({ id, color: css }) => ({ id, value: swatchColor(css) }));
+      const shown = new Set(saved.map(({ value }) => value.key));
+      const offered = getColorSwatches().map(swatchColor).filter(({ key }) => !shown.has(key) && shown.add(key));
+      swatchList = [...offered.map(value => ({ value })), ...saved];
+    };
+    readSwatches();
+    const swatches = savedSwatches<SwatchColor>({
+      noun: 'color',
+      label: 'Color swatches',
+      hints: { save: PICKER_HINTS.save, use: PICKER_HINTS.swatch, remove: PICKER_HINTS.swatchDelete },
+      hint: setHint,
+      list: () => swatchList,
+      name: ({ css }) => shownColorValue(css),
+      fill: ({ css }) => `linear-gradient(${css}, ${css})`,
+      isCurrent: ({ key }) => key === colorKey(color),
+      // The color keeps the format tab that is open.
+      use: ({ css }) => commit(parseColor(css)!),
+      save: () => {
+        const save = getColorHost().saveColor;
+        return save && (async () => {
+          const key = colorKey(color);
+          if (swatchList.some(({ id, value }) => id !== undefined && value.key === key)) return;
+          const entry = await save(formatColor(color, format));
+          // The host may have pushed its new list already; add the color only if it is missing.
+          if (entry && typeof entry.id === 'string' && !getSavedColors().some(({ id }) => id === entry.id)) {
+            setSavedColors([...getSavedColors(), entry]);
+          }
+        });
+      },
+      remove: () => {
+        const remove = getColorHost().deleteColor;
+        return remove && (async id => {
+          await remove(id);
+          // The host may have pushed its new list already.
+          if (getSavedColors().some(entry => entry.id === id)) setSavedColors(getSavedColors().filter(entry => entry.id !== id));
+        });
+      },
+      render: () => { if (popup) swatches.sync(); },
+    });
+    stopSwatches = subscribeColorHost(() => { readSwatches(); swatches.sync(); });
     updatePicker = () => {
       popup?.setAttribute('aria-label', `${props.label} color picker`);
       plane.setAttribute('aria-label', PLANE_LABEL[planeKind()]);
@@ -422,6 +478,7 @@ export function mountColorControl(host: HTMLElement, initial: ColorControlProps,
       formats.set(format);
       if (fieldsFormat !== format) buildFields();
       syncFields.forEach(sync => sync());
+      swatches.sync();
       cancelAnimationFrame(paintFrame);
       paintFrame = requestAnimationFrame(paint);
     };
@@ -452,7 +509,8 @@ export function mountColorControl(host: HTMLElement, initial: ColorControlProps,
       if (e.key === 'Escape') { e.preventDefault(); close(true); }
       if (e.key === 'Tab') {
         const first = formats.buttons.find(button => button.tabIndex === 0);
-        if ((e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === opacityField.input)) {
+        const last = [...popup!.querySelectorAll<HTMLElement>('input, button:not(:disabled)')].filter(part => !part.closest('[hidden]')).pop();
+        if ((e.shiftKey && document.activeElement === first) || (!e.shiftKey && document.activeElement === last)) {
           swatch.focus({ preventScroll: true });
           close();
         }
@@ -460,7 +518,7 @@ export function mountColorControl(host: HTMLElement, initial: ColorControlProps,
       // The hint key goes on to the hint listeners.
       if (!isHintKey(e)) e.stopPropagation();
     });
-    popup.append(formatRow, plane, tracks, fieldsRow);
+    popup.append(formatRow, plane, tracks, fieldsRow, ...swatches.parts);
     root.append(popup);
     const updatePosition = () => {
       if (!popup) return;

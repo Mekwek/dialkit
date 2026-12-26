@@ -87,6 +87,21 @@ Hex, RGB, HSL, OKLCH, and Display P3 strings are detected automatically. Hex acc
 
 The picker offers Hex, RGB, HSL, OKLCH, and Display P3 modes. Its color field follows the mode: saturation and brightness in Hex, RGB, and Display P3, saturation and lightness in HSL, chroma and lightness in OKLCH; the hue strip below it shows every hue at the handle's place. Each mode has a field per channel: type a value, drag the channel's letter (or the `%` after opacity), or use Up/Down to step it to the next step of the channel, ten steps with Shift. Hex is written in capitals. Hues wrap and OKLCH chroma has no upper bound; other channels stop at their range. A value keeps its format, so an `hsl()` value is edited in HSL. Converting to a smaller gamut reduces chroma while preserving lightness and hue. Where the browser supports the EyeDropper API, a button beside the fields picks a color from the screen. Named colors, CSS variables, relative colors, and `calc()` expressions are not parsed.
 
+A host can add a row of swatches to every picker, including the pickers inside backgrounds:
+
+```ts
+import { setColorHost, setColorSwatches, setSavedColors } from "dialkit";
+
+setColorSwatches(["#ff5500", "#1a2b3c"]);              // colors the app offers
+setSavedColors([{ id: "a1", color: "#00aa77" }]);      // colors the user saved
+setColorHost({
+  saveColor: async color => await api.saveColor(color), // returns { id, color }
+  deleteColor: async id => { await api.deleteColor(id); },
+});
+```
+
+The row shows the app's colors first, then the saved ones; a color in both lists shows once, as saved. A click uses the color, opacity included, and keeps the picker's mode. Save color, above the row, calls `saveColor`, and the button on a saved swatch calls `deleteColor`; each is hidden while its hook is missing. An error either one throws shows under Save color. The host keeps the list: DialKit stores no color itself. Without a host, the picker has no swatches.
+
 ### Images
 
 ```ts

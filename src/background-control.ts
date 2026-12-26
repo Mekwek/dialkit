@@ -4,7 +4,6 @@ import {
   backgroundGradientCss, backgroundMediaCss, cloneGradient, colorOpacity, gradientColorAt, gradientStrip, moveStopColor, normalizeBackgroundValue, paintGradient,
   rotateGradient, sameBackgroundValue, sameGradient, switchGradientShape, widestGapMiddle, withOpacity,
   type BackgroundGradient, type BackgroundMediaDisplay, type BackgroundMode, type BackgroundValue, type GradientShape, type GradientStop,
-  type SavedGradient,
 } from './background';
 import { clamp } from './color';
 import { mountColorControl } from './color-control';
@@ -12,11 +11,12 @@ import { numberField, segmentedControl, type NumberFieldOptions } from './contro
 import { openDropdownOnKey } from './control-keyboard';
 import { observeDropdownKeyboard } from './dropdown-keyboard';
 import { getDialKitPortalRoot, getDropdownPosition, observeDropdownPosition } from './dropdown-position';
-import { ICON_CHEVRON, ICON_CLOSE, ICON_PLUS } from './icons';
+import { ICON_CHEVRON, ICON_PLUS } from './icons';
 import { decimalsForStep, roundValue } from './numeric';
 import { isHintKey, mountHints } from './hints';
 import { mountGradientGizmo, rotateGradientQuarter } from './gradient-gizmo';
 import { backgroundUploader, getBackgroundHost, getSavedGradients, hasBackgroundHost, setSavedGradients, subscribeBackgroundHost } from './store/BackgroundHost';
+import { savedSwatches } from './saved-swatches';
 import { DialStore } from './store/DialStore';
 import { mountSlider } from './vanilla/controls';
 
@@ -53,7 +53,6 @@ const DRAG_THRESHOLD = 3;
 /** Where the strip centres a radial, angular or diamond gradient. */
 const STRIP_HANDLES = { start: { x: 0.5, y: 0.5 }, end: { x: 1, y: 0.5 }, width: { x: 0.5, y: 0 } };
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const errorMessage = (error: unknown, fallback: string) => error instanceof Error && error.message ? error.message : fallback;
 /** The hints of the control's parts, shown while the hint key (H) is held. */
 const BG_HINTS = {
   mode: {
@@ -341,15 +340,7 @@ export function mountBackgroundControl(host: HTMLElement, initial: BackgroundCon
   stopsHeader.append(element('span', 'dialkit-background-stops-title', 'Stops'), addButton);
   hint(addButton, BG_HINTS.add);
   const stopList = element('div', 'dialkit-background-stops');
-  const saveButton = element('button', 'dialkit-background-save', 'Save gradient');
-  hint(saveButton, BG_HINTS.save);
-  const gradientStatusLine = element('div', 'dialkit-background-status');
-  gradientStatusLine.setAttribute('role', 'status');
-  gradientStatusLine.hidden = true;
-  const savedList = element('div', 'dialkit-background-saved');
-  savedList.setAttribute('role', 'group');
-  savedList.setAttribute('aria-label', 'Saved gradients');
-  gradientPane.append(shapeRow, bar, stopsHeader, stopList, saveButton, gradientStatusLine, savedList);
+  gradientPane.append(shapeRow, bar, stopsHeader, stopList);
 
   // Each stop keeps an id, so its row, its handle's selection and a scrub
   // follow it when it moves past another stop.
@@ -805,84 +796,42 @@ export function mountBackgroundControl(host: HTMLElement, initial: BackgroundCon
   // Saved gradients belong to the panel; any background control in it shows
   // them. A background host keeps them instead: the control shows the host's
   // list and saves and deletes through the host, keeping no copy of its own.
-  let saving = false;
-  let gradientStatus = '';
-  const savedGradients = (): SavedGradient[] => hasBackgroundHost() ? getSavedGradients() : DialStore.getSavedGradients(props.panelId);
-  const canSave = () => !hasBackgroundHost() || !!getBackgroundHost().saveGradient;
-  const canDelete = () => !hasBackgroundHost() || !!getBackgroundHost().deleteGradient;
-  const savedKey = () => JSON.stringify([savedGradients(), canDelete()]);
-  let savedSignature = '';
-  const deleteSaved = async (id: string, button: HTMLButtonElement) => {
-    if (!hasBackgroundHost()) { DialStore.deleteGradient(props.panelId, id); return; }
-    const remove = getBackgroundHost().deleteGradient;
-    if (!remove) return;
-    button.disabled = true;
-    try {
-      await remove(id);
-      // The host may have pushed its new list already.
-      if (getSavedGradients().some(saved => saved.id === id)) setSavedGradients(getSavedGradients().filter(saved => saved.id !== id));
-      gradientStatus = '';
-    } catch (error) {
-      gradientStatus = errorMessage(error, 'Could not delete the gradient.');
-      button.disabled = false;
-    }
-    render();
-  };
-  const renderSaved = () => {
-    const saved = savedGradients();
-    const signature = savedKey();
-    if (signature !== savedSignature) {
-      savedSignature = signature;
-      const deletable = canDelete();
-      savedList.replaceChildren(...saved.map(({ id, gradient }, i) => {
-        const item = element('div', 'dialkit-background-saved-item');
-        const swatch = element('button', 'dialkit-background-saved-swatch');
-        swatch.setAttribute('aria-label', `Use saved gradient ${i + 1}`);
-        swatch.style.setProperty('--dial-gradient', backgroundGradientCss(gradient));
-        swatch.addEventListener('click', () => emit({ ...value, mode: 'gradient', gradient: cloneGradient(gradient) }));
-        hint(swatch, BG_HINTS.saved);
-        item.append(swatch);
-        if (deletable) {
-          const remove = iconButton('dialkit-background-saved-delete', `Delete saved gradient ${i + 1}`, ICON_CLOSE);
-          hint(remove, BG_HINTS.savedDelete);
-          remove.addEventListener('click', () => void deleteSaved(id, remove));
-          item.append(remove);
+  const saved = savedSwatches<BackgroundGradient>({
+    noun: 'gradient',
+    label: 'Saved gradients',
+    hints: { save: BG_HINTS.save, use: BG_HINTS.saved, remove: BG_HINTS.savedDelete },
+    hint: (part, text) => { if (text) hint(part, text); },
+    list: () => (hasBackgroundHost() ? getSavedGradients() : DialStore.getSavedGradients(props.panelId)).map(({ id, gradient }) => ({ id, value: gradient })),
+    fill: backgroundGradientCss,
+    isCurrent: gradient => sameGradient(gradient, value.gradient),
+    use: gradient => emit({ ...value, mode: 'gradient', gradient: cloneGradient(gradient) }),
+    save: () => {
+      if (!hasBackgroundHost()) return () => { DialStore.saveGradient(props.panelId, value.gradient); };
+      const save = getBackgroundHost().saveGradient;
+      return save && (async () => {
+        const entry = await save(cloneGradient(value.gradient));
+        // The host may have pushed its new list already; add the gradient only if it is missing.
+        if (entry && typeof entry.id === 'string' && !getSavedGradients().some(({ id }) => id === entry.id)) {
+          setSavedGradients([...getSavedGradients(), entry]);
         }
-        return item;
-      }));
-    }
-    savedList.hidden = saved.length === 0;
-    saved.forEach(({ gradient }, i) => savedList.children[i]?.firstElementChild?.setAttribute('aria-pressed', String(sameGradient(gradient, value.gradient))));
-    saveButton.hidden = !canSave();
-    saveButton.disabled = saving;
-    saveButton.textContent = saving ? 'Saving…' : 'Save gradient';
-    gradientStatusLine.textContent = gradientStatus;
-    gradientStatusLine.hidden = !gradientStatus;
-  };
-  saveButton.addEventListener('click', async () => {
-    if (!hasBackgroundHost()) { DialStore.saveGradient(props.panelId, value.gradient); return; }
-    const save = getBackgroundHost().saveGradient;
-    if (!save || saving) return;
-    saving = true;
-    gradientStatus = '';
-    render();
-    try {
-      const saved = await save(cloneGradient(value.gradient));
-      // The host may have pushed its new list already; add the gradient only if it is missing.
-      if (saved && typeof saved.id === 'string' && !getSavedGradients().some(entry => entry.id === saved.id)) {
-        setSavedGradients([...getSavedGradients(), saved]);
-      }
-    } catch (error) {
-      gradientStatus = errorMessage(error, 'Could not save the gradient.');
-    } finally {
-      saving = false;
-      render();
-    }
+      });
+    },
+    remove: () => {
+      if (!hasBackgroundHost()) return id => DialStore.deleteGradient(props.panelId, id);
+      const remove = getBackgroundHost().deleteGradient;
+      return remove && (async id => {
+        await remove(id);
+        // The host may have pushed its new list already.
+        if (getSavedGradients().some(entry => entry.id === id)) setSavedGradients(getSavedGradients().filter(entry => entry.id !== id));
+      });
+    },
+    render: () => render(),
   });
+  gradientPane.append(...saved.parts);
   // A saved gradient renders the whole control, so the row it adds or takes
   // away springs with the control's height.
   const onStore = () => {
-    if (savedKey() !== savedSignature) render();
+    if (saved.isStale()) render();
   };
   let unsubscribe = DialStore.subscribe(props.panelId, onStore);
   // A new host or a new saved list can change every tab.
@@ -1315,7 +1264,7 @@ export function mountBackgroundControl(host: HTMLElement, initial: BackgroundCon
       gizmo?.update(gizmoProps());
     }
     addButton.disabled = stops.length >= MAX_GRADIENT_STOPS;
-    renderSaved();
+    saved.sync();
 
     const media = value.media;
     const canUpload = !!uploader();

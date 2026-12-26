@@ -633,7 +633,7 @@ type PanelConfig = {
      */
     versionPrefix?: string;
 } & PresetOptions;
-type Listener$2 = () => void;
+type Listener$3 = () => void;
 type ActionListener = (action: string) => void;
 type ResetListener = (folderPath: string) => void;
 /**
@@ -898,8 +898,8 @@ declare class DialStoreClass {
     getPanel(id: string): PanelConfig | undefined;
     /** Looks up a control by path, including one its visibility rule hides. */
     getControl(panelId: string, path: string): ControlMeta | undefined;
-    subscribe(panelId: string, listener: Listener$2): () => void;
-    subscribeGlobal(listener: Listener$2): () => void;
+    subscribe(panelId: string, listener: Listener$3): () => void;
+    subscribeGlobal(listener: Listener$3): () => void;
     /**
      * Shows or hides a panel, by name, in a timeline clip popover (`panel` on
      * a clip). DialRoot leaves the panel out while a popover shows it.
@@ -1012,7 +1012,7 @@ declare class DialStoreClass {
     getCopiedTransition(): CopiedTransition | null;
     clearCopiedTransition(): void;
     /** Notifies when saved transitions or the copied transition change. */
-    subscribeTransitions(listener: Listener$2): () => void;
+    subscribeTransitions(listener: Listener$3): () => void;
     resolveShortcutTarget(key: string, modifier?: 'alt' | 'shift' | 'meta'): {
         panelId: string;
         path: string;
@@ -1584,12 +1584,12 @@ type PictureParts = {
 type PictureHost = {
     attach?: (itemId: string, parts: PictureParts) => (() => void) | void;
 };
-type Listener$1 = () => void;
+type Listener$2 = () => void;
 /** Sets the host, replacing the previous one. `setPictureHost({})` removes it. */
 declare function setPictureHost(host: PictureHost): void;
 declare function getPictureHost(): PictureHost;
 /** Calls `listener` when the host changes. Returns the unsubscribe. */
-declare function subscribePictureHost(listener: Listener$1): () => void;
+declare function subscribePictureHost(listener: Listener$2): () => void;
 /**
  * Opens a family in every pictures control, also one mounted later. A host
  * calls it when what it shows belongs to a family but matches no tile, so no
@@ -1602,7 +1602,7 @@ declare function getShownPictureFamily(): string | null | undefined;
 /** Forgets the open family, for a host that shows something new, such as another board. */
 declare function forgetPictureFamily(): void;
 /** Calls `listener` on every `showPictureFamily`. Returns the unsubscribe. */
-declare function subscribePictureFamily(listener: Listener$1): () => void;
+declare function subscribePictureFamily(listener: Listener$2): () => void;
 /**
  * Marks the family of what the host shows now, in every pictures control, also
  * one mounted later. The mark stays apart from the open family: a user can
@@ -1611,7 +1611,7 @@ declare function subscribePictureFamily(listener: Listener$1): () => void;
 declare function setActivePictureFamily(id: string | null): void;
 declare function getActivePictureFamily(): string | null;
 /** Calls `listener` when the marked family changes. Returns the unsubscribe. */
-declare function subscribeActivePictureFamily(listener: Listener$1): () => void;
+declare function subscribeActivePictureFamily(listener: Listener$2): () => void;
 
 type BackgroundControlProps = {
     /** Saved gradients belong to this panel, unless a background host is set (`setBackgroundHost`). */
@@ -1772,7 +1772,7 @@ type BackgroundHost = {
      */
     gizmoTarget?: () => HTMLElement | null;
 };
-type Listener = () => void;
+type Listener$1 = () => void;
 /** Sets the host's hooks, replacing the previous host. `setBackgroundHost({})` removes it. */
 declare function setBackgroundHost(host: BackgroundHost): void;
 declare function getBackgroundHost(): BackgroundHost;
@@ -1782,7 +1782,40 @@ declare function hasBackgroundHost(): boolean;
 declare function setSavedGradients(list: readonly SavedGradient[]): void;
 declare function getSavedGradients(): SavedGradient[];
 /** Calls `listener` when the host or the saved gradients change. Returns the unsubscribe. */
-declare function subscribeBackgroundHost(listener: Listener): () => void;
+declare function subscribeBackgroundHost(listener: Listener$1): () => void;
+
+/** A color the host keeps for the user. */
+type SavedColor = {
+    id: string;
+    color: string;
+};
+/**
+ * What a host gives every color control: where saved colors live.
+ *
+ * The picker shows one row of swatches: the host's own colors
+ * (`setColorSwatches`), then the saved colors (`setSavedColors`). It saves
+ * and deletes through `saveColor` and `deleteColor`, and hides each button
+ * the host leaves out. Nothing is kept in the panel or in browser storage.
+ * Without a host the picker shows no swatches.
+ */
+type ColorHost = {
+    /** Saves a color and returns it with its id. Without it, the Save color button is hidden. */
+    saveColor?: (color: string) => Promise<SavedColor>;
+    /** Deletes a saved color. Without it, saved colors show no delete button. */
+    deleteColor?: (id: string) => Promise<void>;
+};
+type Listener = () => void;
+/** Sets the host's hooks, replacing the previous host. `setColorHost({})` removes it. */
+declare function setColorHost(host: ColorHost): void;
+declare function getColorHost(): ColorHost;
+/** Sets the colors every picker offers before the saved ones, such as the main colors of the user's work. Values that are no color are left out. */
+declare function setColorSwatches(colors: readonly string[]): void;
+declare function getColorSwatches(): string[];
+/** Sets the saved colors every picker shows. Values that are no color are left out. */
+declare function setSavedColors(list: readonly SavedColor[]): void;
+declare function getSavedColors(): SavedColor[];
+/** Calls `listener` when the host, its swatches or the saved colors change. Returns the unsubscribe. */
+declare function subscribeColorHost(listener: Listener): () => void;
 
 interface PresetManagerProps {
     panelId: string;
@@ -1815,4 +1848,4 @@ interface ControlRendererProps {
 }
 declare function ControlRenderer(props: ControlRendererProps): JSX.Element;
 
-export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorControlProps, type AnchorValue, type BackgroundConfig, BackgroundControl, type BackgroundControlProps, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type CreateDialOptions, type CreateDialTimelineOptions, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, Folder, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, ImageControl, type ImageOption, type PanelConfig, type PictureButton, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureListControlProps, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type ResolvedValues, RootPanel, type SavedGradient, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, ShortcutsMenu, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, Toggle, type TransitionConfig, TransitionControl, type TransitionHost, type TransitionMode, type TransitionPreset, type UserChange, type UserChangeListener, VersionGallery, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, backgroundGradientCss, backgroundMediaCss, createDialKit, createDialKitController, createDialTimeline, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatGizmoAngle, getActivePictureFamily, getBackgroundHost, getPictureHost, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizePictureFamilies, normalizePicturesValue, paintBackgroundPreview, paintGradient, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setPictureHost, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, withVisibility };
+export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorControlProps, type AnchorValue, type BackgroundConfig, BackgroundControl, type BackgroundControlProps, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ColorHost, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type CreateDialOptions, type CreateDialTimelineOptions, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, Folder, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, ImageControl, type ImageOption, type PanelConfig, type PictureButton, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureListControlProps, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type ResolvedValues, RootPanel, type SavedColor, type SavedGradient, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, ShortcutsMenu, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, Toggle, type TransitionConfig, TransitionControl, type TransitionHost, type TransitionMode, type TransitionPreset, type UserChange, type UserChangeListener, VersionGallery, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, backgroundGradientCss, backgroundMediaCss, createDialKit, createDialKitController, createDialTimeline, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatGizmoAngle, getActivePictureFamily, getBackgroundHost, getColorHost, getColorSwatches, getPictureHost, getSavedColors, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizePictureFamilies, normalizePicturesValue, paintBackgroundPreview, paintGradient, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setColorHost, setColorSwatches, setPictureHost, setSavedColors, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribeColorHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, withVisibility };

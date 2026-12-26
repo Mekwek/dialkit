@@ -2517,7 +2517,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 /* Blocks are placed from the control's top; while its height springs, only the overflow below is clipped. */
 .dialkit-background { position: relative; }
 .dialkit-background[data-resizing] { overflow-y: clip; }
-.dialkit-background [hidden], .dialkit-background-popover [hidden] { display: none; }
+.dialkit-background [hidden], .dialkit-background-popover [hidden], .dialkit-color-popover [hidden] { display: none; }
 .dialkit-background .dialkit-segmented, .dialkit-background-popover .dialkit-segmented { box-sizing: border-box; height: var(--dial-row-height); min-width: 0; padding: 4px; background: var(--dial-surface); }
 .dialkit-background .dialkit-segmented-pill, .dialkit-background-popover .dialkit-segmented-pill { top: 4px; bottom: 4px; transition: left 0.2s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s cubic-bezier(0.25, 1, 0.5, 1); }
 .dialkit-background .dialkit-segmented-button, .dialkit-background-popover .dialkit-segmented-button { display: grid; flex: 1 1 0; min-width: 0; place-items: center; padding: 0 4px; white-space: nowrap; }
@@ -2610,19 +2610,19 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-background-field-name { flex-shrink: 0; color: var(--dial-text-tertiary); cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dialkit-background-field-name:first-child { margin-right: auto; color: var(--dial-text-label); font: 500 13px system-ui, -apple-system, sans-serif; }
 
-/* Save gradient, then the saved gradients. */
-.dialkit-background-save { height: var(--dial-row-height); padding: 0 12px; text-align: center; border: 1px dashed var(--dial-border); border-radius: var(--dial-radius); background: none; color: var(--dial-text-label); font: 500 13px system-ui, -apple-system, sans-serif; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
-.dialkit-background-save:hover { border-color: var(--dial-border-hover); color: var(--dial-text-focus); }
+/* The save button, then the row of swatches, for gradients and colors. */
+.dialkit-saved-save { height: var(--dial-row-height); padding: 0 12px; text-align: center; border: 1px dashed var(--dial-border); border-radius: var(--dial-radius); background: none; color: var(--dial-text-label); font: 500 13px system-ui, -apple-system, sans-serif; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
+.dialkit-saved-save:hover { border-color: var(--dial-border-hover); color: var(--dial-text-focus); }
 /* Room below for the picked swatch's ring and the focus ring. */
-.dialkit-background-saved { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 4px; }
-.dialkit-background-saved-item { position: relative; }
-.dialkit-background-saved-swatch { display: block; width: 24px; height: 24px; padding: 0; border: 1px solid var(--dial-border-hover); border-radius: 6px; background: var(--dial-gradient), var(--dial-checker); background-clip: padding-box; cursor: pointer; transition: transform 0.15s; }
-.dialkit-background-saved-swatch:hover { transform: scale(1.05); }
-.dialkit-background-saved-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--dial-text-primary); }
-.dialkit-root .dialkit-background-saved-swatch:focus-visible { outline: 2px solid var(--dial-focus-ring); outline-offset: 2px; }
-.dialkit-background-saved-delete.dialkit-background-icon-button { position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; padding: 2px; border: 1px solid var(--dial-border-hover); border-radius: 50%; background: var(--dial-glass-bg); color: var(--dial-text-label); opacity: 0; }
-.dialkit-background-saved-item:is(:hover, :focus-within) .dialkit-background-saved-delete { opacity: 1; }
-.dialkit-background-saved-delete.dialkit-background-icon-button:hover { background: var(--dial-glass-bg); }
+.dialkit-saved { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 4px; }
+.dialkit-saved-item { position: relative; }
+.dialkit-saved-swatch { display: block; width: 24px; height: 24px; padding: 0; border: 1px solid var(--dial-border-hover); border-radius: 6px; background: var(--dial-gradient), var(--dial-checker); background-clip: padding-box; cursor: pointer; transition: transform 0.15s; }
+.dialkit-saved-swatch:hover { transform: scale(1.05); }
+.dialkit-saved-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--dial-text-primary); }
+.dialkit-root .dialkit-saved-swatch:focus-visible { outline: 2px solid var(--dial-focus-ring); outline-offset: 2px; }
+.dialkit-saved-delete.dialkit-background-icon-button { position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; padding: 2px; border: 1px solid var(--dial-border-hover); border-radius: 50%; background: var(--dial-glass-bg); color: var(--dial-text-label); opacity: 0; }
+.dialkit-saved-item:is(:hover, :focus-within) .dialkit-saved-delete { opacity: 1; }
+.dialkit-saved-delete.dialkit-background-icon-button:hover { background: var(--dial-glass-bg); }
 
 /* Media: the drop zone, then the preview, which opens the options. */
 .dialkit-background-drop { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 72px; padding: 12px; border: 1px dashed var(--dial-border-hover); border-radius: var(--dial-radius); background: var(--dial-surface); color: var(--dial-text-label); font: 500 13px system-ui, -apple-system, sans-serif; cursor: pointer; transition: background 0.15s, color 0.15s; }
@@ -2690,7 +2690,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   .dialkit-background .dialkit-segmented-pill, .dialkit-background-popover .dialkit-segmented-pill, .dialkit-background-position-pill,
   .dialkit-background-stops[data-dragging] .dialkit-background-stop { transition: none; }
 }
-.dialkit-background-save:disabled { opacity: 0.6; cursor: progress; }
+.dialkit-saved-save:disabled { opacity: 0.6; cursor: progress; }
 .dialkit-background-drop[data-unavailable] { cursor: default; }
 /* A stored file the host gives no URL for: its name, in the preview. */
 .dialkit-background-media-key { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; color: var(--dial-text-secondary); font: 500 11px var(--dial-font-mono, 'Geist Mono'), monospace; overflow-wrap: anywhere; text-align: center; }

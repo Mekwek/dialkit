@@ -29,6 +29,7 @@ export { mountBackgroundControl, mountBackgroundControl as BackgroundControl } f
 export type { BackgroundControlProps } from '../background-control';
 export { backgroundGradientCss, backgroundMediaCss, paintGradient } from '../background';
 export * from '../background-api';
+export * from '../color-api';
 export { mountEasingVisualization, mountEasingVisualization as EasingVisualization } from '../easing-control';
 export type { EasingVisualizationProps } from '../easing-control';
 export { mountShortcutListener } from './shortcuts';

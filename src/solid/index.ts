@@ -52,6 +52,7 @@ export { BackgroundControl } from './components/BackgroundControl';
 export type { BackgroundControlProps } from '../background-control';
 export { backgroundGradientCss, backgroundMediaCss, paintGradient } from '../background';
 export * from '../background-api';
+export * from '../color-api';
 export { PresetManager } from './components/PresetManager';
 export { VersionGallery } from './components/VersionGallery';
 export { ShortcutsMenu } from './components/ShortcutsMenu';
