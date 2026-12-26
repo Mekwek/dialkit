@@ -8224,7 +8224,7 @@ function strokeIcon(paths) {
 function rangeOf(control) {
   return { min: control.min ?? 0, max: control.max ?? 1, step: control.step ?? 0.01 };
 }
-function mountFields(host, initial, resetHost) {
+function mountFields(host, initial, captioned = true) {
   let props = initial;
   let values = props.values;
   let signature = "";
@@ -8240,12 +8240,8 @@ function mountFields(host, initial, resetHost) {
   const lock = element6("button", "dialkit-fields-lock");
   lock.append(strokeIcon(ICON_LINK));
   const row = element6("div", "dialkit-fields-row");
-  if (resetHost) {
-    resetHost.append(reset);
-  } else {
-    caption.append(label, reset);
-    root.append(caption);
-  }
+  caption.append(label, reset);
+  if (captioned) root.append(caption);
   root.append(row);
   host.append(root);
   const axes = () => props.controls.filter((control) => control.type === "slider");
@@ -8458,7 +8454,6 @@ function mountFields(host, initial, resetHost) {
       endScrub();
       fields.forEach(({ field: field2 }) => setHint(field2, void 0));
       setHint(root, void 0);
-      reset.remove();
       root.remove();
     }
   };
@@ -8600,8 +8595,9 @@ function mountTrackball(host, initial) {
     point
   );
   svg2.append(ring, ball);
+  const parts = { ball, ring };
   surface.append(svg2, help);
-  const fields = mountFields(root, fieldProps(), surface);
+  const fields = mountFields(root, fieldProps(), false);
   root.append(surface);
   host.append(root);
   const control = (axis) => props.controls.filter((child) => child.type === "slider")[AXES.indexOf(axis)];
@@ -8637,11 +8633,9 @@ function mountTrackball(host, initial) {
       fields.update(fieldProps());
     }
   }
-  function resetAxes(...axes) {
-    const defaults = read(props.defaults);
-    const pose = read(values);
-    for (const axis of axes) pose[axis] = defaults[axis];
-    commit(pose);
+  function resetPart(part) {
+    const { turn, tilt, roll } = read(props.defaults);
+    commit({ ...read(values), ...part === "ball" ? { turn, tilt } : { roll } });
   }
   function render() {
     const pose = read(values);
@@ -8676,11 +8670,11 @@ function mountTrackball(host, initial) {
   }
   function endDrag() {
     if (!drag) return;
-    const { id } = drag;
+    const { id, part } = drag;
     drag = void 0;
     delete surface.dataset.dragging;
     window.removeEventListener("keydown", cancelDrag, true);
-    if (svg2.hasPointerCapture(id)) svg2.releasePointerCapture(id);
+    if (parts[part].hasPointerCapture(id)) parts[part].releasePointerCapture(id);
   }
   function cancelDrag(event) {
     if (event.key !== "Escape" || !drag || drag.cancelled) return;
@@ -8695,11 +8689,11 @@ function mountTrackball(host, initial) {
     const active = document.activeElement;
     if (active instanceof HTMLElement && root.contains(active)) active.blur();
     event.preventDefault();
-    (part === "ball" ? ball : ring).focus({ preventScroll: true });
+    parts[part].focus({ preventScroll: true });
     const at = { x: event.clientX, y: event.clientY };
     const pose = read(values);
     drag = { id: event.pointerId, part, last: at, from: at, start: pose, pose: { ...pose }, applied: pose, moved: false, cancelled: false };
-    svg2.setPointerCapture(event.pointerId);
+    parts[part].setPointerCapture(event.pointerId);
     window.addEventListener("keydown", cancelDrag, true);
   }
   function moveDrag(event) {
@@ -8744,8 +8738,7 @@ function mountTrackball(host, initial) {
     const pose = read(values);
     const step = KEY_STEP * (event.shiftKey ? 10 : 1);
     if (event.key === "Home") {
-      if (part === "ball") resetAxes("turn", "tilt");
-      else resetAxes("roll");
+      resetPart(part);
     } else if (part === "ball") {
       const right = Math.sign(ballDrag(1, 0, { ...pose, roll: 0 }, props.turns).turn) * step;
       if (event.key === "ArrowRight") pose.turn += right;
@@ -8764,10 +8757,10 @@ function mountTrackball(host, initial) {
     event.stopPropagation();
   }
   for (const part of ["ball", "ring"]) {
-    const el = part === "ball" ? ball : ring;
+    const el = parts[part];
     el.addEventListener("pointerdown", (event) => startDrag(event, part));
     el.addEventListener("keydown", (event) => pressKey(event, part));
-    el.addEventListener("dblclick", () => part === "ball" ? resetAxes("turn", "tilt") : resetAxes("roll"));
+    el.addEventListener("dblclick", () => resetPart(part));
   }
   svg2.addEventListener("pointermove", moveDrag);
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {

@@ -142,7 +142,7 @@ function strokeIcon(paths) {
 function rangeOf(control) {
   return { min: control.min ?? 0, max: control.max ?? 1, step: control.step ?? 0.01 };
 }
-function mountFields(host, initial, resetHost) {
+function mountFields(host, initial, captioned = true) {
   let props = initial;
   let values = props.values;
   let signature = "";
@@ -158,12 +158,8 @@ function mountFields(host, initial, resetHost) {
   const lock = element("button", "dialkit-fields-lock");
   lock.append(strokeIcon(ICON_LINK));
   const row = element("div", "dialkit-fields-row");
-  if (resetHost) {
-    resetHost.append(reset);
-  } else {
-    caption.append(label, reset);
-    root.append(caption);
-  }
+  caption.append(label, reset);
+  if (captioned) root.append(caption);
   root.append(row);
   host.append(root);
   const axes = () => props.controls.filter((control) => control.type === "slider");
@@ -376,7 +372,6 @@ function mountFields(host, initial, resetHost) {
       endScrub();
       fields.forEach(({ field }) => setHint(field, void 0));
       setHint(root, void 0);
-      reset.remove();
       root.remove();
     }
   };

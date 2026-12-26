@@ -38,7 +38,7 @@ function svgElement<K extends keyof SVGElementTagNameMap>(tag: K, className: str
 /**
  * A small ball that turns with a view in 3D, with its angles as number fields
  * beside it. Drag the ball to turn and tilt, or the ring around it to roll.
- * A reset shows in the square's top right corner once an angle has changed.
+ * A double click on either puts its angles back to their defaults.
  */
 export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
   let props = initial;
@@ -101,9 +101,9 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     point,
   );
   svg.append(ring, ball);
+  const parts = { ball, ring };
   surface.append(svg, help);
-  // The reset sits in the corner of the ball's square, so the folder needs no caption.
-  const fields = mountFields(root, fieldProps(), surface);
+  const fields = mountFields(root, fieldProps(), false);
   root.append(surface);
   host.append(root);
 
@@ -146,11 +146,9 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     }
   }
 
-  function resetAxes(...axes: Axis[]) {
-    const defaults = read(props.defaults);
-    const pose = read(values);
-    for (const axis of axes) pose[axis] = defaults[axis];
-    commit(pose);
+  function resetPart(part: 'ball' | 'ring') {
+    const { turn, tilt, roll } = read(props.defaults);
+    commit({ ...read(values), ...(part === 'ball' ? { turn, tilt } : { roll }) });
   }
 
   function render() {
@@ -189,11 +187,11 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
 
   function endDrag() {
     if (!drag) return;
-    const { id } = drag;
+    const { id, part } = drag;
     drag = undefined;
     delete surface.dataset.dragging;
     window.removeEventListener('keydown', cancelDrag, true);
-    if (svg.hasPointerCapture(id)) svg.releasePointerCapture(id);
+    if (parts[part].hasPointerCapture(id)) parts[part].releasePointerCapture(id);
   }
 
   // Escape restores the starting pose. The pointer stays captured until it's
@@ -213,11 +211,12 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     const active = document.activeElement;
     if (active instanceof HTMLElement && root.contains(active)) active.blur();
     event.preventDefault();
-    (part === 'ball' ? ball : ring).focus({ preventScroll: true });
+    parts[part].focus({ preventScroll: true });
     const at = { x: event.clientX, y: event.clientY };
     const pose = read(values);
     drag = { id: event.pointerId, part, last: at, from: at, start: pose, pose: { ...pose }, applied: pose, moved: false, cancelled: false };
-    svg.setPointerCapture(event.pointerId);
+    // The part captures, not the drawing: a double click goes to the element that captured its presses.
+    parts[part].setPointerCapture(event.pointerId);
     window.addEventListener('keydown', cancelDrag, true);
   }
 
@@ -265,8 +264,7 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     const pose = read(values);
     const step = KEY_STEP * (event.shiftKey ? 10 : 1);
     if (event.key === 'Home') {
-      if (part === 'ball') resetAxes('turn', 'tilt');
-      else resetAxes('roll');
+      resetPart(part);
     } else if (part === 'ball') {
       // Each key moves the ball the way a drag in its direction does.
       const right = Math.sign(ballDrag(1, 0, { ...pose, roll: 0 }, props.turns).turn) * step;
@@ -287,10 +285,10 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
   }
 
   for (const part of ['ball', 'ring'] as const) {
-    const el = part === 'ball' ? ball : ring;
+    const el = parts[part];
     el.addEventListener('pointerdown', event => startDrag(event, part));
     el.addEventListener('keydown', event => pressKey(event, part));
-    el.addEventListener('dblclick', () => (part === 'ball' ? resetAxes('turn', 'tilt') : resetAxes('roll')));
+    el.addEventListener('dblclick', () => resetPart(part));
   }
   svg.addEventListener('pointermove', moveDrag);
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {

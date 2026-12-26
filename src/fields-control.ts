@@ -149,11 +149,10 @@ function rangeOf(control: ControlMeta): FieldRange {
  * scrub its value. Each value is a button; clicking it, or Enter or Space,
  * opens an input to type in, where Up/Down step it.
  *
- * A caption above the fields shows the label, the reset and the lock. With
- * `resetHost` there is no caption: the reset goes there, and the label only
- * names the group for screen readers.
+ * A caption above the fields shows the label, the reset and the lock. Without
+ * `captioned`, the label only names the group for screen readers.
  */
-export function mountFields(host: HTMLElement, initial: FieldsProps, resetHost?: HTMLElement) {
+export function mountFields(host: HTMLElement, initial: FieldsProps, captioned = true) {
   let props = initial;
   let values = props.values;
   let signature = '';
@@ -177,12 +176,8 @@ export function mountFields(host: HTMLElement, initial: FieldsProps, resetHost?:
   const lock = element('button', 'dialkit-fields-lock');
   lock.append(strokeIcon(ICON_LINK));
   const row = element('div', 'dialkit-fields-row');
-  if (resetHost) {
-    resetHost.append(reset);
-  } else {
-    caption.append(label, reset);
-    root.append(caption);
-  }
+  caption.append(label, reset);
+  if (captioned) root.append(caption);
   root.append(row);
   host.append(root);
 
@@ -420,7 +415,6 @@ export function mountFields(host: HTMLElement, initial: FieldsProps, resetHost?:
       endScrub();
       fields.forEach(({ field }) => setHint(field, undefined));
       setHint(root, undefined);
-      reset.remove();
       root.remove();
     },
   };
