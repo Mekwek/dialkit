@@ -397,10 +397,10 @@ type DialValue = number | boolean | string | string[] | SpringConfig | EasingCon
  * Folder keys that configure the folder instead of adding a control:
  * `_collapsed`, `_fields`, `_reset`, `_hints` (a sentence per child key),
  * `_labels` (the text a child's row shows in place of its key's own words),
- * `_row` and `_inlineLabels` (see {@link RowConfig}), and `_pad` (see
- * {@link PadGroupConfig}).
+ * `_row` and `_inlineLabels` (see {@link RowConfig}), `_pad` (see
+ * {@link PadGroupConfig}), and `_trackball` (see {@link TrackballConfig}).
  */
-declare const FOLDER_META_KEYS: readonly ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad"];
+declare const FOLDER_META_KEYS: readonly ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad", "_trackball"];
 /**
  * A row: set `_row: true` on a folder with two controls. The folder shows
  * no header; its two controls sit side by side, each with its label above
@@ -480,9 +480,9 @@ type ControlMeta = {
     reset?: boolean;
     /** Folder only: `_fields` (`true` or {@link FieldsConfig}) shows its numbers as one row of fields. */
     fields?: boolean;
-    /** Fields only: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
+    /** Fields and trackball: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
     decimals?: number;
-    /** Fields only: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
+    /** Fields and trackball: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
     trim?: boolean;
     /** Folder only: `_row` shows the folder's two controls side by side. See {@link RowConfig}. */
     row?: RowConfig;
@@ -490,6 +490,8 @@ type ControlMeta = {
     inlineLabels?: InlineLabelsConfig;
     /** Folder only: `_pad` shows the folder's first two numbers as one pad. See {@link PadGroupConfig}. */
     padGroup?: PadGroupConfig;
+    /** Folder only: `_trackball` shows its angles as a ball with fields. See {@link TrackballConfig}. */
+    trackball?: boolean;
     options?: SelectOption[];
     display?: SelectConfig['display'];
     hideLabel?: boolean;

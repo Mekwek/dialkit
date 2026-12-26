@@ -186,9 +186,9 @@ type ControlMeta = {
     reset?: boolean;
     /** Folder only: `_fields` (`true` or {@link FieldsConfig}) shows its numbers as one row of fields. */
     fields?: boolean;
-    /** Fields only: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
+    /** Fields and trackball: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
     decimals?: number;
-    /** Fields only: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
+    /** Fields and trackball: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
     trim?: boolean;
     /** Folder only: `_row` shows the folder's two controls side by side. See {@link RowConfig}. */
     row?: RowConfig;
@@ -196,6 +196,8 @@ type ControlMeta = {
     inlineLabels?: InlineLabelsConfig;
     /** Folder only: `_pad` shows the folder's first two numbers as one pad. See {@link PadGroupConfig}. */
     padGroup?: PadGroupConfig;
+    /** Folder only: `_trackball` shows its angles as a ball with fields. See {@link TrackballConfig}. */
+    trackball?: boolean;
     options?: SelectOption[];
     display?: SelectConfig['display'];
     hideLabel?: boolean;

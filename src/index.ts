@@ -55,6 +55,8 @@ export { ColorControl } from './components/ColorControl';
 export { ImageControl } from './components/ImageControl';
 export { DialPad } from './components/DialPad';
 export type { DialPadProps } from './dial-pad-control';
+export { Trackball } from './components/Trackball';
+export type { TrackballProps } from './trackball-control';
 export { AnchorControl } from './components/AnchorControl';
 export type { AnchorControlProps } from './anchor-control';
 export { BackgroundControl } from './components/BackgroundControl';
@@ -134,6 +136,7 @@ export type {
   RowConfig,
   InlineLabelsConfig,
   PadGroupConfig,
+  TrackballConfig,
   FieldsConfig,
   RangeConfig,
   LayerItem,

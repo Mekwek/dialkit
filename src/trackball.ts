@@ -1,0 +1,95 @@
+import { roundValue } from './numeric';
+
+/**
+ * The pose a trackball shows, in degrees. The camera moves around the middle
+ * of the scene: `turn` is its compass angle, `tilt` how far above (positive)
+ * or below it sits, and `roll` how far the picture turns counterclockwise.
+ */
+export type TrackballPose = { turn: number; tilt: number; roll: number };
+
+export type TrackballRange = { min: number; max: number; step: number };
+
+/** A point on the ball, seen from the front: Y points up, and `z` above 0 faces the viewer. */
+export type BallPoint = { x: number; y: number; z: number };
+
+const TO_RAD = Math.PI / 180;
+const TO_DEG = 180 / Math.PI;
+
+/** Where a point of the scene's unit ball appears for `pose`. */
+export function projectToBall(point: BallPoint, pose: TrackballPose): BallPoint {
+  const turn = pose.turn * TO_RAD;
+  const tilt = pose.tilt * TO_RAD;
+  const roll = pose.roll * TO_RAD;
+  const x = point.x * Math.cos(turn) - point.z * Math.sin(turn);
+  const depth = point.x * Math.sin(turn) + point.z * Math.cos(turn);
+  const y = point.y * Math.cos(tilt) - depth * Math.sin(tilt);
+  const z = point.y * Math.sin(tilt) + depth * Math.cos(tilt);
+  return {
+    x: x * Math.cos(roll) - y * Math.sin(roll),
+    y: x * Math.sin(roll) + y * Math.cos(roll),
+    z,
+  };
+}
+
+/**
+ * How far a drag of the ball's surface turns and tilts it. The offsets are
+ * parts of the ball's radius on screen, with Y pointing down, so the surface
+ * at the middle of the ball stays under the pointer, at any roll.
+ */
+export function ballDrag(dx: number, dy: number, roll: number): { turn: number; tilt: number } {
+  const angle = roll * TO_RAD;
+  const along = dx * Math.cos(angle) - dy * Math.sin(angle);
+  const across = dx * Math.sin(angle) + dy * Math.cos(angle);
+  return { turn: -along * TO_DEG, tilt: across * TO_DEG };
+}
+
+/** The angle, in degrees counterclockwise, from one point to another around the ring's middle. Y points down. */
+export function ringDrag(from: { x: number; y: number }, to: { x: number; y: number }): number {
+  return wrapDegrees((Math.atan2(from.y, from.x) - Math.atan2(to.y, to.x)) * TO_DEG);
+}
+
+/** The same angle, above -180 and up to 180. */
+export function wrapDegrees(value: number): number {
+  const wrapped = value - 360 * Math.ceil((value - 180) / 360);
+  // Adding 0 turns -0 into 0.
+  return wrapped + 0;
+}
+
+/** Keeps an angle in its range. A range of a full circle goes around; any other stops at its ends. */
+export function fitAngle(value: number, { min, max }: TrackballRange): number {
+  if (max - min < 360) return Math.max(min, Math.min(max, value));
+  if (value >= min && value <= max) return value;
+  return value - 360 * Math.floor((value - min) / 360);
+}
+
+/** The angle as its control stores it: in its range, on its step. */
+export function snapAngle(value: number, range: TrackballRange): number {
+  return roundValue(fitAngle(value, range), range.step, range.min, range.max) + 0;
+}
+
+const CIRCLE_STEPS = 72;
+
+/** Great circles of the scene's ball: the equator, and the two through its poles. */
+export const BALL_CIRCLES: readonly ((angle: number) => BallPoint)[] = [
+  angle => ({ x: Math.sin(angle), y: 0, z: Math.cos(angle) }),
+  angle => ({ x: 0, y: Math.sin(angle), z: Math.cos(angle) }),
+  angle => ({ x: Math.sin(angle), y: Math.cos(angle), z: 0 }),
+];
+
+/** A great circle as two SVG paths: the half that faces the viewer, and the half behind the ball. */
+export function circlePaths(circle: (angle: number) => BallPoint, pose: TrackballPose, radius: number): { front: string; back: string } {
+  const paths = { front: '', back: '' };
+  let last: BallPoint | undefined;
+  let side: 'front' | 'back' | undefined;
+  const at = (point: BallPoint) => `${(point.x * radius).toFixed(2)} ${(-point.y * radius).toFixed(2)}`;
+  for (let index = 0; index <= CIRCLE_STEPS; index++) {
+    const point = projectToBall(circle(index / CIRCLE_STEPS * 2 * Math.PI), pose);
+    const next = point.z >= 0 ? 'front' : 'back';
+    // Where the circle goes behind the ball, both halves meet at the last point.
+    if (next !== side) paths[next] += `M${at(last ?? point)}`;
+    paths[next] += `L${at(point)}`;
+    side = next;
+    last = point;
+  }
+  return paths;
+}

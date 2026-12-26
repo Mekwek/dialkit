@@ -418,10 +418,10 @@ type DialValue = number | boolean | string | string[] | SpringConfig | EasingCon
  * Folder keys that configure the folder instead of adding a control:
  * `_collapsed`, `_fields`, `_reset`, `_hints` (a sentence per child key),
  * `_labels` (the text a child's row shows in place of its key's own words),
- * `_row` and `_inlineLabels` (see {@link RowConfig}), and `_pad` (see
- * {@link PadGroupConfig}).
+ * `_row` and `_inlineLabels` (see {@link RowConfig}), `_pad` (see
+ * {@link PadGroupConfig}), and `_trackball` (see {@link TrackballConfig}).
  */
-declare const FOLDER_META_KEYS: readonly ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad"];
+declare const FOLDER_META_KEYS: readonly ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad", "_trackball"];
 /**
  * A row: set `_row: true` on a folder with two controls. The folder shows
  * no header; its two controls sit side by side, each with its label above
@@ -456,6 +456,13 @@ type FieldsConfig = {
      */
     trim?: boolean;
 };
+/**
+ * A trackball: set `_trackball: true` (or these options) on a folder of two
+ * or three angles in degrees, in the order turn, tilt, roll. The folder shows
+ * a small ball that turns with the view, with the numbers beside it. Each
+ * value keeps its own path.
+ */
+type TrackballConfig = FieldsConfig;
 type FolderMetaKey = (typeof FOLDER_META_KEYS)[number];
 /**
  * A slider: `[default, min, max, step?, unit?]`. The unit shows after the
@@ -521,9 +528,9 @@ type ControlMeta = {
     reset?: boolean;
     /** Folder only: `_fields` (`true` or {@link FieldsConfig}) shows its numbers as one row of fields. */
     fields?: boolean;
-    /** Fields only: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
+    /** Fields and trackball: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
     decimals?: number;
-    /** Fields only: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
+    /** Fields and trackball: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
     trim?: boolean;
     /** Folder only: `_row` shows the folder's two controls side by side. See {@link RowConfig}. */
     row?: RowConfig;
@@ -531,6 +538,8 @@ type ControlMeta = {
     inlineLabels?: InlineLabelsConfig;
     /** Folder only: `_pad` shows the folder's first two numbers as one pad. See {@link PadGroupConfig}. */
     padGroup?: PadGroupConfig;
+    /** Folder only: `_trackball` shows its angles as a ball with fields. See {@link TrackballConfig}. */
+    trackball?: boolean;
     options?: SelectOption[];
     display?: SelectConfig['display'];
     hideLabel?: boolean;
@@ -1903,6 +1912,38 @@ type DialPadProps = Omit<DialPadConfig, 'type'> & {
 
 declare function DialPad(props: DialPadProps): react_jsx_runtime.JSX.Element;
 
+type FieldsProps = {
+    label: string;
+    /** A `_fields` folder's children: two to four sliders and an optional toggle, the lock. */
+    controls: ControlMeta[];
+    values: Record<string, DialValue>;
+    /** The panel's default values, which the row's reset puts back. */
+    defaults: Record<string, DialValue>;
+    /** Receives every path that changed, so a locked edit is saved as one update. */
+    onChange: (values: Record<string, DialValue>) => void;
+    /** A short sentence shown while H is held over the row. */
+    hint?: string;
+    /**
+     * Most decimals a field shows at rest. The value keeps its precision:
+     * only the display rounds, and typing starts from the exact value.
+     */
+    decimals?: number;
+    /** Shows each value without trailing zeros: "1" for 1.00, "1.5" for 1.50. */
+    trim?: boolean;
+    /** Shows each number's unit after it, such as "45°". */
+    units?: boolean;
+    /** How far one pixel of a label drag, or one arrow key press, moves a value. Defaults to its step. */
+    nudge?: number;
+};
+
+/**
+ * A `_trackball` folder's children: two or three angles in degrees, in the
+ * order turn, tilt, roll. Without the third, the ball has no ring.
+ */
+type TrackballProps = FieldsProps;
+
+declare function Trackball(props: TrackballProps): react_jsx_runtime.JSX.Element;
+
 type AnchorControlProps = {
     label: string;
     /** `null`: no cell is picked, and a click on any cell picks it. */
@@ -2348,4 +2389,4 @@ declare function HintTip({ always }: {
  */
 declare function HintTooltip(): null;
 
-export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorControlProps, type AnchorValue, BASE_VERSION, type BackgroundConfig, BackgroundControl, type BackgroundControlProps, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialToolbarPlace, type DialToolbarSlot, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, type FieldsConfig, Folder, type FolderMode, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, HintStore, HintTip, HintTooltip, type ImageConfig, ImageControl, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, LayerListControl, type LayerListControlProps, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureButton, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureListControlProps, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, Section, type SectionProps, type SectionRow, type SelectAddConfig, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, ShortcutsMenu, type SingleSelectConfig, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipMeta, type TimelineClipTrackMeta, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelineMeta, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, TimelineStore, type TimelineTransport, Toggle, type TransitionConfig, TransitionControl, TransitionCopyMenu, type TransitionCopyMenuProps, type TransitionHost, type TransitionMode, type TransitionPreset, type UseDialOptions, type UseDialTimelineOptions, type UserChange, type UserChangeListener, VersionActions, type VersionActionsProps, VersionGallery, type VersionGridHandle, VersionPictures, type VersionPicturesGridOptions, type VersionPicturesProps, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, backgroundGradientCss, backgroundMediaCss, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatClock, formatGizmoAngle, getActivePictureFamily, getBackgroundHost, getPictureHost, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, layerAction, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizeLayersValue, normalizePictureFamilies, normalizePicturesValue, observeScrollEdges, openVersionPicturesGrid, paintBackgroundPreview, paintGradient, parseLayerAction, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setPictureHost, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, useDialKit, useDialKitController, useDialTimeline, versionOfPicture, versionPictureId, withVisibility };
+export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorControlProps, type AnchorValue, BASE_VERSION, type BackgroundConfig, BackgroundControl, type BackgroundControlProps, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialToolbarPlace, type DialToolbarSlot, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, type FieldsConfig, Folder, type FolderMode, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, HintStore, HintTip, HintTooltip, type ImageConfig, ImageControl, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, LayerListControl, type LayerListControlProps, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureButton, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureListControlProps, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, Section, type SectionProps, type SectionRow, type SelectAddConfig, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, ShortcutsMenu, type SingleSelectConfig, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipMeta, type TimelineClipTrackMeta, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelineMeta, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, TimelineStore, type TimelineTransport, Toggle, Trackball, type TrackballConfig, type TrackballProps, type TransitionConfig, TransitionControl, TransitionCopyMenu, type TransitionCopyMenuProps, type TransitionHost, type TransitionMode, type TransitionPreset, type UseDialOptions, type UseDialTimelineOptions, type UserChange, type UserChangeListener, VersionActions, type VersionActionsProps, VersionGallery, type VersionGridHandle, VersionPictures, type VersionPicturesGridOptions, type VersionPicturesProps, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, backgroundGradientCss, backgroundMediaCss, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatClock, formatGizmoAngle, getActivePictureFamily, getBackgroundHost, getPictureHost, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, layerAction, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizeLayersValue, normalizePictureFamilies, normalizePicturesValue, observeScrollEdges, openVersionPicturesGrid, paintBackgroundPreview, paintGradient, parseLayerAction, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setPictureHost, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, useDialKit, useDialKitController, useDialTimeline, versionOfPicture, versionPictureId, withVisibility };

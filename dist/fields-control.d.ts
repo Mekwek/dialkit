@@ -1,4 +1,4 @@
-import { C as ControlMeta, D as DialValue } from './DialStore-DQWE8X13.js';
+import { C as ControlMeta, D as DialValue } from './DialStore-B5Hzx_dV.js';
 import './dial-pad.js';
 import './anchor.js';
 import './pictures.js';
@@ -22,6 +22,10 @@ type FieldsProps = {
     decimals?: number;
     /** Shows each value without trailing zeros: "1" for 1.00, "1.5" for 1.50. */
     trim?: boolean;
+    /** Shows each number's unit after it, such as "45°". */
+    units?: boolean;
+    /** How far one pixel of a label drag, or one arrow key press, moves a value. Defaults to its step. */
+    nudge?: number;
 };
 type FieldRange = {
     min: number;

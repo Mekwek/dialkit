@@ -119,10 +119,10 @@ export type DialValue = number | boolean | string | string[] | SpringConfig | Ea
  * Folder keys that configure the folder instead of adding a control:
  * `_collapsed`, `_fields`, `_reset`, `_hints` (a sentence per child key),
  * `_labels` (the text a child's row shows in place of its key's own words),
- * `_row` and `_inlineLabels` (see {@link RowConfig}), and `_pad` (see
- * {@link PadGroupConfig}).
+ * `_row` and `_inlineLabels` (see {@link RowConfig}), `_pad` (see
+ * {@link PadGroupConfig}), and `_trackball` (see {@link TrackballConfig}).
  */
-const FOLDER_META_KEYS = ['_collapsed', '_fields', '_reset', '_hints', '_labels', '_row', '_inlineLabels', '_pad'] as const;
+const FOLDER_META_KEYS = ['_collapsed', '_fields', '_reset', '_hints', '_labels', '_row', '_inlineLabels', '_pad', '_trackball'] as const;
 
 /**
  * A row: set `_row: true` on a folder with two controls. The folder shows
@@ -167,6 +167,14 @@ export type FieldsConfig = {
    */
   trim?: boolean;
 };
+
+/**
+ * A trackball: set `_trackball: true` (or these options) on a folder of two
+ * or three angles in degrees, in the order turn, tilt, roll. The folder shows
+ * a small ball that turns with the view, with the numbers beside it. Each
+ * value keeps its own path.
+ */
+export type TrackballConfig = FieldsConfig;
 
 function fieldsConfigOf(value: unknown): FieldsConfig | undefined {
   if (value === true) return {};
@@ -313,9 +321,9 @@ export type ControlMeta = {
   reset?: boolean;
   /** Folder only: `_fields` (`true` or {@link FieldsConfig}) shows its numbers as one row of fields. */
   fields?: boolean;
-  /** Fields only: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
+  /** Fields and trackball: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
   decimals?: number;
-  /** Fields only: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
+  /** Fields and trackball: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
   trim?: boolean;
   /** Folder only: `_row` shows the folder's two controls side by side. See {@link RowConfig}. */
   row?: RowConfig;
@@ -323,6 +331,8 @@ export type ControlMeta = {
   inlineLabels?: InlineLabelsConfig;
   /** Folder only: `_pad` shows the folder's first two numbers as one pad. See {@link PadGroupConfig}. */
   padGroup?: PadGroupConfig;
+  /** Folder only: `_trackball` shows its angles as a ball with fields. See {@link TrackballConfig}. */
+  trackball?: boolean;
   options?: SelectOption[];
   display?: SelectConfig['display'];
   hideLabel?: boolean;
@@ -722,6 +732,15 @@ function canShowFields(children: ControlMeta[]): boolean {
   const axes = children.filter(child => child.type === 'slider').length;
   const locks = children.filter(child => child.type === 'toggle').length;
   return axes >= 2 && axes <= 4 && locks <= 1 && axes + locks === children.length;
+}
+
+function canShowTrackball(children: ControlMeta[]): boolean {
+  return children.length >= 2 && children.length <= 3 && children.every(child => child.type === 'slider');
+}
+
+function applyFieldFormat(control: ControlMeta, { decimals, trim }: FieldsConfig) {
+  if (typeof decimals === 'number' && Number.isFinite(decimals)) control.decimals = decimals;
+  if (trim === true) control.trim = true;
 }
 
 export function isLeafConfigValue(value: unknown): boolean {
@@ -2306,12 +2325,20 @@ class DialStoreClass {
             const inlineLabels = inlineLabelsOf(folderConfig._inlineLabels);
             if (inlineLabels) control.inlineLabels = inlineLabels;
           }
+          const trackball = fieldsConfigOf(folderConfig._trackball);
+          if (trackball) {
+            if (canShowTrackball(children)) {
+              control.trackball = true;
+              applyFieldFormat(control, trackball);
+            } else {
+              console.warn(`[dialkit] "${path}" sets _trackball but needs two or three numbers and nothing else; showing it as a folder.`);
+            }
+          }
           const fields = fieldsConfigOf(folderConfig._fields);
           if (fields) {
             if (canShowFields(children)) {
               control.fields = true;
-              if (typeof fields.decimals === 'number' && Number.isFinite(fields.decimals)) control.decimals = fields.decimals;
-              if (fields.trim === true) control.trim = true;
+              applyFieldFormat(control, fields);
             } else {
               console.warn(`[dialkit] "${path}" sets _fields but needs two to four numbers and at most one boolean; showing it as a folder.`);
             }

@@ -148,6 +148,25 @@ const config = {
 } satisfies DialConfig;
 ```
 
+### Trackball
+
+```ts
+const config = {
+  angle: {
+    _trackball: { decimals: 1, trim: true },
+    turn: [0, -180, 180, 0.01, "°"],
+    tilt: [0, -90, 90, 0.01, "°"],
+    roll: [0, -180, 180, 0.01, "°"],
+  },
+} satisfies DialConfig;
+```
+
+Set `_trackball` on a folder of two or three angles, in the order turn, tilt, roll, to show a small ball beside their fields. The names of the keys are free, and each number keeps its own path. `turn` is the camera's compass angle around the scene, `tilt` how far above it the camera is, and `roll` how far the picture turns counterclockwise. `_trackball: true` uses the defaults; an object takes `decimals` and `trim`, as `_fields` does. The React package draws the ball; the others show a plain folder. Any other folder ignores `_trackball` and logs a warning.
+
+Drag the ball to turn and tilt; its surface follows the pointer. Drag the ring to roll. Hold Shift to lock the ball to one direction, or to snap the ring to 15 degrees. Escape cancels the drag, and a double-click resets the ball or the ring. Arrow keys move by one degree, or ten with Shift. An angle with a full circle of range goes around; any other stops at its ends.
+
+`--dial-trackball-size`, `--dial-trackball-dot`, `--dial-trackball-line` and `--dial-trackball-back` set the size of the square, the dots and the lines, and how strong the lines behind the ball show.
+
 ### Anchors
 
 ```ts

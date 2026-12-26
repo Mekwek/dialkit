@@ -50,6 +50,7 @@ __export(index_exports, {
   TextControl: () => TextControl,
   TimelineStore: () => TimelineStore,
   Toggle: () => Toggle,
+  Trackball: () => Trackball,
   TransitionControl: () => TransitionControl,
   TransitionCopyMenu: () => TransitionCopyMenu,
   VersionActions: () => VersionActions,
@@ -1046,7 +1047,7 @@ function backgroundMediaCss(media, display) {
 }
 
 // src/store/DialStore.ts
-var FOLDER_META_KEYS = ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad"];
+var FOLDER_META_KEYS = ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad", "_trackball"];
 function padGroupConfigOf(value) {
   if (value === true) return {};
   if (typeof value === "object" && value !== null && !Array.isArray(value)) return value;
@@ -1151,6 +1152,13 @@ function canShowFields(children) {
   const axes = children.filter((child) => child.type === "slider").length;
   const locks = children.filter((child) => child.type === "toggle").length;
   return axes >= 2 && axes <= 4 && locks <= 1 && axes + locks === children.length;
+}
+function canShowTrackball(children) {
+  return children.length >= 2 && children.length <= 3 && children.every((child) => child.type === "slider");
+}
+function applyFieldFormat(control, { decimals, trim }) {
+  if (typeof decimals === "number" && Number.isFinite(decimals)) control.decimals = decimals;
+  if (trim === true) control.trim = true;
 }
 function isLeafConfigValue(value) {
   return Array.isArray(value) && value.length <= 5 && typeof value[0] === "number" || typeof value === "number" || typeof value === "boolean" || typeof value === "string" || isSpringConfigValue(value) || isEasingConfigValue(value) || isActionConfigValue(value) || isSelectConfigValue(value) || isColorConfigValue(value) || isImageConfigValue(value) || isTextConfigValue(value) || isPadConfigValue(value) || isBackgroundConfigValue(value) || isAnchorConfigValue(value) || isLayersConfigValue(value) || isPicturesConfigValue(value);
@@ -2443,12 +2451,20 @@ var DialStoreClass = class {
             const inlineLabels = inlineLabelsOf(folderConfig._inlineLabels);
             if (inlineLabels) control.inlineLabels = inlineLabels;
           }
+          const trackball = fieldsConfigOf(folderConfig._trackball);
+          if (trackball) {
+            if (canShowTrackball(children)) {
+              control.trackball = true;
+              applyFieldFormat(control, trackball);
+            } else {
+              console.warn(`[dialkit] "${path}" sets _trackball but needs two or three numbers and nothing else; showing it as a folder.`);
+            }
+          }
           const fields = fieldsConfigOf(folderConfig._fields);
           if (fields) {
             if (canShowFields(children)) {
               control.fields = true;
-              if (typeof fields.decimals === "number" && Number.isFinite(fields.decimals)) control.decimals = fields.decimals;
-              if (fields.trim === true) control.trim = true;
+              applyFieldFormat(control, fields);
             } else {
               console.warn(`[dialkit] "${path}" sets _fields but needs two to four numbers and at most one boolean; showing it as a folder.`);
             }
@@ -2792,7 +2808,7 @@ function useDialKitController(name, config, options) {
 }
 
 // src/components/DialRoot.tsx
-var import_react37 = require("react");
+var import_react38 = require("react");
 var import_react_dom3 = require("react-dom");
 
 // src/store/TimelineStore.ts
@@ -4046,8 +4062,8 @@ function Folder({ title, children, open, defaultOpen = true, isRoot = false, inl
 }
 
 // src/components/Panel.tsx
-var import_react33 = require("react");
-var import_react34 = require("motion/react");
+var import_react34 = require("react");
+var import_react35 = require("motion/react");
 
 // src/copy-instruction.ts
 function buildCopyInstruction(hookName, panelName, values) {
@@ -4081,8 +4097,8 @@ Apply these values as the new defaults in the ${hookName} call.`;
 }
 
 // src/components/ControlRenderer.tsx
-var import_react27 = require("react");
-var import_react28 = require("motion/react");
+var import_react28 = require("react");
+var import_react29 = require("motion/react");
 
 // src/control-presence.ts
 function mergeControls(rendered, controls) {
@@ -8116,11 +8132,660 @@ function PadGroup({ panelId, control, values }) {
   );
 }
 
-// src/components/AnchorControl.tsx
+// src/components/Trackball.tsx
 var import_react22 = require("react");
 
-// src/anchor-control.ts
+// src/fields-control.ts
+function scaleFields(ranges, values, index, next) {
+  const base = values.map((value, i) => Math.max(ranges[i].min, Math.min(ranges[i].max, value)));
+  const from = base[index];
+  const ratio = from !== 0;
+  let low = -Infinity;
+  let high = Infinity;
+  ranges.forEach(({ min, max }, i) => {
+    const value = base[i];
+    if (!ratio) {
+      low = Math.max(low, min - value);
+      high = Math.min(high, max - value);
+    } else if (value !== 0) {
+      low = Math.max(low, Math.min(min / value, max / value));
+      high = Math.min(high, Math.max(min / value, max / value));
+    }
+  });
+  const amount = Math.max(low, Math.min(high, ratio ? next / from : next - from));
+  return base.map((value, i) => {
+    const { min, max, step } = ranges[i];
+    return roundValue(ratio ? value * amount : value + amount, step, min, max);
+  });
+}
+function createFieldLock() {
+  let anchor;
+  return {
+    /** Every field's value after moving field `index` to `next`. */
+    change(ranges, current2, index, next) {
+      if (!anchor || anchor.index !== index || anchor.written.some((value, i) => value !== current2[i])) {
+        anchor = { index, base: current2, written: current2 };
+      }
+      anchor.written = scaleFields(ranges, anchor.base, index, next);
+      return anchor.written;
+    },
+    /**
+     * Ends a scrub or a committed edit. A field that started at 0 moved the
+     * others by an amount, not a ratio, so its next edit starts again from
+     * the values it reached.
+     */
+    settle() {
+      if (anchor && anchor.base[anchor.index] === 0) anchor = void 0;
+    },
+    reset() {
+      anchor = void 0;
+    }
+  };
+}
+function fieldText(value, { min, max, step }, decimals, trim = false) {
+  const own = decimalsForStep(step, min, max);
+  const capped = decimals !== void 0 && decimals < own;
+  let text = value.toFixed(capped ? Math.max(0, Math.floor(decimals)) : own);
+  if (trim && text.includes(".")) text = text.replace(/0+$/, "").replace(/\.$/, "");
+  if (!capped && !trim) return text;
+  return Number(text) === 0 ? text.replace("-", "") : text;
+}
+function resetFields(controls, values, defaults) {
+  const updates = {};
+  for (const { path } of controls) {
+    if (path in defaults && values[path] !== defaults[path]) updates[path] = defaults[path];
+  }
+  return updates;
+}
 function element6(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text) el.textContent = text;
+  if (tag === "button") el.type = "button";
+  return el;
+}
+function strokeIcon(paths) {
+  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg2.setAttribute("viewBox", "0 0 24 24");
+  svg2.setAttribute("fill", "none");
+  svg2.setAttribute("stroke", "currentColor");
+  svg2.setAttribute("stroke-width", "2");
+  svg2.setAttribute("stroke-linecap", "round");
+  svg2.setAttribute("stroke-linejoin", "round");
+  svg2.setAttribute("aria-hidden", "true");
+  for (const d of paths) {
+    const path = document.createElementNS(svg2.namespaceURI, "path");
+    path.setAttribute("d", d);
+    svg2.append(path);
+  }
+  return svg2;
+}
+function rangeOf(control) {
+  return { min: control.min ?? 0, max: control.max ?? 1, step: control.step ?? 0.01 };
+}
+function mountFields(host, initial) {
+  let props = initial;
+  let values = props.values;
+  let signature = "";
+  const fieldLock = createFieldLock();
+  let scrub;
+  let fields = [];
+  const root = element6("div", "dialkit-fields");
+  root.setAttribute("role", "group");
+  const caption = element6("div", "dialkit-fields-caption");
+  const label = element6("span", "dialkit-fields-label");
+  const reset = element6("button", "dialkit-fields-reset");
+  reset.append(strokeIcon(ICON_RESET));
+  const lock = element6("button", "dialkit-fields-lock");
+  lock.append(strokeIcon(ICON_LINK));
+  caption.append(label, reset);
+  const row = element6("div", "dialkit-fields-row");
+  root.append(caption, row);
+  host.append(root);
+  const axes = () => props.controls.filter((control) => control.type === "slider");
+  const lockControl = () => props.controls.find((control) => control.type === "toggle");
+  const locked = () => {
+    const control = lockControl();
+    return control ? values[control.path] === true : false;
+  };
+  const read = (control) => {
+    const value = values[control.path];
+    return typeof value === "number" ? value : rangeOf(control).min;
+  };
+  const format = (control) => fieldText(read(control), rangeOf(control), void 0, props.trim);
+  const display = (control) => fieldText(read(control), rangeOf(control), props.decimals, props.trim);
+  function emit(updates) {
+    if (Object.keys(updates).length === 0) return;
+    values = { ...values, ...updates };
+    render();
+    props.onChange(updates);
+  }
+  function change(index, next) {
+    const controls = axes();
+    const ranges = controls.map(rangeOf);
+    const current2 = controls.map(read);
+    let result;
+    if (locked()) {
+      result = fieldLock.change(ranges, current2, index, next);
+    } else {
+      const { min, max, step } = ranges[index];
+      result = current2.map((value, i) => i === index ? roundValue(next, step, min, max) : value);
+    }
+    const updates = {};
+    controls.forEach((control, i) => {
+      if (result[i] !== current2[i]) updates[control.path] = result[i];
+    });
+    emit(updates);
+    return result[index];
+  }
+  function commit(index, next) {
+    change(index, next);
+    fieldLock.settle();
+  }
+  function endScrub() {
+    const id = scrub?.id;
+    if (scrub?.moved) fieldLock.settle();
+    scrub = void 0;
+    fields.forEach(({ field: field2, axis }) => {
+      delete field2.dataset.scrubbing;
+      if (id !== void 0 && axis.hasPointerCapture(id)) axis.releasePointerCapture(id);
+    });
+  }
+  function createField(index) {
+    const field2 = element6("div", "dialkit-fields-field");
+    const axis = element6("span", "dialkit-fields-axis");
+    axis.setAttribute("aria-hidden", "true");
+    const value = element6("button", "dialkit-fields-value");
+    field2.append(axis, value);
+    const state3 = { field: field2, axis, value };
+    const control = () => axes()[index];
+    let scrubbed = false;
+    const finish = (apply) => {
+      const input = state3.input;
+      if (!input) return;
+      state3.input = void 0;
+      const text = input.value.trim();
+      const number2 = text === "" ? NaN : Number(text);
+      if (apply && text !== format(control()) && Number.isFinite(number2)) commit(index, number2);
+      input.replaceWith(value);
+      render();
+    };
+    value.addEventListener("click", () => {
+      if (state3.input) return;
+      const input = element6("input", "dialkit-fields-input");
+      input.type = "text";
+      input.inputMode = "decimal";
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.setAttribute("aria-label", `${props.label} ${control().label}`);
+      input.value = input.defaultValue = format(control());
+      input.addEventListener("blur", () => finish(true));
+      input.addEventListener("keydown", (event) => {
+        event.stopPropagation();
+        if (event.key === "Enter" || event.key === "Escape") {
+          event.preventDefault();
+          finish(event.key === "Enter");
+          return;
+        }
+        if (event.altKey || event.metaKey || event.ctrlKey || !["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(event.key)) return;
+        event.preventDefault();
+        const { min, max, step } = rangeOf(control());
+        const draft = input.value.trim() === "" ? NaN : Number(input.value);
+        const next = sliderKeyValue(event.key, Number.isFinite(draft) ? draft : read(control()), min, max, props.nudge ?? step, event.shiftKey);
+        if (next !== void 0) commit(index, next);
+        input.value = input.defaultValue = format(control());
+        input.select();
+      });
+      state3.input = input;
+      value.replaceWith(input);
+      input.focus();
+      input.select();
+    });
+    axis.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || scrub) return;
+      event.preventDefault();
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && root.contains(active)) active.blur();
+      const current2 = read(control());
+      scrub = { id: event.pointerId, index, x: event.clientX, value: current2, applied: current2, moved: false };
+      scrubbed = false;
+      axis.setPointerCapture(event.pointerId);
+    });
+    axis.addEventListener("pointermove", (event) => {
+      if (!scrub || event.pointerId !== scrub.id) return;
+      const dx = event.clientX - scrub.x;
+      if (!scrub.moved && Math.abs(dx) < 3) return;
+      scrub.moved = true;
+      scrubbed = true;
+      field2.dataset.scrubbing = "true";
+      scrub.x = event.clientX;
+      const { min, max, step } = rangeOf(control());
+      const target = Math.max(min, Math.min(max, scrub.value + dx * (props.nudge ?? step) * (event.shiftKey ? 10 : 1)));
+      scrub.applied = change(index, target);
+      scrub.value = Math.abs(scrub.applied - target) > step / 2 ? scrub.applied : target;
+    });
+    axis.addEventListener("pointerup", (event) => {
+      if (event.pointerId === scrub?.id) endScrub();
+    });
+    axis.addEventListener("pointercancel", (event) => {
+      if (event.pointerId === scrub?.id) endScrub();
+    });
+    axis.addEventListener("lostpointercapture", (event) => {
+      if (event.pointerId === scrub?.id) endScrub();
+    });
+    axis.addEventListener("click", (event) => {
+      if (scrubbed) event.preventDefault();
+      scrubbed = false;
+    });
+    row.append(field2);
+    return state3;
+  }
+  reset.addEventListener("click", () => {
+    fieldLock.reset();
+    emit(resetFields(props.controls, values, props.defaults));
+  });
+  lock.addEventListener("click", () => {
+    const control = lockControl();
+    if (!control) return;
+    fieldLock.reset();
+    emit({ [control.path]: !locked() });
+  });
+  function build() {
+    const next = axes().map((control) => control.path).join("\n");
+    if (next === signature) return;
+    signature = next;
+    endScrub();
+    fieldLock.reset();
+    fields.forEach(({ field: field2 }) => {
+      setHint(field2, void 0);
+      field2.remove();
+    });
+    fields = axes().map((_, index) => createField(index));
+  }
+  function render() {
+    root.setAttribute("aria-label", props.label);
+    setHint(root, props.hint);
+    label.textContent = props.label;
+    reset.setAttribute("aria-label", `Reset ${props.label}`);
+    if (Object.keys(resetFields(props.controls, values, props.defaults)).length > 0) {
+      reset.dataset.changed = "true";
+    } else {
+      if (document.activeElement === reset) fields[0]?.value.focus();
+      delete reset.dataset.changed;
+    }
+    const lockMeta = lockControl();
+    if (lockMeta) {
+      if (lock.parentNode !== caption) caption.append(lock);
+      lock.setAttribute("aria-label", `${lockMeta.label} ${props.label}`);
+      lock.setAttribute("aria-pressed", String(locked()));
+    } else {
+      lock.remove();
+    }
+    axes().forEach((control, index) => {
+      const { field: field2, axis, value, input } = fields[index];
+      const text = format(control);
+      const shown = display(control) + (props.units && control.unit ? control.unit : "");
+      axis.textContent = control.label;
+      setHint(field2, control.hint);
+      value.textContent = shown;
+      value.setAttribute("aria-label", `${props.label} ${control.label}: ${shown}`);
+      if (input && input.value === input.defaultValue && input.value !== text) {
+        input.value = input.defaultValue = text;
+        if (document.activeElement === input) input.select();
+      }
+    });
+  }
+  build();
+  render();
+  return {
+    update(next) {
+      props = next;
+      values = next.values;
+      build();
+      const scrubbed = scrub && axes()[scrub.index];
+      if (scrub && scrubbed && read(scrubbed) !== scrub.applied) {
+        scrub.value = scrub.applied = read(scrubbed);
+      }
+      render();
+    },
+    destroy() {
+      endScrub();
+      fields.forEach(({ field: field2 }) => setHint(field2, void 0));
+      setHint(root, void 0);
+      root.remove();
+    }
+  };
+}
+
+// src/trackball.ts
+var TO_RAD = Math.PI / 180;
+var TO_DEG = 180 / Math.PI;
+function projectToBall(point, pose) {
+  const turn = pose.turn * TO_RAD;
+  const tilt = pose.tilt * TO_RAD;
+  const roll = pose.roll * TO_RAD;
+  const x = point.x * Math.cos(turn) - point.z * Math.sin(turn);
+  const depth = point.x * Math.sin(turn) + point.z * Math.cos(turn);
+  const y = point.y * Math.cos(tilt) - depth * Math.sin(tilt);
+  const z = point.y * Math.sin(tilt) + depth * Math.cos(tilt);
+  return {
+    x: x * Math.cos(roll) - y * Math.sin(roll),
+    y: x * Math.sin(roll) + y * Math.cos(roll),
+    z
+  };
+}
+function ballDrag(dx, dy, roll) {
+  const angle = roll * TO_RAD;
+  const along = dx * Math.cos(angle) - dy * Math.sin(angle);
+  const across = dx * Math.sin(angle) + dy * Math.cos(angle);
+  return { turn: -along * TO_DEG, tilt: across * TO_DEG };
+}
+function ringDrag(from, to) {
+  return wrapDegrees((Math.atan2(from.y, from.x) - Math.atan2(to.y, to.x)) * TO_DEG);
+}
+function wrapDegrees(value) {
+  const wrapped = value - 360 * Math.ceil((value - 180) / 360);
+  return wrapped + 0;
+}
+function fitAngle(value, { min, max }) {
+  if (max - min < 360) return Math.max(min, Math.min(max, value));
+  if (value >= min && value <= max) return value;
+  return value - 360 * Math.floor((value - min) / 360);
+}
+function snapAngle(value, range) {
+  return roundValue(fitAngle(value, range), range.step, range.min, range.max) + 0;
+}
+var CIRCLE_STEPS = 72;
+var BALL_CIRCLES = [
+  (angle) => ({ x: Math.sin(angle), y: 0, z: Math.cos(angle) }),
+  (angle) => ({ x: 0, y: Math.sin(angle), z: Math.cos(angle) }),
+  (angle) => ({ x: Math.sin(angle), y: Math.cos(angle), z: 0 })
+];
+function circlePaths(circle, pose, radius) {
+  const paths = { front: "", back: "" };
+  let last;
+  let side;
+  const at = (point) => `${(point.x * radius).toFixed(2)} ${(-point.y * radius).toFixed(2)}`;
+  for (let index = 0; index <= CIRCLE_STEPS; index++) {
+    const point = projectToBall(circle(index / CIRCLE_STEPS * 2 * Math.PI), pose);
+    const next = point.z >= 0 ? "front" : "back";
+    if (next !== side) paths[next] += `M${at(last ?? point)}`;
+    paths[next] += `L${at(point)}`;
+    side = next;
+    last = point;
+  }
+  return paths;
+}
+
+// src/trackball-control.ts
+var AXES = ["turn", "tilt", "roll"];
+var BALL_RADIUS = 34;
+var RING_RADIUS = 44;
+var KEY_STEP = 1;
+var RING_SNAP = 15;
+var DRAG_START = 3;
+var SVG = "http://www.w3.org/2000/svg";
+var nextId3 = 0;
+function svgElement(tag, className, attributes = {}) {
+  const el = document.createElementNS(SVG, tag);
+  el.setAttribute("class", className);
+  for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, String(value));
+  return el;
+}
+function mountTrackball(host, initial) {
+  let props = initial;
+  let values = props.values;
+  let drag;
+  const fieldProps = () => ({ ...props, values, units: true, nudge: KEY_STEP, onChange: emit });
+  const root = document.createElement("div");
+  root.className = "dialkit-trackball";
+  const fields = mountFields(root, fieldProps());
+  const surface = document.createElement("div");
+  surface.className = "dialkit-trackball-surface";
+  const help = document.createElement("span");
+  help.className = "dialkit-pad-instructions";
+  help.id = `dialkit-trackball-help-${++nextId3}`;
+  help.textContent = "Arrow keys turn and tilt by one degree. Shift moves by ten. Home resets the angles. Hold Shift while dragging to lock a direction.";
+  const svg2 = svgElement("svg", "dialkit-trackball-view", { viewBox: "-50 -50 100 100" });
+  const ring = svgElement("g", "dialkit-trackball-ring", { tabindex: 0, role: "slider" });
+  const knob = svgElement("circle", "dialkit-trackball-knob", { r: 4 });
+  ring.append(
+    svgElement("circle", "dialkit-trackball-ring-line", { r: RING_RADIUS }),
+    svgElement("path", "dialkit-trackball-tick", { d: `M0 ${-RING_RADIUS - 3}V${-RING_RADIUS + 3}` }),
+    knob,
+    svgElement("circle", "dialkit-trackball-ring-hit", { r: RING_RADIUS })
+  );
+  const ball = svgElement("g", "dialkit-trackball-ball", { tabindex: 0, role: "group", "aria-describedby": help.id });
+  const circles = BALL_CIRCLES.map((circle) => ({
+    circle,
+    back: svgElement("path", "dialkit-trackball-line dialkit-trackball-back"),
+    front: svgElement("path", "dialkit-trackball-line")
+  }));
+  const point = svgElement("circle", "dialkit-trackball-point", { r: 4 });
+  ball.append(
+    svgElement("circle", "dialkit-trackball-fill", { r: BALL_RADIUS }),
+    ...circles.map(({ back }) => back),
+    ...circles.map(({ front }) => front),
+    point
+  );
+  svg2.append(ring, ball);
+  surface.append(svg2, help);
+  root.append(surface);
+  host.append(root);
+  const control = (axis) => props.controls.filter((child) => child.type === "slider")[AXES.indexOf(axis)];
+  const rangeOf2 = ({ min = -180, max = 180, step = 1 }) => ({ min, max, step });
+  function read(source) {
+    const pose = { turn: 0, tilt: 0, roll: 0 };
+    for (const axis of AXES) {
+      const meta = control(axis);
+      const value = meta && source[meta.path];
+      if (typeof value === "number") pose[axis] = value;
+    }
+    return pose;
+  }
+  function emit(updates) {
+    values = { ...values, ...updates };
+    render();
+    props.onChange(updates);
+  }
+  function commit(pose) {
+    const current2 = read(values);
+    const reached = { ...current2 };
+    const updates = {};
+    for (const axis of AXES) {
+      const meta = control(axis);
+      if (!meta || pose[axis] === current2[axis]) continue;
+      reached[axis] = snapAngle(pose[axis], rangeOf2(meta));
+      if (reached[axis] !== current2[axis]) updates[meta.path] = reached[axis];
+    }
+    if (Object.keys(updates).length > 0) {
+      if (drag) drag.applied = reached;
+      emit(updates);
+      fields.update(fieldProps());
+    }
+    return reached;
+  }
+  function resetAxes(...axes) {
+    const defaults = read(props.defaults);
+    const pose = read(values);
+    for (const axis of axes) pose[axis] = defaults[axis];
+    commit(pose);
+  }
+  function render() {
+    const pose = read(values);
+    for (const { circle, front: front2, back } of circles) {
+      const paths = circlePaths(circle, pose, BALL_RADIUS);
+      front2.setAttribute("d", paths.front);
+      back.setAttribute("d", paths.back);
+    }
+    const front = projectToBall({ x: 0, y: 0, z: 1 }, pose);
+    point.setAttribute("cx", (front.x * BALL_RADIUS).toFixed(2));
+    point.setAttribute("cy", (-front.y * BALL_RADIUS).toFixed(2));
+    point.toggleAttribute("data-behind", front.z < 0);
+    knob.setAttribute("transform", `rotate(${-pose.roll}) translate(0 ${-RING_RADIUS})`);
+    const text = (axis) => {
+      const meta = control(axis);
+      return meta ? `${meta.label} ${pose[axis]}` : "";
+    };
+    ball.setAttribute("aria-label", `${props.label}: ${text("turn")}, ${text("tilt")}`);
+    const roll = control("roll");
+    ring.style.display = roll ? "" : "none";
+    if (roll) {
+      const { min, max } = rangeOf2(roll);
+      ring.setAttribute("aria-label", `${props.label} ${roll.label}`);
+      ring.setAttribute("aria-valuemin", String(min));
+      ring.setAttribute("aria-valuemax", String(max));
+      ring.setAttribute("aria-valuenow", String(pose.roll));
+    }
+    setHint(surface, props.hint);
+  }
+  function endDrag() {
+    if (!drag) return;
+    const { id } = drag;
+    drag = void 0;
+    delete surface.dataset.dragging;
+    window.removeEventListener("keydown", cancelDrag, true);
+    if (svg2.hasPointerCapture(id)) svg2.releasePointerCapture(id);
+  }
+  function cancelDrag(event) {
+    if (event.key !== "Escape" || !drag || drag.cancelled) return;
+    event.preventDefault();
+    event.stopPropagation();
+    drag.cancelled = true;
+    delete surface.dataset.dragging;
+    commit(drag.start);
+  }
+  function startDrag(event, part) {
+    if (event.button !== 0 || drag) return;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && root.contains(active)) active.blur();
+    event.preventDefault();
+    (part === "ball" ? ball : ring).focus({ preventScroll: true });
+    const at = { x: event.clientX, y: event.clientY };
+    const pose = read(values);
+    drag = { id: event.pointerId, part, last: at, from: at, start: pose, pose: { ...pose }, applied: pose, moved: false, cancelled: false };
+    svg2.setPointerCapture(event.pointerId);
+    window.addEventListener("keydown", cancelDrag, true);
+  }
+  function moveDrag(event) {
+    if (!drag || drag.cancelled || event.pointerId !== drag.id) return;
+    const at = { x: event.clientX, y: event.clientY };
+    const fromX = Math.abs(at.x - drag.from.x);
+    const fromY = Math.abs(at.y - drag.from.y);
+    if (!drag.moved && Math.max(fromX, fromY) < DRAG_START) return;
+    drag.moved = true;
+    surface.dataset.dragging = drag.part;
+    const box = svg2.getBoundingClientRect();
+    if (!box.width) return;
+    if (drag.part === "ball") {
+      let dx = at.x - drag.last.x;
+      let dy = at.y - drag.last.y;
+      if (event.shiftKey) {
+        drag.lock ?? (drag.lock = fromX >= fromY ? "x" : "y");
+        if (drag.lock === "x") dy = 0;
+        else dx = 0;
+      } else {
+        drag.lock = void 0;
+      }
+      const radius = box.width * BALL_RADIUS / 100;
+      const { turn, tilt } = ballDrag(dx / radius, dy / radius, drag.pose.roll);
+      drag.pose.turn += turn;
+      drag.pose.tilt += tilt;
+    } else {
+      const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      const fromMiddle = ({ x, y }) => ({ x: x - middle.x, y: y - middle.y });
+      drag.pose.roll += ringDrag(fromMiddle(drag.last), fromMiddle(at));
+    }
+    drag.last = at;
+    for (const axis of AXES) {
+      const meta = control(axis);
+      if (meta) drag.pose[axis] = fitAngle(drag.pose[axis], rangeOf2(meta));
+    }
+    const snapped = drag.part === "ring" && event.shiftKey;
+    commit(snapped ? { ...drag.pose, roll: Math.round(drag.pose.roll / RING_SNAP) * RING_SNAP } : drag.pose);
+  }
+  function pressKey(event, part) {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const pose = read(values);
+    const step = KEY_STEP * (event.shiftKey ? 10 : 1);
+    if (event.key === "Home") {
+      if (part === "ball") resetAxes("turn", "tilt");
+      else resetAxes("roll");
+    } else if (part === "ball") {
+      if (event.key === "ArrowRight") pose.turn -= step;
+      else if (event.key === "ArrowLeft") pose.turn += step;
+      else if (event.key === "ArrowDown") pose.tilt += step;
+      else if (event.key === "ArrowUp") pose.tilt -= step;
+      else return;
+      commit(pose);
+    } else {
+      if (event.key === "ArrowRight" || event.key === "ArrowUp") pose.roll += step;
+      else if (event.key === "ArrowLeft" || event.key === "ArrowDown") pose.roll -= step;
+      else return;
+      commit(pose);
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  for (const part of ["ball", "ring"]) {
+    const el = part === "ball" ? ball : ring;
+    el.addEventListener("pointerdown", (event) => startDrag(event, part));
+    el.addEventListener("keydown", (event) => pressKey(event, part));
+    el.addEventListener("dblclick", () => part === "ball" ? resetAxes("turn", "tilt") : resetAxes("roll"));
+  }
+  svg2.addEventListener("pointermove", moveDrag);
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    svg2.addEventListener(type, (event) => {
+      if (event.pointerId === drag?.id) endDrag();
+    });
+  }
+  render();
+  return {
+    update(next) {
+      props = next;
+      values = next.values;
+      if (drag) {
+        const pose = read(values);
+        const { applied } = drag;
+        if (AXES.some((axis) => pose[axis] !== applied[axis])) {
+          drag.pose = { ...pose };
+          drag.applied = pose;
+        }
+      }
+      fields.update(fieldProps());
+      render();
+    },
+    destroy() {
+      endDrag();
+      fields.destroy();
+      setHint(surface, void 0);
+      root.remove();
+    }
+  };
+}
+
+// src/components/Trackball.tsx
+var import_jsx_runtime17 = require("react/jsx-runtime");
+function Trackball(props) {
+  const host = (0, import_react22.useRef)(null);
+  const control = (0, import_react22.useRef)();
+  const latest = (0, import_react22.useRef)(props);
+  latest.current = props;
+  (0, import_react22.useLayoutEffect)(() => {
+    control.current = mountTrackball(host.current, latest.current);
+    return () => control.current?.destroy();
+  }, []);
+  (0, import_react22.useEffect)(() => {
+    control.current?.update(props);
+  });
+  return /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { ref: host, className: "dialkit-trackball-host" });
+}
+
+// src/components/AnchorControl.tsx
+var import_react23 = require("react");
+
+// src/anchor-control.ts
+function element7(tag, className, text) {
   const el = document.createElement(tag);
   el.className = className;
   if (text) el.textContent = text;
@@ -8146,18 +8811,18 @@ function mountAnchorControl(host, initial) {
   let value = normalizeAnchorValue(props.value);
   let at;
   let slide;
-  const grid = element6("div", "dialkit-anchor");
+  const grid = element7("div", "dialkit-anchor");
   grid.setAttribute("role", "radiogroup");
-  const pill = element6("span", "dialkit-anchor-pill");
+  const pill = element7("span", "dialkit-anchor-pill");
   pill.setAttribute("aria-hidden", "true");
   grid.append(pill);
   const cells = ANCHOR_ROWS.flatMap((y) => ANCHOR_COLUMNS.map((x) => {
-    const cell = element6("button", "dialkit-anchor-cell");
+    const cell = element7("button", "dialkit-anchor-cell");
     const option = { x, y };
     cell.type = "button";
     cell.setAttribute("role", "radio");
     cell.setAttribute("aria-label", anchorLabel(option));
-    cell.append(element6("span", "dialkit-anchor-dot"));
+    cell.append(element7("span", "dialkit-anchor-dot"));
     cell.addEventListener("click", () => commit(option));
     grid.append(cell);
     return { cell, option };
@@ -8236,366 +8901,42 @@ function mountAnchorControl(host, initial) {
 }
 
 // src/components/AnchorControl.tsx
-var import_jsx_runtime17 = require("react/jsx-runtime");
-function AnchorControl(props) {
-  const host = (0, import_react22.useRef)(null);
-  const control = (0, import_react22.useRef)();
-  const latest = (0, import_react22.useRef)(props);
-  latest.current = props;
-  (0, import_react22.useEffect)(() => {
-    control.current = mountAnchorControl(host.current, latest.current);
-    return () => control.current?.destroy();
-  }, []);
-  (0, import_react22.useEffect)(() => {
-    control.current?.update(props);
-  });
-  return /* @__PURE__ */ (0, import_jsx_runtime17.jsx)("div", { ref: host, className: "dialkit-anchor-host" });
-}
-
-// src/components/Fields.tsx
-var import_react23 = require("react");
-
-// src/fields-control.ts
-function scaleFields(ranges, values, index, next) {
-  const base = values.map((value, i) => Math.max(ranges[i].min, Math.min(ranges[i].max, value)));
-  const from = base[index];
-  const ratio = from !== 0;
-  let low = -Infinity;
-  let high = Infinity;
-  ranges.forEach(({ min, max }, i) => {
-    const value = base[i];
-    if (!ratio) {
-      low = Math.max(low, min - value);
-      high = Math.min(high, max - value);
-    } else if (value !== 0) {
-      low = Math.max(low, Math.min(min / value, max / value));
-      high = Math.min(high, Math.max(min / value, max / value));
-    }
-  });
-  const amount = Math.max(low, Math.min(high, ratio ? next / from : next - from));
-  return base.map((value, i) => {
-    const { min, max, step } = ranges[i];
-    return roundValue(ratio ? value * amount : value + amount, step, min, max);
-  });
-}
-function createFieldLock() {
-  let anchor;
-  return {
-    /** Every field's value after moving field `index` to `next`. */
-    change(ranges, current2, index, next) {
-      if (!anchor || anchor.index !== index || anchor.written.some((value, i) => value !== current2[i])) {
-        anchor = { index, base: current2, written: current2 };
-      }
-      anchor.written = scaleFields(ranges, anchor.base, index, next);
-      return anchor.written;
-    },
-    /**
-     * Ends a scrub or a committed edit. A field that started at 0 moved the
-     * others by an amount, not a ratio, so its next edit starts again from
-     * the values it reached.
-     */
-    settle() {
-      if (anchor && anchor.base[anchor.index] === 0) anchor = void 0;
-    },
-    reset() {
-      anchor = void 0;
-    }
-  };
-}
-function fieldText(value, { min, max, step }, decimals, trim = false) {
-  const own = decimalsForStep(step, min, max);
-  const capped = decimals !== void 0 && decimals < own;
-  let text = value.toFixed(capped ? Math.max(0, Math.floor(decimals)) : own);
-  if (trim && text.includes(".")) text = text.replace(/0+$/, "").replace(/\.$/, "");
-  if (!capped && !trim) return text;
-  return Number(text) === 0 ? text.replace("-", "") : text;
-}
-function resetFields(controls, values, defaults) {
-  const updates = {};
-  for (const { path } of controls) {
-    if (path in defaults && values[path] !== defaults[path]) updates[path] = defaults[path];
-  }
-  return updates;
-}
-function element7(tag, className, text) {
-  const el = document.createElement(tag);
-  el.className = className;
-  if (text) el.textContent = text;
-  if (tag === "button") el.type = "button";
-  return el;
-}
-function strokeIcon(paths) {
-  const svg2 = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg2.setAttribute("viewBox", "0 0 24 24");
-  svg2.setAttribute("fill", "none");
-  svg2.setAttribute("stroke", "currentColor");
-  svg2.setAttribute("stroke-width", "2");
-  svg2.setAttribute("stroke-linecap", "round");
-  svg2.setAttribute("stroke-linejoin", "round");
-  svg2.setAttribute("aria-hidden", "true");
-  for (const d of paths) {
-    const path = document.createElementNS(svg2.namespaceURI, "path");
-    path.setAttribute("d", d);
-    svg2.append(path);
-  }
-  return svg2;
-}
-function rangeOf(control) {
-  return { min: control.min ?? 0, max: control.max ?? 1, step: control.step ?? 0.01 };
-}
-function mountFields(host, initial) {
-  let props = initial;
-  let values = props.values;
-  let signature = "";
-  const fieldLock = createFieldLock();
-  let scrub;
-  let fields = [];
-  const root = element7("div", "dialkit-fields");
-  root.setAttribute("role", "group");
-  const caption = element7("div", "dialkit-fields-caption");
-  const label = element7("span", "dialkit-fields-label");
-  const reset = element7("button", "dialkit-fields-reset");
-  reset.append(strokeIcon(ICON_RESET));
-  const lock = element7("button", "dialkit-fields-lock");
-  lock.append(strokeIcon(ICON_LINK));
-  caption.append(label, reset);
-  const row = element7("div", "dialkit-fields-row");
-  root.append(caption, row);
-  host.append(root);
-  const axes = () => props.controls.filter((control) => control.type === "slider");
-  const lockControl = () => props.controls.find((control) => control.type === "toggle");
-  const locked = () => {
-    const control = lockControl();
-    return control ? values[control.path] === true : false;
-  };
-  const read = (control) => {
-    const value = values[control.path];
-    return typeof value === "number" ? value : rangeOf(control).min;
-  };
-  const format = (control) => fieldText(read(control), rangeOf(control), void 0, props.trim);
-  const display = (control) => fieldText(read(control), rangeOf(control), props.decimals, props.trim);
-  function emit(updates) {
-    if (Object.keys(updates).length === 0) return;
-    values = { ...values, ...updates };
-    render();
-    props.onChange(updates);
-  }
-  function change(index, next) {
-    const controls = axes();
-    const ranges = controls.map(rangeOf);
-    const current2 = controls.map(read);
-    let result;
-    if (locked()) {
-      result = fieldLock.change(ranges, current2, index, next);
-    } else {
-      const { min, max, step } = ranges[index];
-      result = current2.map((value, i) => i === index ? roundValue(next, step, min, max) : value);
-    }
-    const updates = {};
-    controls.forEach((control, i) => {
-      if (result[i] !== current2[i]) updates[control.path] = result[i];
-    });
-    emit(updates);
-    return result[index];
-  }
-  function commit(index, next) {
-    change(index, next);
-    fieldLock.settle();
-  }
-  function endScrub() {
-    const id = scrub?.id;
-    if (scrub?.moved) fieldLock.settle();
-    scrub = void 0;
-    fields.forEach(({ field: field2, axis }) => {
-      delete field2.dataset.scrubbing;
-      if (id !== void 0 && axis.hasPointerCapture(id)) axis.releasePointerCapture(id);
-    });
-  }
-  function createField(index) {
-    const field2 = element7("div", "dialkit-fields-field");
-    const axis = element7("span", "dialkit-fields-axis");
-    axis.setAttribute("aria-hidden", "true");
-    const value = element7("button", "dialkit-fields-value");
-    field2.append(axis, value);
-    const state3 = { field: field2, axis, value };
-    const control = () => axes()[index];
-    let scrubbed = false;
-    const finish = (apply) => {
-      const input = state3.input;
-      if (!input) return;
-      state3.input = void 0;
-      const text = input.value.trim();
-      const number2 = text === "" ? NaN : Number(text);
-      if (apply && text !== format(control()) && Number.isFinite(number2)) commit(index, number2);
-      input.replaceWith(value);
-      render();
-    };
-    value.addEventListener("click", () => {
-      if (state3.input) return;
-      const input = element7("input", "dialkit-fields-input");
-      input.type = "text";
-      input.inputMode = "decimal";
-      input.autocomplete = "off";
-      input.spellcheck = false;
-      input.setAttribute("aria-label", `${props.label} ${control().label}`);
-      input.value = input.defaultValue = format(control());
-      input.addEventListener("blur", () => finish(true));
-      input.addEventListener("keydown", (event) => {
-        event.stopPropagation();
-        if (event.key === "Enter" || event.key === "Escape") {
-          event.preventDefault();
-          finish(event.key === "Enter");
-          return;
-        }
-        if (event.altKey || event.metaKey || event.ctrlKey || !["ArrowUp", "ArrowDown", "PageUp", "PageDown"].includes(event.key)) return;
-        event.preventDefault();
-        const { min, max, step } = rangeOf(control());
-        const draft = input.value.trim() === "" ? NaN : Number(input.value);
-        const next = sliderKeyValue(event.key, Number.isFinite(draft) ? draft : read(control()), min, max, step, event.shiftKey);
-        if (next !== void 0) commit(index, next);
-        input.value = input.defaultValue = format(control());
-        input.select();
-      });
-      state3.input = input;
-      value.replaceWith(input);
-      input.focus();
-      input.select();
-    });
-    axis.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0 || scrub) return;
-      event.preventDefault();
-      const active = document.activeElement;
-      if (active instanceof HTMLElement && root.contains(active)) active.blur();
-      const current2 = read(control());
-      scrub = { id: event.pointerId, index, x: event.clientX, value: current2, applied: current2, moved: false };
-      scrubbed = false;
-      axis.setPointerCapture(event.pointerId);
-    });
-    axis.addEventListener("pointermove", (event) => {
-      if (!scrub || event.pointerId !== scrub.id) return;
-      const dx = event.clientX - scrub.x;
-      if (!scrub.moved && Math.abs(dx) < 3) return;
-      scrub.moved = true;
-      scrubbed = true;
-      field2.dataset.scrubbing = "true";
-      scrub.x = event.clientX;
-      const { min, max, step } = rangeOf(control());
-      const target = Math.max(min, Math.min(max, scrub.value + dx * step * (event.shiftKey ? 10 : 1)));
-      scrub.applied = change(index, target);
-      scrub.value = Math.abs(scrub.applied - target) > step / 2 ? scrub.applied : target;
-    });
-    axis.addEventListener("pointerup", (event) => {
-      if (event.pointerId === scrub?.id) endScrub();
-    });
-    axis.addEventListener("pointercancel", (event) => {
-      if (event.pointerId === scrub?.id) endScrub();
-    });
-    axis.addEventListener("lostpointercapture", (event) => {
-      if (event.pointerId === scrub?.id) endScrub();
-    });
-    axis.addEventListener("click", (event) => {
-      if (scrubbed) event.preventDefault();
-      scrubbed = false;
-    });
-    row.append(field2);
-    return state3;
-  }
-  reset.addEventListener("click", () => {
-    fieldLock.reset();
-    emit(resetFields(props.controls, values, props.defaults));
-  });
-  lock.addEventListener("click", () => {
-    const control = lockControl();
-    if (!control) return;
-    fieldLock.reset();
-    emit({ [control.path]: !locked() });
-  });
-  function build() {
-    const next = axes().map((control) => control.path).join("\n");
-    if (next === signature) return;
-    signature = next;
-    endScrub();
-    fieldLock.reset();
-    fields.forEach(({ field: field2 }) => {
-      setHint(field2, void 0);
-      field2.remove();
-    });
-    fields = axes().map((_, index) => createField(index));
-  }
-  function render() {
-    root.setAttribute("aria-label", props.label);
-    setHint(root, props.hint);
-    label.textContent = props.label;
-    reset.setAttribute("aria-label", `Reset ${props.label}`);
-    if (Object.keys(resetFields(props.controls, values, props.defaults)).length > 0) {
-      reset.dataset.changed = "true";
-    } else {
-      if (document.activeElement === reset) fields[0]?.value.focus();
-      delete reset.dataset.changed;
-    }
-    const lockMeta = lockControl();
-    if (lockMeta) {
-      if (lock.parentNode !== caption) caption.append(lock);
-      lock.setAttribute("aria-label", `${lockMeta.label} ${props.label}`);
-      lock.setAttribute("aria-pressed", String(locked()));
-    } else {
-      lock.remove();
-    }
-    axes().forEach((control, index) => {
-      const { field: field2, axis, value, input } = fields[index];
-      const text = format(control);
-      const shown = display(control);
-      axis.textContent = control.label;
-      setHint(field2, control.hint);
-      value.textContent = shown;
-      value.setAttribute("aria-label", `${props.label} ${control.label}: ${shown}`);
-      if (input && input.value === input.defaultValue && input.value !== text) {
-        input.value = input.defaultValue = text;
-        if (document.activeElement === input) input.select();
-      }
-    });
-  }
-  build();
-  render();
-  return {
-    update(next) {
-      props = next;
-      values = next.values;
-      build();
-      const scrubbed = scrub && axes()[scrub.index];
-      if (scrub && scrubbed && read(scrubbed) !== scrub.applied) {
-        scrub.value = scrub.applied = read(scrubbed);
-      }
-      render();
-    },
-    destroy() {
-      endScrub();
-      fields.forEach(({ field: field2 }) => setHint(field2, void 0));
-      setHint(root, void 0);
-      root.remove();
-    }
-  };
-}
-
-// src/components/Fields.tsx
 var import_jsx_runtime18 = require("react/jsx-runtime");
-function Fields(props) {
+function AnchorControl(props) {
   const host = (0, import_react23.useRef)(null);
   const control = (0, import_react23.useRef)();
   const latest = (0, import_react23.useRef)(props);
   latest.current = props;
   (0, import_react23.useEffect)(() => {
-    control.current = mountFields(host.current, latest.current);
+    control.current = mountAnchorControl(host.current, latest.current);
     return () => control.current?.destroy();
   }, []);
   (0, import_react23.useEffect)(() => {
     control.current?.update(props);
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { ref: host, className: "dialkit-fields-host" });
+  return /* @__PURE__ */ (0, import_jsx_runtime18.jsx)("div", { ref: host, className: "dialkit-anchor-host" });
+}
+
+// src/components/Fields.tsx
+var import_react24 = require("react");
+var import_jsx_runtime19 = require("react/jsx-runtime");
+function Fields(props) {
+  const host = (0, import_react24.useRef)(null);
+  const control = (0, import_react24.useRef)();
+  const latest = (0, import_react24.useRef)(props);
+  latest.current = props;
+  (0, import_react24.useEffect)(() => {
+    control.current = mountFields(host.current, latest.current);
+    return () => control.current?.destroy();
+  }, []);
+  (0, import_react24.useEffect)(() => {
+    control.current?.update(props);
+  });
+  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { ref: host, className: "dialkit-fields-host" });
 }
 
 // src/components/BackgroundControl.tsx
-var import_react24 = require("react");
+var import_react25 = require("react");
 
 // src/animation.ts
 function animateSpring(node, frame, visualDuration = 0.35, bounce = 0.1) {
@@ -8778,7 +9119,7 @@ function ghostBandPath(shape, handles, box) {
   return `M${outer.join("L")}ZM${inner.join("L")}Z`;
 }
 var formatGizmoPercent = (at) => `${Math.round(at)}%`;
-var SVG = "http://www.w3.org/2000/svg";
+var SVG2 = "http://www.w3.org/2000/svg";
 var MOVE_RADIUS = 7;
 var SWATCH_OFFSET = GIZMO_SWATCH_OFFSET;
 var STOP_STRIP = 2.5;
@@ -8792,7 +9133,7 @@ function rotateCursor(degrees) {
   if (!cursor) {
     const arc = "M6 15a7.5 7.5 0 0 1 12 0";
     const heads = "M4 12.5 6 15l3-.5M20 12.5 18 15l-3-.5";
-    const svg2 = `<svg xmlns="${SVG}" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate(${step + 90} 12 12)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${arc}" stroke="#fff" stroke-width="4"/><path d="${heads}" stroke="#fff" stroke-width="4"/><path d="${arc}" stroke="#000" stroke-width="1.5"/><path d="${heads}" stroke="#000" stroke-width="1.5"/></g></svg>`;
+    const svg2 = `<svg xmlns="${SVG2}" width="24" height="24" viewBox="0 0 24 24"><g transform="rotate(${step + 90} 12 12)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="${arc}" stroke="#fff" stroke-width="4"/><path d="${heads}" stroke="#fff" stroke-width="4"/><path d="${arc}" stroke="#000" stroke-width="1.5"/><path d="${heads}" stroke="#000" stroke-width="1.5"/></g></svg>`;
     cursor = `url("data:image/svg+xml,${encodeURIComponent(svg2)}") 12 12, grab`;
     cursors.set(step, cursor);
   }
@@ -8803,8 +9144,8 @@ function element8(tag, className) {
   el.className = className;
   return el;
 }
-function svgElement(tag, attrs) {
-  const el = document.createElementNS(SVG, tag);
+function svgElement2(tag, attrs) {
+  const el = document.createElementNS(SVG2, tag);
   for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, value);
   return el;
 }
@@ -8815,12 +9156,12 @@ function mountGradientGizmo(target, initial, callbacks) {
   let hoverStop = -1;
   let destroyed = false;
   const root = element8("div", "dialkit-background-gizmo");
-  const svg2 = svgElement("svg", { class: "dialkit-background-gizmo-lines", "aria-hidden": "true" });
-  const shadowLine = svgElement("line", { class: "dialkit-background-gizmo-shadow" });
-  const line = svgElement("line", { class: "dialkit-background-gizmo-line" });
-  const shadowRim = svgElement("ellipse", { class: "dialkit-background-gizmo-shadow" });
-  const rim = svgElement("ellipse", { class: "dialkit-background-gizmo-line" });
-  const band = svgElement("path", { class: "dialkit-background-gizmo-hit", "fill-rule": "evenodd" });
+  const svg2 = svgElement2("svg", { class: "dialkit-background-gizmo-lines", "aria-hidden": "true" });
+  const shadowLine = svgElement2("line", { class: "dialkit-background-gizmo-shadow" });
+  const line = svgElement2("line", { class: "dialkit-background-gizmo-line" });
+  const shadowRim = svgElement2("ellipse", { class: "dialkit-background-gizmo-shadow" });
+  const rim = svgElement2("ellipse", { class: "dialkit-background-gizmo-line" });
+  const band = svgElement2("path", { class: "dialkit-background-gizmo-hit", "fill-rule": "evenodd" });
   svg2.append(shadowRim, rim, shadowLine, line, band);
   const handles = {
     start: element8("div", "dialkit-background-gizmo-handle"),
@@ -9778,13 +10119,13 @@ function mountBackgroundControl(host, initial) {
   savedList.setAttribute("role", "group");
   savedList.setAttribute("aria-label", "Saved gradients");
   gradientPane.append(shapeRow, bar, stopsHeader, stopList, saveButton, gradientStatusLine, savedList);
-  let nextId3 = 0;
-  let ids = value.gradient.stops.map(() => ++nextId3);
+  let nextId4 = 0;
+  let ids = value.gradient.stops.map(() => ++nextId4);
   let selectedId = ids[0];
   const reconcileIds = () => {
     const count = value.gradient.stops.length;
     if (ids.length > count) ids = ids.slice(0, count);
-    while (ids.length < count) ids = [...ids, ++nextId3];
+    while (ids.length < count) ids = [...ids, ++nextId4];
     if (!ids.includes(selectedId)) selectedId = ids[0];
   };
   const entries = () => value.gradient.stops.map((stop2, i) => ({ id: ids[i], stop: stop2 }));
@@ -9801,7 +10142,7 @@ function mountBackgroundControl(host, initial) {
   const addStop = (at) => {
     if (value.gradient.stops.length >= MAX_GRADIENT_STOPS) return;
     const position = Number(clamp(at, 0, 100).toFixed(2));
-    const entry = { id: ++nextId3, stop: { at: position, color: gradientColorAt(value.gradient.stops, position) } };
+    const entry = { id: ++nextId4, stop: { at: position, color: gradientColorAt(value.gradient.stops, position) } };
     commitEntries([...entries(), entry], entry.id);
   };
   const removeStop = (id) => {
@@ -10762,24 +11103,24 @@ function mountBackgroundControl(host, initial) {
 }
 
 // src/components/BackgroundControl.tsx
-var import_jsx_runtime19 = require("react/jsx-runtime");
+var import_jsx_runtime20 = require("react/jsx-runtime");
 function BackgroundControl(props) {
-  const host = (0, import_react24.useRef)(null);
-  const control = (0, import_react24.useRef)();
-  const latest = (0, import_react24.useRef)(props);
+  const host = (0, import_react25.useRef)(null);
+  const control = (0, import_react25.useRef)();
+  const latest = (0, import_react25.useRef)(props);
   latest.current = props;
-  (0, import_react24.useEffect)(() => {
+  (0, import_react25.useEffect)(() => {
     control.current = mountBackgroundControl(host.current, latest.current);
     return () => control.current?.destroy();
   }, []);
-  (0, import_react24.useEffect)(() => {
+  (0, import_react25.useEffect)(() => {
     control.current?.update(props);
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime19.jsx)("div", { ref: host, className: "dialkit-background-host" });
+  return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { ref: host, className: "dialkit-background-host" });
 }
 
 // src/components/LayerListControl.tsx
-var import_react25 = require("react");
+var import_react26 = require("react");
 
 // src/layer-list-control.ts
 var LAYER_HINTS = {
@@ -11064,24 +11405,24 @@ function mountLayerListControl(host, initial) {
 }
 
 // src/components/LayerListControl.tsx
-var import_jsx_runtime20 = require("react/jsx-runtime");
+var import_jsx_runtime21 = require("react/jsx-runtime");
 function LayerListControl(props) {
-  const host = (0, import_react25.useRef)(null);
-  const control = (0, import_react25.useRef)();
-  const latest = (0, import_react25.useRef)(props);
+  const host = (0, import_react26.useRef)(null);
+  const control = (0, import_react26.useRef)();
+  const latest = (0, import_react26.useRef)(props);
   latest.current = props;
-  (0, import_react25.useLayoutEffect)(() => {
+  (0, import_react26.useLayoutEffect)(() => {
     control.current = mountLayerListControl(host.current, latest.current);
     return () => control.current?.destroy();
   }, []);
-  (0, import_react25.useEffect)(() => {
+  (0, import_react26.useEffect)(() => {
     control.current?.update(props);
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { ref: host, className: "dialkit-layers-host" });
+  return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { ref: host, className: "dialkit-layers-host" });
 }
 
 // src/components/PictureListControl.tsx
-var import_react26 = require("react");
+var import_react27 = require("react");
 
 // src/store/PictureHost.ts
 var STATE_KEY2 = /* @__PURE__ */ Symbol.for("dialkit.pictureHost");
@@ -11394,30 +11735,30 @@ function mountPictureListControl(host, initial) {
 }
 
 // src/components/PictureListControl.tsx
-var import_jsx_runtime21 = require("react/jsx-runtime");
+var import_jsx_runtime22 = require("react/jsx-runtime");
 function PictureListControl(props) {
-  const host = (0, import_react26.useRef)(null);
-  const control = (0, import_react26.useRef)();
-  const latest = (0, import_react26.useRef)(props);
+  const host = (0, import_react27.useRef)(null);
+  const control = (0, import_react27.useRef)();
+  const latest = (0, import_react27.useRef)(props);
   latest.current = props;
-  (0, import_react26.useLayoutEffect)(() => {
+  (0, import_react27.useLayoutEffect)(() => {
     control.current = mountPictureListControl(host.current, latest.current);
     return () => control.current?.destroy();
   }, []);
-  (0, import_react26.useEffect)(() => {
+  (0, import_react27.useEffect)(() => {
     control.current?.update(props);
   });
-  return /* @__PURE__ */ (0, import_jsx_runtime21.jsx)("div", { ref: host, className: "dialkit-pictures-host" });
+  return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { ref: host, className: "dialkit-pictures-host" });
 }
 
 // src/components/ControlRenderer.tsx
-var import_jsx_runtime22 = require("react/jsx-runtime");
+var import_jsx_runtime23 = require("react/jsx-runtime");
 var hiddenControl = { opacity: 0, height: 0, marginBottom: "calc(var(--dial-row-gap) * -1)", overflowY: "clip" };
 var shownControl = { opacity: 1, height: "auto", marginBottom: "calc(var(--dial-row-gap) * 0)", overflowY: "clip", transitionEnd: { overflowY: "visible" } };
 function AnimatedControls({ controls, children }) {
-  const [rows2, setRows] = (0, import_react27.useState)({ controls, rendered: controls });
-  const mounted = (0, import_react27.useRef)(false);
-  (0, import_react27.useEffect)(() => {
+  const [rows2, setRows] = (0, import_react28.useState)({ controls, rendered: controls });
+  const mounted = (0, import_react28.useRef)(false);
+  (0, import_react28.useEffect)(() => {
     mounted.current = true;
   }, []);
   if (rows2.controls !== controls) setRows({ controls, rendered: mergeControls(rows2.rendered, controls) });
@@ -11426,8 +11767,8 @@ function AnimatedControls({ controls, children }) {
     ...current2,
     rendered: current2.rendered.filter((control) => control.path !== path || current2.controls.some((shown) => shown.path === path))
   }));
-  return rows2.rendered.map((control) => /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(import_react28.AnimatePresence, { initial: mounted.current, onExitComplete: () => remove(control.path), children: present.has(control.path) && /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
-    import_react28.motion.div,
+  return rows2.rendered.map((control) => /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(import_react29.AnimatePresence, { initial: mounted.current, onExitComplete: () => remove(control.path), children: present.has(control.path) && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+    import_react29.motion.div,
     {
       className: "dialkit-control-wrapper",
       initial: hiddenControl,
@@ -11443,14 +11784,14 @@ function loneTransition(rows2) {
   return rows2.length === 1 && rows2[0].type === "transition" ? rows2[0] : void 0;
 }
 function ControlRow({ panelId, control, values, transitionDuration, physicsSettleCap, bare }) {
-  const shortcutCtx = (0, import_react27.useContext)(ShortcutContext);
+  const shortcutCtx = (0, import_react28.useContext)(ShortcutContext);
   const stored = useControlValue(values ? void 0 : panelId, control.path);
   const value = values ? values[control.path] : stored;
   const changed = useFolderChanged(panelId, control.reset ? control.path : void 0);
   const reset = control.reset ? { changed, onReset: () => DialStore.resetFolder(panelId, control.path, { source: "user" }) } : {};
   switch (control.type) {
     case "slider":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         Slider,
         {
           label: control.label,
@@ -11467,7 +11808,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "toggle":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         Toggle,
         {
           label: control.label,
@@ -11480,7 +11821,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "spring":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         SpringControl,
         {
           panelId,
@@ -11494,7 +11835,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "transition":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         TransitionControl,
         {
           panelId,
@@ -11511,7 +11852,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "text":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         TextControl,
         {
           label: control.label,
@@ -11524,7 +11865,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
       );
     case "select":
       if (control.multiple) {
-        return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+        return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
           SelectControl,
           {
             label: control.label,
@@ -11538,7 +11879,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           control.path
         );
       }
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         SelectControl,
         {
           label: control.label,
@@ -11553,7 +11894,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "color":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         ColorControl,
         {
           label: control.label,
@@ -11564,7 +11905,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "image":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         ImageControl,
         {
           options: control.options,
@@ -11576,7 +11917,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "pad":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         DialPad,
         {
           label: control.label,
@@ -11593,7 +11934,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "anchor":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         AnchorControl,
         {
           label: control.label,
@@ -11604,7 +11945,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "layers":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         LayerListControl,
         {
           label: control.label,
@@ -11619,7 +11960,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "pictures":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         PictureListControl,
         {
           label: control.label,
@@ -11631,7 +11972,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         control.path
       );
     case "background":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(Folder, { title: control.label, defaultOpen: DialStore.isFolderOpen(panelId, control.path, true), onOpenChange: (open) => DialStore.rememberFolder(panelId, control.path, open), hint: control.hint, ...reset, children: /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Folder, { title: control.label, defaultOpen: DialStore.isFolderOpen(panelId, control.path, true), onOpenChange: (open) => DialStore.rememberFolder(panelId, control.path, open), hint: control.hint, ...reset, children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         BackgroundControl,
         {
           panelId,
@@ -11642,7 +11983,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
         }
       ) }, control.path);
     case "action":
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         "button",
         {
           className: "dialkit-button",
@@ -11656,10 +11997,10 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
       return null;
   }
 }
-function FieldsRow({ panelId, control, values }) {
+function FieldsRow({ panelId, control, values, view: View = Fields }) {
   const stored = usePanelValues(values ? void 0 : panelId);
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
-    Fields,
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+    View,
     {
       label: control.label,
       controls: control.children ?? [],
@@ -11677,14 +12018,14 @@ function ControlFolder({ panelId, control, values, only, open, onOpenChange, chi
   const changed = useFolderChanged(panelId, owner.reset ? owner.path : void 0);
   const stored = useControlValue(values ? void 0 : panelId, only?.path);
   const onlyValue = only && values ? values[only.path] : stored;
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
     Folder,
     {
       title: control.label,
       defaultOpen: DialStore.isFolderOpen(panelId, control.path, control.defaultOpen ?? true),
       hint: control.hint ?? only?.hint,
       ...owner.reset ? { changed, onReset: () => DialStore.resetFolder(panelId, owner.path, { source: "user" }) } : {},
-      actions: only ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(TransitionCopyMenu, { panelId, path: only.path, value: onlyValue }) : void 0,
+      actions: only ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(TransitionCopyMenu, { panelId, path: only.path, value: onlyValue }) : void 0,
       open,
       onOpenChange,
       children
@@ -11693,10 +12034,10 @@ function ControlFolder({ panelId, control, values, only, open, onOpenChange, chi
 }
 function ControlRenderer({ panelId, controls, values, transitionDuration, physicsSettleCap, openFolder, onOpenFolderChange, animateControls = false }) {
   useHints(hasActionHints(controls));
-  const renderControls = (controls2, topLevel = false, bare) => animateControls ? /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(AnimatedControls, { controls: controls2, children: (control) => renderControl(control, topLevel, control === bare) }) : controls2.map((control) => renderControl(control, topLevel, control === bare));
+  const renderControls = (controls2, topLevel = false, bare) => animateControls ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(AnimatedControls, { controls: controls2, children: (control) => renderControl(control, topLevel, control === bare) }) : controls2.map((control) => renderControl(control, topLevel, control === bare));
   const renderControl = (control, topLevel = false, bare = false) => {
     if (control.type !== "folder") {
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
         ControlRow,
         {
           panelId,
@@ -11710,17 +12051,20 @@ function ControlRenderer({ panelId, controls, values, transitionDuration, physic
       );
     }
     if (control.fields) {
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(FieldsRow, { panelId, control, values }, control.path);
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FieldsRow, { panelId, control, values }, control.path);
     }
     if (control.padGroup) {
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(PadGroup, { panelId, control, values }, control.path);
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(PadGroup, { panelId, control, values }, control.path);
+    }
+    if (control.trackball) {
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(FieldsRow, { panelId, control, values, view: Trackball }, control.path);
     }
     if (control.row) {
-      return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("div", { className: "dialkit-row-group", children: (control.children ?? []).slice(0, 2).map((child) => {
+      return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "dialkit-row-group", children: (control.children ?? []).slice(0, 2).map((child) => {
         const inline = control.inlineLabels?.[child.path.slice(control.path.length + 1)];
         const shown = child.type === "select" && child.display === "segmented" ? { ...child, hideLabel: true } : child;
-        return /* @__PURE__ */ (0, import_jsx_runtime22.jsxs)("div", { className: "dialkit-row-cell", "data-inline-label": inline === "" ? "none" : void 0, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime22.jsx)("span", { className: "dialkit-row-label", children: child.label }),
+        return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "dialkit-row-cell", "data-inline-label": inline === "" ? "none" : void 0, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "dialkit-row-label", children: child.label }),
           renderControl(inline ? { ...shown, label: inline } : shown)
         ] }, child.path);
       }) }, control.path);
@@ -11728,7 +12072,7 @@ function ControlRenderer({ panelId, controls, values, transitionDuration, physic
     const accordion = topLevel && openFolder !== void 0;
     const rows2 = control.children ?? [];
     const only = loneTransition(rows2);
-    return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
       ControlFolder,
       {
         panelId,
@@ -11742,23 +12086,23 @@ function ControlRenderer({ panelId, controls, values, transitionDuration, physic
       control.path
     );
   };
-  return /* @__PURE__ */ (0, import_jsx_runtime22.jsx)(import_jsx_runtime22.Fragment, { children: renderControls(controls, true) });
+  return /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(import_jsx_runtime23.Fragment, { children: renderControls(controls, true) });
 }
 
 // src/components/Hint.tsx
-var import_react29 = require("react");
-var import_jsx_runtime23 = require("react/jsx-runtime");
+var import_react30 = require("react");
+var import_jsx_runtime24 = require("react/jsx-runtime");
 var subscribe = (listener) => HintStore.subscribe(listener);
 var getTipSeen = () => HintStore.isTipSeen();
 var getServerTipSeen = () => true;
 var getKey = () => HintStore.getKey();
 function HintTip({ always = false }) {
-  const seen = (0, import_react29.useSyncExternalStore)(subscribe, getTipSeen, getServerTipSeen);
-  const key = (0, import_react29.useSyncExternalStore)(subscribe, getKey, getKey);
+  const seen = (0, import_react30.useSyncExternalStore)(subscribe, getTipSeen, getServerTipSeen);
+  const key = (0, import_react30.useSyncExternalStore)(subscribe, getKey, getKey);
   if (seen && !always) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("p", { className: "dialkit-hint-tip", children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("p", { className: "dialkit-hint-tip", children: [
     "Hold ",
-    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("kbd", { className: "dialkit-hint-tip-key", children: key.toUpperCase() }),
+    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("kbd", { className: "dialkit-hint-tip-key", children: key.toUpperCase() }),
     " over a control to see what it does."
   ] });
 }
@@ -11927,13 +12271,13 @@ function observePresetMenu(getPopup, reorder) {
 }
 
 // src/components/PresetManager.tsx
-var import_react30 = require("react");
+var import_react31 = require("react");
 var import_react_dom2 = require("react-dom");
-var import_react31 = require("motion/react");
-var import_jsx_runtime24 = require("react/jsx-runtime");
+var import_react32 = require("motion/react");
+var import_jsx_runtime25 = require("react/jsx-runtime");
 var SEQUENCE_WORD = { singular: "Sequence", plural: "Sequences" };
 function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "version" }) {
-  const [isOpen, setIsOpen] = (0, import_react30.useState)(false);
+  const [isOpen, setIsOpen] = (0, import_react31.useState)(false);
   const editable = DialStore.isPresetsEditable(panelId);
   const lockable = DialStore.isPresetsLockable(panelId);
   const word = DialStore.getPresetWord(panelId, noun === "sequence" ? SEQUENCE_WORD : DEFAULT_PRESET_WORD);
@@ -11941,13 +12285,13 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
   const showBase = DialStore.showsBasePreset(panelId);
   const labelOf = (preset) => DialStore.getPresetLabel(panelId, preset, presets.indexOf(preset));
   useHints(true);
-  const triggerRef = (0, import_react30.useRef)(null);
-  const dropdownRef = (0, import_react30.useRef)(null);
-  const [pos, setPos] = (0, import_react30.useState)({ top: 0, left: 0, width: 0, above: false });
-  const [editingId, setEditingId] = (0, import_react30.useState)(null);
+  const triggerRef = (0, import_react31.useRef)(null);
+  const dropdownRef = (0, import_react31.useRef)(null);
+  const [pos, setPos] = (0, import_react31.useState)({ top: 0, left: 0, width: 0, above: false });
+  const [editingId, setEditingId] = (0, import_react31.useState)(null);
   const resyncPresence = usePresenceResync();
   const activePreset = presets.find((p) => p.id === activePresetId);
-  const open = (0, import_react30.useCallback)(() => {
+  const open = (0, import_react31.useCallback)(() => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
       const above = opensAbove(rect, 8 + (presets.length + (showBase ? 1 : 0)) * 36, window.innerHeight);
@@ -11956,12 +12300,12 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
     setEditingId(null);
     setIsOpen(true);
   }, [presets.length, showBase]);
-  const close2 = (0, import_react30.useCallback)(() => setIsOpen(false), []);
-  const toggle = (0, import_react30.useCallback)(() => {
+  const close2 = (0, import_react31.useCallback)(() => setIsOpen(false), []);
+  const toggle = (0, import_react31.useCallback)(() => {
     if (isOpen) close2();
     else open();
   }, [isOpen, open, close2]);
-  (0, import_react30.useEffect)(() => {
+  (0, import_react31.useEffect)(() => {
     if (!isOpen) return;
     const handler = (e) => {
       const target = e.target;
@@ -11986,9 +12330,9 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
     DialStore.renamePresetFromLabel(panelId, presetId, input.value);
     setEditingId(null);
   };
-  const lockButton = (preset) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", className: "dialkit-preset-lock", "aria-label": `${preset.locked ? "Unlock" : "Lock"} ${labelOf(preset)}`, onClick: () => DialStore.setPresetLocked(panelId, preset.id, !preset.locked), children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Icon, { paths: preset.locked ? ICON_LOCK : ICON_LOCK_OPEN }) });
-  return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dialkit-preset-manager", children: [
-    /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+  const lockButton = (preset) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("button", { type: "button", className: "dialkit-preset-lock", "aria-label": `${preset.locked ? "Unlock" : "Lock"} ${labelOf(preset)}`, onClick: () => DialStore.setPresetLocked(panelId, preset.id, !preset.locked), children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Icon, { paths: preset.locked ? ICON_LOCK : ICON_LOCK_OPEN }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dialkit-preset-manager", children: [
+    /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
       "button",
       {
         ref: triggerRef,
@@ -12003,9 +12347,9 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
         "data-hint": hints.versions,
         onKeyDown: (e) => openDropdownOnKey(e, open),
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "dialkit-preset-label", children: activePreset ? labelOf(activePreset) : DialStore.getBaseName(panelId) }),
-          /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
-            import_react31.motion.svg,
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "dialkit-preset-label", children: activePreset ? labelOf(activePreset) : DialStore.getBaseName(panelId) }),
+          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+            import_react32.motion.svg,
             {
               className: "dialkit-select-chevron",
               viewBox: "0 0 24 24",
@@ -12016,15 +12360,15 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
               strokeLinejoin: "round",
               animate: { rotate: isOpen ? 180 : 0, opacity: 0.6 },
               transition: { type: "spring", visualDuration: 0.2, bounce: 0.15 },
-              children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("path", { d: ICON_CHEVRON })
+              children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("path", { d: ICON_CHEVRON })
             }
           )
         ]
       }
     ),
     (0, import_react_dom2.createPortal)(
-      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(import_react31.AnimatePresence, { onExitComplete: resyncPresence, children: isOpen && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
-        import_react31.motion.div,
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(import_react32.AnimatePresence, { onExitComplete: resyncPresence, children: isOpen && /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+        import_react32.motion.div,
         {
           ref: dropdownRef,
           className: "dialkit-root dialkit-preset-dropdown",
@@ -12040,19 +12384,19 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
           exit: { opacity: 0, y: pos.above ? -4 : 4, scale: 0.97, pointerEvents: "none" },
           transition: { type: "spring", visualDuration: 0.15, bounce: 0 },
           children: [
-            showBase && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+            showBase && /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
               "div",
               {
                 className: "dialkit-preset-item",
                 "data-active": String(!activePresetId),
                 onClick: () => handleSelect(null),
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("svg", { className: "dialkit-preset-check", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", "aria-hidden": "true", children: !activePresetId && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("path", { d: ICON_CHECK }) }),
-                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", className: "dialkit-preset-name", children: DialStore.getBaseName(panelId) })
+                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("svg", { className: "dialkit-preset-check", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", "aria-hidden": "true", children: !activePresetId && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("path", { d: ICON_CHECK }) }),
+                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("button", { type: "button", className: "dialkit-preset-name", children: DialStore.getBaseName(panelId) })
                 ]
               }
             ),
-            presets.map((preset) => /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+            presets.map((preset) => /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
               "div",
               {
                 className: "dialkit-preset-item",
@@ -12063,8 +12407,8 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
                   if (!e.target.closest("input, .dialkit-preset-actions")) handleSelect(preset.id);
                 },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("svg", { className: "dialkit-preset-check", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", "aria-hidden": "true", children: preset.id === activePresetId && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("path", { d: ICON_CHECK }) }),
-                  editingId === preset.id ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("svg", { className: "dialkit-preset-check", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", "aria-hidden": "true", children: preset.id === activePresetId && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("path", { d: ICON_CHECK }) }),
+                  editingId === preset.id ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
                     "input",
                     {
                       className: "dialkit-preset-input",
@@ -12082,14 +12426,14 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
                       },
                       onBlur: (e) => handleRename(e.currentTarget, preset.id)
                     }
-                  ) : /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", className: "dialkit-preset-name", children: labelOf(preset) }),
-                    editable && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "dialkit-preset-actions", children: [
-                      preset.locked && lockable ? lockButton(preset) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", className: "dialkit-preset-more", "aria-label": `More actions for ${labelOf(preset)}`, "data-hint": hints.versionActions, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Icon, { paths: ICON_MORE }) }),
-                      /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", className: "dialkit-preset-rename", "aria-label": `Rename ${labelOf(preset)}`, onClick: () => setEditingId(preset.id), children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Icon, { paths: ICON_PENCIL }) }),
-                      !preset.locked && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(import_jsx_runtime24.Fragment, { children: [
+                  ) : /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(import_jsx_runtime25.Fragment, { children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("button", { type: "button", className: "dialkit-preset-name", children: labelOf(preset) }),
+                    editable && /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "dialkit-preset-actions", children: [
+                      preset.locked && lockable ? lockButton(preset) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("button", { type: "button", className: "dialkit-preset-more", "aria-label": `More actions for ${labelOf(preset)}`, "data-hint": hints.versionActions, children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Icon, { paths: ICON_MORE }) }),
+                      /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("button", { type: "button", className: "dialkit-preset-rename", "aria-label": `Rename ${labelOf(preset)}`, onClick: () => setEditingId(preset.id), children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Icon, { paths: ICON_PENCIL }) }),
+                      !preset.locked && /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(import_jsx_runtime25.Fragment, { children: [
                         lockable && lockButton(preset),
-                        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("button", { type: "button", className: "dialkit-preset-delete", "aria-label": `Delete ${labelOf(preset)}`, onClick: () => DialStore.deletePreset(panelId, preset.id), children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Icon, { paths: ICON_TRASH }) })
+                        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("button", { type: "button", className: "dialkit-preset-delete", "aria-label": `Delete ${labelOf(preset)}`, onClick: () => DialStore.deletePreset(panelId, preset.id), children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Icon, { paths: ICON_TRASH }) })
                       ] })
                     ] })
                   ] })
@@ -12097,14 +12441,14 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
               },
               preset.id
             )),
-            /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("div", { className: "dialkit-preset-divider", role: "separator" }),
-            /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("button", { type: "button", className: "dialkit-preset-create", onClick: () => {
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "dialkit-preset-divider", role: "separator" }),
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("button", { type: "button", className: "dialkit-preset-create", onClick: () => {
               if (onAdd) onAdd();
               else DialStore.saveNewPreset(panelId, versionNamePrefix(noun));
               close2();
               triggerRef.current?.focus();
             }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("svg", { className: "dialkit-preset-check", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("path", { d: ICON_PLUS[0] }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("svg", { className: "dialkit-preset-check", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("path", { d: ICON_PLUS[0] }) }),
               DialStore.getSaveLabel(panelId) ?? `New ${word.singular.toLowerCase()}`
             ] })
           ]
@@ -12115,11 +12459,11 @@ function PresetManager({ panelId, presets, activePresetId, onAdd, noun = "versio
   ] });
 }
 function Icon({ paths }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: paths.map((d) => /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("path", { d }, d)) });
+  return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: paths.map((d) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("path", { d }, d)) });
 }
 
 // src/components/VersionGallery.tsx
-var import_react32 = require("react");
+var import_react33 = require("react");
 
 // src/versions/spring.ts
 function bakedSpring(easing, duration) {
@@ -13412,11 +13756,11 @@ function mountVersionGallery(host, initial) {
 }
 
 // src/components/VersionGallery.tsx
-var import_jsx_runtime25 = require("react/jsx-runtime");
+var import_jsx_runtime26 = require("react/jsx-runtime");
 function VersionGallery(props) {
-  const hostRef = (0, import_react32.useRef)(null);
-  const galleryRef = (0, import_react32.useRef)(null);
-  (0, import_react32.useLayoutEffect)(() => {
+  const hostRef = (0, import_react33.useRef)(null);
+  const galleryRef = (0, import_react33.useRef)(null);
+  (0, import_react33.useLayoutEffect)(() => {
     const gallery = mountVersionGallery(hostRef.current, props);
     galleryRef.current = gallery;
     return () => {
@@ -13424,43 +13768,43 @@ function VersionGallery(props) {
       galleryRef.current = null;
     };
   }, []);
-  (0, import_react32.useLayoutEffect)(() => {
+  (0, import_react33.useLayoutEffect)(() => {
     galleryRef.current?.update(props);
   }, [props.panelId, props.theme]);
-  return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { ref: hostRef, className: "dialkit-versions-host" });
+  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { ref: hostRef, className: "dialkit-versions-host" });
 }
 
 // src/components/Panel.tsx
-var import_jsx_runtime26 = require("react/jsx-runtime");
+var import_jsx_runtime27 = require("react/jsx-runtime");
 var NO_PRESETS = [];
 function Panel({ panel, defaultOpen = true, inline = false, accordion = false, openFolder, onOpenFolderChange, onOpenChange, variant = "root", toolbarExtra, versions = "thumbnails", theme, beside }) {
-  const [copied, setCopied] = (0, import_react33.useState)(false);
+  const [copied, setCopied] = (0, import_react34.useState)(false);
   useHints(true);
-  const copyTimeout = (0, import_react33.useRef)();
-  (0, import_react33.useEffect)(() => () => clearTimeout(copyTimeout.current), []);
-  const subscribe2 = (0, import_react33.useCallback)(
+  const copyTimeout = (0, import_react34.useRef)();
+  (0, import_react34.useEffect)(() => () => clearTimeout(copyTimeout.current), []);
+  const subscribe2 = (0, import_react34.useCallback)(
     (callback) => DialStore.subscribe(panel.id, callback),
     [panel.id]
   );
-  const getOpenSnapshot = (0, import_react33.useCallback)(
+  const getOpenSnapshot = (0, import_react34.useCallback)(
     () => DialStore.getPanelOpen(panel.id),
     [panel.id]
   );
-  const getPresetsSnapshot = (0, import_react33.useCallback)(() => {
+  const getPresetsSnapshot = (0, import_react34.useCallback)(() => {
     const list = DialStore.getPresets(panel.id);
     return list.length === 0 ? NO_PRESETS : list;
   }, [panel.id]);
-  const getActivePresetSnapshot = (0, import_react33.useCallback)(
+  const getActivePresetSnapshot = (0, import_react34.useCallback)(
     () => DialStore.getActivePresetId(panel.id),
     [panel.id]
   );
-  const storeOpen = (0, import_react33.useSyncExternalStore)(subscribe2, getOpenSnapshot, getOpenSnapshot);
+  const storeOpen = (0, import_react34.useSyncExternalStore)(subscribe2, getOpenSnapshot, getOpenSnapshot);
   const isOpen = storeOpen ?? defaultOpen;
-  (0, import_react33.useEffect)(() => {
+  (0, import_react34.useEffect)(() => {
     DialStore.initPanelOpen(panel.id, defaultOpen);
   }, [panel.id, defaultOpen]);
-  const presets = (0, import_react33.useSyncExternalStore)(subscribe2, getPresetsSnapshot, getPresetsSnapshot);
-  const activePresetId = (0, import_react33.useSyncExternalStore)(subscribe2, getActivePresetSnapshot, getActivePresetSnapshot);
+  const presets = (0, import_react34.useSyncExternalStore)(subscribe2, getPresetsSnapshot, getPresetsSnapshot);
+  const activePresetId = (0, import_react34.useSyncExternalStore)(subscribe2, getActivePresetSnapshot, getActivePresetSnapshot);
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(buildCopyInstruction("useDialKit", panel.name, DialStore.getValues(panel.id)));
@@ -13471,13 +13815,13 @@ function Panel({ panel, defaultOpen = true, inline = false, accordion = false, o
     clearTimeout(copyTimeout.current);
     copyTimeout.current = setTimeout(() => setCopied(false), 1500);
   };
-  const handleOpenChange = (0, import_react33.useCallback)((open) => {
+  const handleOpenChange = (0, import_react34.useCallback)((open) => {
     DialStore.setPanelOpen(panel.id, open);
     onOpenChange?.(open);
   }, [onOpenChange, panel.id]);
-  const renderControls = () => /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(import_jsx_runtime26.Fragment, { children: [
-    versions !== "menu" && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(VersionGallery, { panelId: panel.id, theme }),
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+  const renderControls = () => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
+    versions !== "menu" && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(VersionGallery, { panelId: panel.id, theme }),
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
       ControlRenderer,
       {
         panelId: panel.id,
@@ -13487,11 +13831,11 @@ function Panel({ panel, defaultOpen = true, inline = false, accordion = false, o
         animateControls: true
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(HintTip, {})
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(HintTip, {})
   ] });
   const iconTransition = { type: "spring", visualDuration: 0.4, bounce: 0.1 };
-  const toolbar = /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(import_jsx_runtime26.Fragment, { children: [
-    versions === "menu" && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+  const toolbar = /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_jsx_runtime27.Fragment, { children: [
+    versions === "menu" && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
       PresetManager,
       {
         panelId: panel.id,
@@ -13499,8 +13843,8 @@ function Panel({ panel, defaultOpen = true, inline = false, accordion = false, o
         activePresetId
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
-      import_react34.motion.button,
+    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+      import_react35.motion.button,
       {
         className: "dialkit-toolbar-add dialkit-toolbar-primary",
         "data-wide": versions !== "menu" ? "true" : void 0,
@@ -13510,8 +13854,8 @@ function Panel({ panel, defaultOpen = true, inline = false, accordion = false, o
         whileTap: { scale: versions !== "menu" ? 0.98 : 0.9 },
         transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(import_react34.AnimatePresence, { initial: false, mode: "wait", children: copied ? /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
-            import_react34.motion.svg,
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(import_react35.AnimatePresence, { initial: false, mode: "wait", children: copied ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            import_react35.motion.svg,
             {
               viewBox: "0 0 24 24",
               fill: "none",
@@ -13524,11 +13868,11 @@ function Panel({ panel, defaultOpen = true, inline = false, accordion = false, o
               animate: { scale: 1, opacity: 1 },
               exit: { scale: 0.8, opacity: 0 },
               transition: { duration: 0.08 },
-              children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("path", { d: ICON_CHECK })
+              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("path", { d: ICON_CHECK })
             },
             "check"
-          ) : /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
-            import_react34.motion.svg,
+          ) : /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+            import_react35.motion.svg,
             {
               viewBox: "0 0 24 24",
               fill: "none",
@@ -13538,13 +13882,13 @@ function Panel({ panel, defaultOpen = true, inline = false, accordion = false, o
               exit: { scale: 0.8, opacity: 0 },
               transition: { duration: 0.08 },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.board, stroke: "currentColor", strokeWidth: "2", strokeLinejoin: "round" }),
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.body, stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" })
+                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.board, stroke: "currentColor", strokeWidth: "2", strokeLinejoin: "round" }),
+                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.body, stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" })
               ]
             },
             "clipboard"
           ) }) }),
-          versions !== "menu" && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: copied ? "Copied" : "Copy parameters" })
+          versions !== "menu" && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: copied ? "Copied" : "Copy parameters" })
         ]
       }
     ),
@@ -13552,14 +13896,14 @@ function Panel({ panel, defaultOpen = true, inline = false, accordion = false, o
   ] });
   if (variant === "toolbar") return toolbar;
   if (variant === "section") {
-    return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Folder, { title: panel.name, open: isOpen, onOpenChange: handleOpenChange, toolbar, hint: panel.hint, children: renderControls() });
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Folder, { title: panel.name, open: isOpen, onOpenChange: handleOpenChange, toolbar, hint: panel.hint, children: renderControls() });
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "dialkit-panel-wrapper", "data-beside": beside, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Folder, { title: panel.name, open: isOpen, isRoot: true, inline, onOpenChange: handleOpenChange, onClose: panel.onClose, toolbar: panel.toolbar === false ? void 0 : toolbar, hint: panel.hint, children: renderControls() }) });
+  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "dialkit-panel-wrapper", "data-beside": beside, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Folder, { title: panel.name, open: isOpen, isRoot: true, inline, onOpenChange: handleOpenChange, onClose: panel.onClose, toolbar: panel.toolbar === false ? void 0 : toolbar, hint: panel.hint, children: renderControls() }) });
 }
 
 // src/components/Timeline/TimelineToggleButton.tsx
-var import_react35 = require("react");
-var import_react36 = require("motion/react");
+var import_react36 = require("react");
+var import_react37 = require("motion/react");
 
 // src/store/TimelineUiStore.ts
 var TimelineUiStoreClass = class {
@@ -13624,17 +13968,17 @@ var TimelineUiStoreClass = class {
 var TimelineUiStore = /* @__PURE__ */ new TimelineUiStoreClass();
 
 // src/components/Timeline/TimelineToggleButton.tsx
-var import_jsx_runtime27 = require("react/jsx-runtime");
+var import_jsx_runtime28 = require("react/jsx-runtime");
 function TimelineToggleButton() {
-  const subscribe2 = (0, import_react35.useCallback)(
+  const subscribe2 = (0, import_react36.useCallback)(
     (listener) => TimelineUiStore.subscribe(listener),
     []
   );
-  const getVisible = (0, import_react35.useCallback)(() => TimelineUiStore.getVisible(), []);
-  const visible = (0, import_react35.useSyncExternalStore)(subscribe2, getVisible, getVisible);
+  const getVisible = (0, import_react36.useCallback)(() => TimelineUiStore.getVisible(), []);
+  const visible = (0, import_react36.useSyncExternalStore)(subscribe2, getVisible, getVisible);
   const label = visible ? "Hide timeline" : "Show timeline";
-  return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
-    import_react36.motion.button,
+  return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+    import_react37.motion.button,
     {
       className: "dialkit-toolbar-add dialkit-timeline-toolbar-toggle",
       "data-active": visible || void 0,
@@ -13643,7 +13987,7 @@ function TimelineToggleButton() {
       onClick: () => TimelineUiStore.toggle(),
       whileTap: { scale: 0.9 },
       transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
-      children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: ICON_TIMELINE.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("path", { d, fill: "currentColor" }, i)) })
+      children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: ICON_TIMELINE.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("path", { d, fill: "currentColor" }, i)) })
     }
   );
 }
@@ -13796,34 +14140,34 @@ function releasePanelPointer(handle, pointerId) {
 }
 
 // src/components/DialRoot.tsx
-var import_jsx_runtime28 = require("react/jsx-runtime");
+var import_jsx_runtime29 = require("react/jsx-runtime");
 function rootPanels() {
   const panels = DialStore.getPanels("panel");
   return panels.some((panel) => DialStore.isPanelInPopover(panel.name)) ? panels.filter((panel) => !DialStore.isPanelInPopover(panel.name)) : panels;
 }
 function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover", theme = "system", productionEnabled = isDevDefault, versions = "thumbnails", accordion = false, onOpenChange, include, toolbarActions }) {
   if (!productionEnabled) return null;
-  const [allPanels, setPanels] = (0, import_react37.useState)([]);
-  const [timelineCount, setTimelineCount] = (0, import_react37.useState)(0);
-  const [mounted, setMounted] = (0, import_react37.useState)(false);
+  const [allPanels, setPanels] = (0, import_react38.useState)([]);
+  const [timelineCount, setTimelineCount] = (0, import_react38.useState)(0);
+  const [mounted, setMounted] = (0, import_react38.useState)(false);
   const inline = mode === "inline";
-  const [shellOpen, setShellOpen] = (0, import_react37.useState)(inline || defaultOpen);
-  const shellOpenRef = (0, import_react37.useRef)(shellOpen);
-  const [groupOpen, setGroupOpen] = (0, import_react37.useState)({});
-  const panelRef = (0, import_react37.useRef)(null);
-  const [dragOffset, setDragOffset] = (0, import_react37.useState)(null);
-  const [activePosition, setActivePosition] = (0, import_react37.useState)(position);
-  const lastDragOffset = (0, import_react37.useRef)(null);
-  const draggingRef = (0, import_react37.useRef)(false);
-  const dragStartRef = (0, import_react37.useRef)(null);
-  const didDragRef = (0, import_react37.useRef)(false);
-  const dragTargetRef = (0, import_react37.useRef)(null);
-  const panelOpenStatesRef = (0, import_react37.useRef)(/* @__PURE__ */ new Map());
-  const rootOpenRef = (0, import_react37.useRef)(null);
-  const [openFolders, setOpenFolders] = (0, import_react37.useState)({});
+  const [shellOpen, setShellOpen] = (0, import_react38.useState)(inline || defaultOpen);
+  const shellOpenRef = (0, import_react38.useRef)(shellOpen);
+  const [groupOpen, setGroupOpen] = (0, import_react38.useState)({});
+  const panelRef = (0, import_react38.useRef)(null);
+  const [dragOffset, setDragOffset] = (0, import_react38.useState)(null);
+  const [activePosition, setActivePosition] = (0, import_react38.useState)(position);
+  const lastDragOffset = (0, import_react38.useRef)(null);
+  const draggingRef = (0, import_react38.useRef)(false);
+  const dragStartRef = (0, import_react38.useRef)(null);
+  const didDragRef = (0, import_react38.useRef)(false);
+  const dragTargetRef = (0, import_react38.useRef)(null);
+  const panelOpenStatesRef = (0, import_react38.useRef)(/* @__PURE__ */ new Map());
+  const rootOpenRef = (0, import_react38.useRef)(null);
+  const [openFolders, setOpenFolders] = (0, import_react38.useState)({});
   const setOpenFolder = (id, path) => setOpenFolders((prev) => ({ ...prev, [id]: path }));
-  (0, import_react37.useEffect)(() => observePointerFocus(), []);
-  (0, import_react37.useEffect)(() => {
+  (0, import_react38.useEffect)(() => observePointerFocus(), []);
+  (0, import_react38.useEffect)(() => {
     setMounted(true);
     setPanels(rootPanels());
     setTimelineCount(TimelineStore.getTimelines().length);
@@ -13839,18 +14183,18 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     };
   }, []);
   const includeKey = JSON.stringify(include ?? null);
-  const panels = (0, import_react37.useMemo)(() => filterRootPanels(allPanels, include), [allPanels, includeKey]);
-  const slots = (0, import_react37.useMemo)(() => layoutRootPanels(panels, { placeBeside: !inline }), [panels, inline]);
-  const ungroupedIds = (0, import_react37.useMemo)(() => panels.filter((panel) => !panel.group && !panel.beside).map((panel) => panel.id), [panels]);
-  const otherKeys = (0, import_react37.useMemo)(() => slots.flatMap(({ entry, beside }) => [
+  const panels = (0, import_react38.useMemo)(() => filterRootPanels(allPanels, include), [allPanels, includeKey]);
+  const slots = (0, import_react38.useMemo)(() => layoutRootPanels(panels, { placeBeside: !inline }), [panels, inline]);
+  const ungroupedIds = (0, import_react38.useMemo)(() => panels.filter((panel) => !panel.group && !panel.beside).map((panel) => panel.id), [panels]);
+  const otherKeys = (0, import_react38.useMemo)(() => slots.flatMap(({ entry, beside }) => [
     ...entry.kind === "group" ? [entry.key] : entry.kind === "panel" && entry.panel.beside ? [entry.key] : [],
     ...beside.map((panel) => panel.id)
   ]), [slots]);
   const mergedUngrouped = slots.some(({ entry }) => entry.kind === "shell");
-  (0, import_react37.useEffect)(() => {
+  (0, import_react38.useEffect)(() => {
     setOpenFolders((prev) => pruneOpenFolders(prev, allPanels.map((panel) => panel.id)));
   }, [allPanels]);
-  (0, import_react37.useEffect)(() => {
+  (0, import_react38.useEffect)(() => {
     const fallbackOpen = inline || defaultOpen;
     const nextStates = /* @__PURE__ */ new Map();
     for (const key of [...ungroupedIds, ...otherKeys]) {
@@ -13859,13 +14203,13 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     panelOpenStatesRef.current = nextStates;
     rootOpenRef.current = Array.from(nextStates.values()).some(Boolean);
   }, [defaultOpen, inline, ungroupedIds, otherKeys]);
-  const anyShellOpen = (0, import_react37.useCallback)((ungroupedOpen) => {
+  const anyShellOpen = (0, import_react38.useCallback)((ungroupedOpen) => {
     const fallbackOpen = inline || defaultOpen;
     const stateOf = (key) => panelOpenStatesRef.current.get(key) ?? fallbackOpen;
     const ungrouped = ungroupedOpen ?? (mergedUngrouped ? shellOpenRef.current : ungroupedIds.some(stateOf));
     return ungrouped || otherKeys.some(stateOf);
   }, [defaultOpen, inline, mergedUngrouped, ungroupedIds, otherKeys]);
-  (0, import_react37.useEffect)(() => {
+  (0, import_react38.useEffect)(() => {
     if (!panelRef.current || inline) return;
     const observer = new MutationObserver(() => {
       const inners = panelRef.current?.querySelectorAll(".dialkit-panel-inner");
@@ -13891,7 +14235,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     observer.observe(panelRef.current, { subtree: true, attributes: true, attributeFilter: ["data-collapsed"] });
     return () => observer.disconnect();
   }, [inline, dragOffset, position]);
-  const handlePointerDown = (0, import_react37.useCallback)((e) => {
+  const handlePointerDown = (0, import_react38.useCallback)((e) => {
     const panel = panelRef.current;
     const handle = getPanelDragHandle(e.target, panel);
     if (!panel || !handle) return;
@@ -13901,13 +14245,13 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     draggingRef.current = true;
     capturePanelPointer(handle, e.pointerId);
   }, []);
-  const handlePointerMove = (0, import_react37.useCallback)((e) => {
+  const handlePointerMove = (0, import_react38.useCallback)((e) => {
     if (!draggingRef.current || !dragStartRef.current) return;
     if (!didDragRef.current && !hasPanelDragMoved(dragStartRef.current, e.clientX, e.clientY)) return;
     didDragRef.current = true;
     setDragOffset(getPanelDragOffset(dragStartRef.current, e.clientX, e.clientY));
   }, []);
-  const handlePointerUp = (0, import_react37.useCallback)((e) => {
+  const handlePointerUp = (0, import_react38.useCallback)((e) => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
     dragStartRef.current = null;
@@ -13923,14 +14267,14 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     }
     dragTargetRef.current = null;
   }, []);
-  const handlePanelOpenChange = (0, import_react37.useCallback)((key, open) => {
+  const handlePanelOpenChange = (0, import_react38.useCallback)((key, open) => {
     panelOpenStatesRef.current.set(key, open);
     const nextRootOpen = anyShellOpen();
     if (rootOpenRef.current === nextRootOpen) return;
     rootOpenRef.current = nextRootOpen;
     onOpenChange?.(nextRootOpen);
   }, [anyShellOpen, onOpenChange]);
-  const handleRootOpenChange = (0, import_react37.useCallback)((open) => {
+  const handleRootOpenChange = (0, import_react38.useCallback)((open) => {
     setShellOpen(open);
     shellOpenRef.current = open;
     const nextRootOpen = anyShellOpen(open);
@@ -13938,11 +14282,11 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     rootOpenRef.current = nextRootOpen;
     onOpenChange?.(nextRootOpen);
   }, [anyShellOpen, onOpenChange]);
-  const handleGroupOpenChange = (0, import_react37.useCallback)((group, open) => {
+  const handleGroupOpenChange = (0, import_react38.useCallback)((group, open) => {
     setGroupOpen((prev) => prev[group] === open ? prev : { ...prev, [group]: open });
     handlePanelOpenChange(groupRootKey(group), open);
   }, [handlePanelOpenChange]);
-  (0, import_react37.useEffect)(() => DialStore.subscribePanelOpen((id, open) => {
+  (0, import_react38.useEffect)(() => DialStore.subscribePanelOpen((id, open) => {
     for (const { entry, beside } of slots) {
       if (beside.some((panel) => panel.id === id) || entry.kind === "panel" && entry.panel.id === id) {
         handlePanelOpenChange(id, open);
@@ -13971,7 +14315,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
   const originX = getPanelOriginX(activePosition, dragOffset);
   const originY = getPanelOriginY(activePosition, dragOffset);
   const hasMultiplePanels = panels.length > 1;
-  const timelineToggle = timelineCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(TimelineToggleButton, {}) : null;
+  const timelineToggle = timelineCount > 0 ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(TimelineToggleButton, {}) : null;
   const besideSide = originX === "left" ? "right" : "left";
   const panelProps = (panel) => ({
     panel,
@@ -13983,7 +14327,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
   });
   const toolbarEnd = (panel, place2, toggle = null) => {
     if (!toolbarActions) return toggle;
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(import_jsx_runtime28.Fragment, { children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
       toggle,
       toolbarActions({ panelId: panel.id, place: place2 })
     ] });
@@ -13991,7 +14335,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
   const renderEntry = (entry, first) => {
     const toggle = first ? timelineToggle : null;
     if (entry.kind === "panel") {
-      return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
         Panel,
         {
           ...panelProps(entry.panel),
@@ -14005,7 +14349,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     }
     const header = entry.kind === "group" ? entry.panels.find((panel) => panel.groupHeader) : void 0;
     const sections = entry.panels.filter((panel) => panel !== header);
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dialkit-panel-wrapper", "data-merged": "true", "data-group": entry.kind === "group" ? entry.group : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-panel-wrapper", "data-merged": "true", "data-group": entry.kind === "group" ? entry.group : void 0, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
       Folder,
       {
         title: entry.kind === "group" ? entry.group : "DialKit",
@@ -14014,14 +14358,14 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
         isRoot: true,
         inline,
         onOpenChange: entry.kind === "group" ? (open) => handleGroupOpenChange(entry.group, open) : handleRootOpenChange,
-        toolbar: header ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Panel, { ...panelProps(header), variant: "toolbar", toolbarExtra: toolbarEnd(header, "group-header", toggle) }) : toggle,
-        children: sections.map((panel) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Panel, { ...panelProps(panel), defaultOpen: true, variant: "section", toolbarExtra: toolbarEnd(panel, entry.kind === "group" ? "group-section" : "shell-section") }, panel.id))
+        toolbar: header ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Panel, { ...panelProps(header), variant: "toolbar", toolbarExtra: toolbarEnd(header, "group-header", toggle) }) : toggle,
+        children: sections.map((panel) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Panel, { ...panelProps(panel), defaultOpen: true, variant: "section", toolbarExtra: toolbarEnd(panel, entry.kind === "group" ? "group-section" : "shell-section") }, panel.id))
       }
     ) }, entry.key);
   };
   const panelNodes = slots.flatMap(({ entry, beside }, index) => [
     renderEntry(entry, index === 0),
-    ...beside.map((panel) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+    ...beside.map((panel) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
       Panel,
       {
         ...panelProps(panel),
@@ -14034,7 +14378,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
     ))
   ]);
   const onlyShell = slots.length === 1 && slots[0].beside.length === 0;
-  const content = /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ShortcutListener, { children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dialkit-root", "data-mode": mode, "data-theme": theme, children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+  const content = /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(ShortcutListener, { children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-root", "data-mode": mode, "data-theme": theme, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
     "div",
     {
       ref: panelRef,
@@ -14051,7 +14395,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
       onPointerMove: !inline ? handlePointerMove : void 0,
       onPointerUp: !inline ? handlePointerUp : void 0,
       onPointerCancel: !inline ? handlePointerUp : void 0,
-      children: panels.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dialkit-panel-wrapper", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+      children: panels.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-panel-wrapper", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
         Folder,
         {
           title: "DialKit",
@@ -14061,7 +14405,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
           inline,
           onOpenChange: handleRootOpenChange,
           toolbar: timelineToggle,
-          children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "dialkit-timeline-toolkit-only", children: "Timeline" })
+          children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-toolkit-only", children: "Timeline" })
         }
       ) }) : panelNodes
     }
@@ -14073,7 +14417,7 @@ function DialRoot({ position = "top-right", defaultOpen = true, mode = "popover"
 }
 
 // src/hooks/useDialTimeline.ts
-var import_react38 = require("react");
+var import_react39 = require("react");
 
 // src/timeline-core.ts
 var CLIP_VALUE_STEP = 0.01;
@@ -15107,7 +15451,7 @@ function buildTimelineValues(staticClips, transport, timelineDuration, loopStart
 // src/hooks/useDialTimeline.ts
 function useDialTimeline(name, config, options) {
   const serializedConfig = useSerialized(config);
-  const parsed = (0, import_react38.useMemo)(() => parseTimelineConfig(config), [serializedConfig]);
+  const parsed = (0, import_react39.useMemo)(() => parseTimelineConfig(config), [serializedConfig]);
   const { panelId, flatValues } = useDialStorePanel(name, parsed.dialConfig, {
     id: options?.id,
     persist: options?.persist,
@@ -15116,20 +15460,20 @@ function useDialTimeline(name, config, options) {
     presetsLockable: options?.presetsLockable,
     showBasePreset: options?.showBasePreset
   });
-  const staticTimeline = (0, import_react38.useMemo)(
+  const staticTimeline = (0, import_react39.useMemo)(
     () => computeStaticTimeline(parsed, flatValues),
     [parsed, flatValues]
   );
   const timelineDuration = staticTimeline.duration;
   const staticClips = staticTimeline.clips;
-  const parsedRef = (0, import_react38.useRef)(parsed);
+  const parsedRef = (0, import_react39.useRef)(parsed);
   parsedRef.current = parsed;
-  const optionsRef = (0, import_react38.useRef)(options);
+  const optionsRef = (0, import_react39.useRef)(options);
   optionsRef.current = options;
   const { enabled: loopEnabled, start: loopStart } = resolveTimelineLoop(options?.loop);
   const hasClipClick = typeof options?.onClipClick === "function";
-  const handleClipClick = (0, import_react38.useCallback)((key) => optionsRef.current?.onClipClick?.(key), []);
-  const buildMeta = (0, import_react38.useCallback)(
+  const handleClipClick = (0, import_react39.useCallback)((key) => optionsRef.current?.onClipClick?.(key), []);
+  const buildMeta = (0, import_react39.useCallback)(
     () => buildTimelineMeta(
       panelId,
       name,
@@ -15141,29 +15485,29 @@ function useDialTimeline(name, config, options) {
     ),
     [panelId, name, timelineDuration, loopEnabled, loopStart, options?.track, options?.pinStart, hasClipClick, handleClipClick]
   );
-  const buildMetaRef = (0, import_react38.useRef)(buildMeta);
+  const buildMetaRef = (0, import_react39.useRef)(buildMeta);
   buildMetaRef.current = buildMeta;
-  (0, import_react38.useEffect)(() => {
+  (0, import_react39.useEffect)(() => {
     TimelineStore.register(buildMetaRef.current(), { autoplay: optionsRef.current?.autoplay ?? true });
     return () => TimelineStore.unregister(panelId);
   }, [panelId, name]);
-  const mountedRef = (0, import_react38.useRef)(false);
-  (0, import_react38.useEffect)(() => {
+  const mountedRef = (0, import_react39.useRef)(false);
+  (0, import_react39.useEffect)(() => {
     if (!mountedRef.current) {
       mountedRef.current = true;
       return;
     }
     TimelineStore.update(buildMeta());
   }, [buildMeta, parsed]);
-  const subscribeTransport = (0, import_react38.useCallback)(
+  const subscribeTransport = (0, import_react39.useCallback)(
     (callback) => TimelineStore.subscribe(panelId, callback),
     [panelId]
   );
   const perFrame = options?.frame ?? true;
-  const edgesRef = (0, import_react38.useRef)(null);
-  const staticClipsRef = (0, import_react38.useRef)(staticClips);
+  const edgesRef = (0, import_react39.useRef)(null);
+  const staticClipsRef = (0, import_react39.useRef)(staticClips);
   staticClipsRef.current = staticClips;
-  const getTransport = (0, import_react38.useCallback)(() => {
+  const getTransport = (0, import_react39.useCallback)(() => {
     const transport2 = TimelineStore.getTransport(panelId);
     if (perFrame) return transport2;
     const clips = staticClipsRef.current;
@@ -15176,12 +15520,12 @@ function useDialTimeline(name, config, options) {
     edgesRef.current = { clips, key, transport: transport2 };
     return transport2;
   }, [panelId, perFrame]);
-  const transport = (0, import_react38.useSyncExternalStore)(subscribeTransport, getTransport, getTransport);
-  const play = (0, import_react38.useCallback)(() => TimelineStore.play(panelId), [panelId]);
-  const pause = (0, import_react38.useCallback)(() => TimelineStore.pause(panelId), [panelId]);
-  const replay = (0, import_react38.useCallback)(() => TimelineStore.replay(panelId), [panelId]);
-  const seek = (0, import_react38.useCallback)((time) => TimelineStore.seek(panelId, time), [panelId]);
-  return (0, import_react38.useMemo)(
+  const transport = (0, import_react39.useSyncExternalStore)(subscribeTransport, getTransport, getTransport);
+  const play = (0, import_react39.useCallback)(() => TimelineStore.play(panelId), [panelId]);
+  const pause = (0, import_react39.useCallback)(() => TimelineStore.pause(panelId), [panelId]);
+  const replay = (0, import_react39.useCallback)(() => TimelineStore.replay(panelId), [panelId]);
+  const seek = (0, import_react39.useCallback)((time) => TimelineStore.seek(panelId, time), [panelId]);
+  return (0, import_react39.useMemo)(
     () => buildTimelineValues(staticClips, transport, timelineDuration, loopStart, {
       play,
       pause,
@@ -15193,12 +15537,12 @@ function useDialTimeline(name, config, options) {
 }
 
 // src/components/Timeline/DialTimeline.tsx
-var import_react40 = require("react");
+var import_react41 = require("react");
 var import_react_dom4 = require("react-dom");
-var import_react41 = require("motion/react");
+var import_react42 = require("motion/react");
 
 // src/components/Timeline/transport-animation.ts
-var import_react39 = require("react");
+var import_react40 = require("react");
 var TIME_PROPERTY = "--dial-timeline-hundredths";
 var registered2 = false;
 function registerTimeProperty() {
@@ -15221,13 +15565,13 @@ function transportAnimation(node, total, frames) {
   return animation;
 }
 function useTransportAnimations(id, build, deps, onTime, rest = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]) {
-  const buildRef = (0, import_react39.useRef)(build);
+  const buildRef = (0, import_react40.useRef)(build);
   buildRef.current = build;
-  const onTimeRef = (0, import_react39.useRef)(onTime);
+  const onTimeRef = (0, import_react40.useRef)(onTime);
   onTimeRef.current = onTime;
-  const restRef = (0, import_react39.useRef)(rest);
+  const restRef = (0, import_react40.useRef)(rest);
   restRef.current = rest;
-  (0, import_react39.useLayoutEffect)(() => {
+  (0, import_react40.useLayoutEffect)(() => {
     let total = TimelineStore.getTransport(id).duration;
     let animations = buildRef.current(total);
     let last = Number.NaN;
@@ -15259,7 +15603,7 @@ function useTransportAnimations(id, build, deps, onTime, rest = [Number.NEGATIVE
 }
 
 // src/components/Timeline/DialTimeline.tsx
-var import_jsx_runtime29 = require("react/jsx-runtime");
+var import_jsx_runtime30 = require("react/jsx-runtime");
 var DRAG_THRESHOLD_PX2 = 3;
 var LIFT_PX = 12;
 var TAIL_TUCK_PX = 8;
@@ -15308,7 +15652,7 @@ function runBarClick(clip, stepKey, clipPopover, actions) {
   if (clipPopover) actions.openPopover();
 }
 var EXPORT_HINT = "Exports the timeline.";
-var DialTimeline = (0, import_react40.memo)(function DialTimeline2({
+var DialTimeline = (0, import_react41.memo)(function DialTimeline2({
   theme = "system",
   defaultVisible = true,
   visible,
@@ -15324,7 +15668,7 @@ var DialTimeline = (0, import_react40.memo)(function DialTimeline2({
   container
 }) {
   if (!productionEnabled) return null;
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
     DialTimelineDock,
     {
       theme,
@@ -15351,30 +15695,30 @@ function DialTimelineDock({
   defaultOpen,
   ...host
 }) {
-  const [mounted, setMounted] = (0, import_react40.useState)(false);
+  const [mounted, setMounted] = (0, import_react41.useState)(false);
   useHints(true);
-  const [dockMaxHeight, setDockMaxHeight] = (0, import_react40.useState)(DEFAULT_DOCK_MAX_HEIGHT);
-  const visibilityControllerId = (0, import_react40.useRef)(/* @__PURE__ */ Symbol("dialkit-timeline-visibility"));
-  const dockRef = (0, import_react40.useRef)(null);
-  const resizeCleanupRef = (0, import_react40.useRef)(null);
-  (0, import_react40.useEffect)(() => TimelineUiStore.registerController(visibilityControllerId.current, {
+  const [dockMaxHeight, setDockMaxHeight] = (0, import_react41.useState)(DEFAULT_DOCK_MAX_HEIGHT);
+  const visibilityControllerId = (0, import_react41.useRef)(/* @__PURE__ */ Symbol("dialkit-timeline-visibility"));
+  const dockRef = (0, import_react41.useRef)(null);
+  const resizeCleanupRef = (0, import_react41.useRef)(null);
+  (0, import_react41.useEffect)(() => TimelineUiStore.registerController(visibilityControllerId.current, {
     visible,
     defaultVisible,
     onVisibilityChange
   }), []);
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     TimelineUiStore.updateController(visibilityControllerId.current, {
       visible,
       defaultVisible,
       onVisibilityChange
     });
   }, [defaultVisible, onVisibilityChange, visible]);
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     setMounted(true);
   }, []);
-  (0, import_react40.useEffect)(() => observePointerFocus(), []);
-  (0, import_react40.useEffect)(() => () => resizeCleanupRef.current?.(), []);
-  const handleResizePointerDown = (0, import_react40.useCallback)((e) => {
+  (0, import_react41.useEffect)(() => observePointerFocus(), []);
+  (0, import_react41.useEffect)(() => () => resizeCleanupRef.current?.(), []);
+  const handleResizePointerDown = (0, import_react41.useCallback)((e) => {
     const dock = dockRef.current;
     if (!dock) return;
     e.preventDefault();
@@ -15398,14 +15742,14 @@ function DialTimelineDock({
     window.addEventListener("pointercancel", finishResize);
     resizeCleanupRef.current = finishResize;
   }, []);
-  const timelines = (0, import_react40.useSyncExternalStore)(subscribeGlobalTimelines, getTimelines, getTimelines);
-  const dockVisible = (0, import_react40.useSyncExternalStore)(
+  const timelines = (0, import_react41.useSyncExternalStore)(subscribeGlobalTimelines, getTimelines, getTimelines);
+  const dockVisible = (0, import_react41.useSyncExternalStore)(
     subscribeTimelineVisibility,
     getTimelineVisibility,
     getTimelineVisibility
   );
   const hasTimelines = timelines.length > 0;
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     const dock = dockRef.current;
     if (!dock || typeof ResizeObserver === "undefined") return;
     const sheet = new CSSStyleSheet();
@@ -15429,8 +15773,8 @@ function DialTimelineDock({
     return null;
   }
   return (0, import_react_dom4.createPortal)(
-    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-root dialkit-timeline", "data-theme": theme, "data-contained": container ? "" : void 0, hidden: !dockVisible, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-root dialkit-timeline", "data-theme": theme, "data-contained": container ? "" : void 0, hidden: !dockVisible, children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
         "div",
         {
           className: "dialkit-timeline-resize-handle",
@@ -15441,13 +15785,13 @@ function DialTimelineDock({
           "aria-orientation": "horizontal"
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
         "div",
         {
           ref: dockRef,
           className: "dialkit-timeline-dock",
           style: { maxHeight: `min(${dockMaxHeight}px, calc(100vh - 24px))` },
-          children: timelines.map((timeline) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+          children: timelines.map((timeline) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             TimelineSection,
             {
               meta: timeline,
@@ -15465,14 +15809,14 @@ function DialTimelineDock({
   );
 }
 function useTransportSubscribe(id) {
-  return (0, import_react40.useCallback)((callback) => TimelineStore.subscribe(id, callback), [id]);
+  return (0, import_react41.useCallback)((callback) => TimelineStore.subscribe(id, callback), [id]);
 }
 function PlayPauseButton({ id }) {
   const subscribe2 = useTransportSubscribe(id);
-  const getPlaying = (0, import_react40.useCallback)(() => TimelineStore.getTransport(id).playing, [id]);
-  const playing = (0, import_react40.useSyncExternalStore)(subscribe2, getPlaying, getPlaying);
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-    import_react41.motion.button,
+  const getPlaying = (0, import_react41.useCallback)(() => TimelineStore.getTransport(id).playing, [id]);
+  const playing = (0, import_react41.useSyncExternalStore)(subscribe2, getPlaying, getPlaying);
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+    import_react42.motion.button,
     {
       className: "dialkit-toolbar-add",
       onClick: () => playing ? TimelineStore.pause(id) : TimelineStore.play(id),
@@ -15480,8 +15824,8 @@ function PlayPauseButton({ id }) {
       "data-hint": TIMELINE_HINTS.play,
       whileTap: { scale: 0.9 },
       transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
-      children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react41.AnimatePresence, { initial: false, mode: "wait", children: playing ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-        import_react41.motion.svg,
+      children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(import_react42.AnimatePresence, { initial: false, mode: "wait", children: playing ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+        import_react42.motion.svg,
         {
           viewBox: "0 0 24 24",
           fill: "none",
@@ -15491,11 +15835,11 @@ function PlayPauseButton({ id }) {
           animate: { scale: 1, opacity: 1 },
           exit: { scale: 0.8, opacity: 0 },
           transition: { duration: 0.08 },
-          children: ICON_PAUSE.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d, fill: "currentColor" }, i))
+          children: ICON_PAUSE.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d, fill: "currentColor" }, i))
         },
         "pause"
-      ) : /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-        import_react41.motion.svg,
+      ) : /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+        import_react42.motion.svg,
         {
           viewBox: "0 0 24 24",
           fill: "none",
@@ -15505,7 +15849,7 @@ function PlayPauseButton({ id }) {
           animate: { scale: 1, opacity: 1 },
           exit: { scale: 0.8, opacity: 0 },
           transition: { duration: 0.08 },
-          children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: ICON_PLAY, fill: "currentColor" })
+          children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: ICON_PLAY, fill: "currentColor" })
         },
         "play"
       ) }) })
@@ -15513,8 +15857,8 @@ function PlayPauseButton({ id }) {
   );
 }
 function ReplayButton({ onReplay }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-    import_react41.motion.button,
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+    import_react42.motion.button,
     {
       className: "dialkit-toolbar-add",
       onClick: onReplay,
@@ -15522,13 +15866,13 @@ function ReplayButton({ onReplay }) {
       "data-hint": TIMELINE_HINTS.replay,
       whileTap: { scale: 0.9 },
       transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
-      children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: ICON_REPLAY.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d, fill: "currentColor" }, i)) })
+      children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", children: ICON_REPLAY.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d, fill: "currentColor" }, i)) })
     }
   );
 }
 function LoopButton({ id, loop }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-    import_react41.motion.button,
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+    import_react42.motion.button,
     {
       className: "dialkit-toolbar-add dialkit-timeline-toolbar-toggle dialkit-timeline-loop",
       "data-active": loop || void 0,
@@ -15538,12 +15882,12 @@ function LoopButton({ id, loop }) {
       onClick: () => TimelineStore.setLoop(id, !loop),
       whileTap: { scale: 0.9 },
       transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
-      children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: ICON_LOOP.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d }, i)) })
+      children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: ICON_LOOP.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d }, i)) })
     }
   );
 }
 function ClipFill({ id, at, duration }) {
-  const ref = (0, import_react40.useRef)(null);
+  const ref = (0, import_react41.useRef)(null);
   const width = () => `${timelineClipProgress(TimelineStore.getTransport(id).time, at, duration) * 100}%`;
   useTransportAnimations(
     id,
@@ -15565,13 +15909,13 @@ function ClipFill({ id, at, duration }) {
     void 0,
     [at, at + duration]
   );
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { ref, className: "dialkit-timeline-clip-fill", style: { width: width() }, "aria-hidden": "true" });
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { ref, className: "dialkit-timeline-clip-fill", style: { width: width() }, "aria-hidden": "true" });
 }
 function ClipTail({ id, at, left, width, lit }) {
   const subscribe2 = useTransportSubscribe(id);
-  const getPlayed = (0, import_react40.useCallback)(() => TimelineStore.getTransport(id).time >= at, [at, id]);
-  const played = (0, import_react40.useSyncExternalStore)(subscribe2, getPlayed, getPlayed);
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-clip-tail", "data-lit": lit || played || void 0, style: { left, width }, "aria-hidden": "true" });
+  const getPlayed = (0, import_react41.useCallback)(() => TimelineStore.getTransport(id).time >= at, [at, id]);
+  const played = (0, import_react41.useSyncExternalStore)(subscribe2, getPlayed, getPlayed);
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-clip-tail", "data-lit": lit || played || void 0, style: { left, width }, "aria-hidden": "true" });
 }
 function TimelinePlayheadFlag({
   id,
@@ -15583,9 +15927,9 @@ function TimelinePlayheadFlag({
   rulerRef,
   onResetView
 }) {
-  const controlRef = (0, import_react40.useRef)(null);
-  const flagRef = (0, import_react40.useRef)(null);
-  const settleRef = (0, import_react40.useRef)(void 0);
+  const controlRef = (0, import_react41.useRef)(null);
+  const flagRef = (0, import_react41.useRef)(null);
+  const settleRef = (0, import_react41.useRef)(void 0);
   useTransportAnimations(
     id,
     (total) => {
@@ -15632,10 +15976,10 @@ function TimelinePlayheadFlag({
       }, 150);
     }
   );
-  (0, import_react40.useEffect)(() => () => clearTimeout(settleRef.current), []);
-  const scrubRef = (0, import_react40.useRef)(null);
-  const cleanupScrubRef = (0, import_react40.useRef)(null);
-  const seekFromClientX = (0, import_react40.useCallback)((clientX) => {
+  (0, import_react41.useEffect)(() => () => clearTimeout(settleRef.current), []);
+  const scrubRef = (0, import_react41.useRef)(null);
+  const cleanupScrubRef = (0, import_react41.useRef)(null);
+  const seekFromClientX = (0, import_react41.useCallback)((clientX) => {
     const rect = scrubRef.current?.rect;
     const scrub = scrubRef.current;
     const contentWidth = rect?.width ?? 0;
@@ -15647,7 +15991,7 @@ function TimelinePlayheadFlag({
     );
     TimelineStore.seek(id, nextTime);
   }, [id]);
-  const handlePointerDown = (0, import_react40.useCallback)((e) => {
+  const handlePointerDown = (0, import_react41.useCallback)((e) => {
     const rect = rulerRef.current?.getBoundingClientRect();
     if (!rect) return;
     e.preventDefault();
@@ -15680,8 +16024,8 @@ function TimelinePlayheadFlag({
     window.addEventListener("pointercancel", finishWindowScrub);
     cleanupScrubRef.current = finishWindowScrub;
   }, [duration, id, onResetView, rulerRef, seekFromClientX, viewEnd, viewStart]);
-  (0, import_react40.useEffect)(() => () => cleanupScrubRef.current?.(), []);
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+  (0, import_react41.useEffect)(() => () => cleanupScrubRef.current?.(), []);
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
     "div",
     {
       ref: controlRef,
@@ -15695,8 +16039,8 @@ function TimelinePlayheadFlag({
       "aria-valuemax": duration,
       "aria-valuenow": TimelineStore.getTransport(id).time,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-playhead-stem" }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-playhead-anchor", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { ref: flagRef, className: "dialkit-timeline-playhead-flag", "data-counter": "" }) })
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-playhead-stem" }),
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-playhead-anchor", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { ref: flagRef, className: "dialkit-timeline-playhead-flag", "data-counter": "" }) })
       ]
     }
   );
@@ -15708,8 +16052,8 @@ function TimelineOverview({
   viewEnd,
   onNavigate
 }) {
-  const progressRef = (0, import_react40.useRef)(null);
-  const playheadRef = (0, import_react40.useRef)(null);
+  const progressRef = (0, import_react41.useRef)(null);
+  const playheadRef = (0, import_react41.useRef)(null);
   useTransportAnimations(
     id,
     (total) => {
@@ -15729,15 +16073,15 @@ function TimelineOverview({
     },
     []
   );
-  const scrubRef = (0, import_react40.useRef)(null);
-  const seekFromClientX = (0, import_react40.useCallback)((clientX) => {
+  const scrubRef = (0, import_react41.useRef)(null);
+  const seekFromClientX = (0, import_react41.useCallback)((clientX) => {
     const rect = scrubRef.current?.rect;
     if (!rect || rect.width <= 0 || duration <= 0) return;
     const nextTime = clamp2((clientX - rect.left) / rect.width * duration, 0, duration);
     TimelineStore.seek(id, nextTime);
     onNavigate(nextTime);
   }, [duration, id, onNavigate]);
-  const handlePointerDown = (0, import_react40.useCallback)((e) => {
+  const handlePointerDown = (0, import_react41.useCallback)((e) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     scrubRef.current = {
@@ -15747,16 +16091,16 @@ function TimelineOverview({
     TimelineStore.pause(id);
     seekFromClientX(e.clientX);
   }, [id, seekFromClientX]);
-  const handlePointerMove = (0, import_react40.useCallback)((e) => {
+  const handlePointerMove = (0, import_react41.useCallback)((e) => {
     if (scrubRef.current) seekFromClientX(e.clientX);
   }, [seekFromClientX]);
-  const finishScrub = (0, import_react40.useCallback)(() => {
+  const finishScrub = (0, import_react41.useCallback)(() => {
     if (scrubRef.current?.wasPlaying) TimelineStore.play(id);
     scrubRef.current = null;
   }, [id]);
   const viewportLeft = duration > 0 ? viewStart / duration * 100 : 0;
   const viewportWidth = duration > 0 ? (viewEnd - viewStart) / duration * 100 : 100;
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
     "div",
     {
       className: "dialkit-timeline-overview",
@@ -15767,7 +16111,7 @@ function TimelineOverview({
       onLostPointerCapture: finishScrub,
       "data-hint": TIMELINE_HINTS.overview,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
           "div",
           {
             className: "dialkit-timeline-overview-viewport",
@@ -15775,8 +16119,8 @@ function TimelineOverview({
             style: { left: `${viewportLeft}%`, width: `${viewportWidth}%` }
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { ref: progressRef, className: "dialkit-timeline-overview-progress" }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { ref: playheadRef, className: "dialkit-timeline-overview-playhead" })
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { ref: progressRef, className: "dialkit-timeline-overview-progress" }),
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { ref: playheadRef, className: "dialkit-timeline-overview-playhead" })
       ]
     }
   );
@@ -15789,7 +16133,7 @@ function formatRulerSeconds(time, step) {
   const decimals = Math.min(3, Math.max(1, Math.ceil(-Math.log10(step))));
   return `${time.toFixed(decimals)}s`;
 }
-var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
+var TimelineSection = (0, import_react41.memo)(function TimelineSection2({
   meta,
   defaultOpen,
   theme,
@@ -15801,30 +16145,30 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
   onTrackPress,
   actionsStart
 }) {
-  const [open, setOpen] = (0, import_react40.useState)(defaultOpen);
-  const [copied, setCopied] = (0, import_react40.useState)(false);
-  const [popover, setPopover] = (0, import_react40.useState)(null);
-  const [selectedKeys, setSelectedKeys] = (0, import_react40.useState)(NO_SELECTION);
-  const selectedRef = (0, import_react40.useRef)(selectedKeys);
+  const [open, setOpen] = (0, import_react41.useState)(defaultOpen);
+  const [copied, setCopied] = (0, import_react41.useState)(false);
+  const [popover, setPopover] = (0, import_react41.useState)(null);
+  const [selectedKeys, setSelectedKeys] = (0, import_react41.useState)(NO_SELECTION);
+  const selectedRef = (0, import_react41.useRef)(selectedKeys);
   selectedRef.current = selectedKeys;
-  const [collapsedGroups, setCollapsedGroups] = (0, import_react40.useState)(() => /* @__PURE__ */ new Set());
-  const [expandedTracks, setExpandedTracks] = (0, import_react40.useState)(() => /* @__PURE__ */ new Set());
-  const [zoom, setZoom] = (0, import_react40.useState)(1);
-  const [viewStart, setViewStart] = (0, import_react40.useState)(0);
-  const [foldSettled, setFoldSettled] = (0, import_react40.useState)(false);
+  const [collapsedGroups, setCollapsedGroups] = (0, import_react41.useState)(() => /* @__PURE__ */ new Set());
+  const [expandedTracks, setExpandedTracks] = (0, import_react41.useState)(() => /* @__PURE__ */ new Set());
+  const [zoom, setZoom] = (0, import_react41.useState)(1);
+  const [viewStart, setViewStart] = (0, import_react41.useState)(0);
+  const [foldSettled, setFoldSettled] = (0, import_react41.useState)(false);
   if (!open && foldSettled) setFoldSettled(false);
-  const subscribeValues = (0, import_react40.useCallback)(
+  const subscribeValues = (0, import_react41.useCallback)(
     (callback) => DialStore.subscribe(meta.id, callback),
     [meta.id]
   );
-  const getValues = (0, import_react40.useCallback)(() => DialStore.getValues(meta.id), [meta.id]);
-  const values = (0, import_react40.useSyncExternalStore)(subscribeValues, getValues, getValues);
+  const getValues = (0, import_react41.useCallback)(() => DialStore.getValues(meta.id), [meta.id]);
+  const values = (0, import_react41.useSyncExternalStore)(subscribeValues, getValues, getValues);
   const presets = DialStore.getPresets(meta.id);
   const activePresetId = DialStore.getActivePresetId(meta.id);
-  const laneAreaRef = (0, import_react40.useRef)(null);
-  const horizontalScrollRef = (0, import_react40.useRef)(null);
-  const [laneWidth, setLaneWidth] = (0, import_react40.useState)(0);
-  (0, import_react40.useLayoutEffect)(() => {
+  const laneAreaRef = (0, import_react41.useRef)(null);
+  const horizontalScrollRef = (0, import_react41.useRef)(null);
+  const [laneWidth, setLaneWidth] = (0, import_react41.useState)(0);
+  (0, import_react41.useLayoutEffect)(() => {
     if (!open) return;
     const ruler = laneAreaRef.current;
     if (!ruler) return;
@@ -15842,13 +16186,13 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
   const pxPerSecond = visibleDuration > 0 && laneWidth > 0 ? laneWidth / visibleDuration : 0;
   const millisecondReadableZoom = laneWidth > 0 && meta.duration > 0 ? MAJOR_TICK_TARGET_PX * meta.duration / (MILLISECOND_STEP * 10 * laneWidth) : MIN_TIMELINE_MAX_ZOOM;
   const maxZoom = Math.max(MIN_TIMELINE_MAX_ZOOM, millisecondReadableZoom);
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     setZoom((current2) => clamp2(current2, 1, maxZoom));
   }, [maxZoom]);
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     setViewStart((current2) => clampViewStart(current2, meta.duration, meta.duration / zoom));
   }, [meta.duration, zoom]);
-  (0, import_react40.useLayoutEffect)(() => {
+  (0, import_react41.useLayoutEffect)(() => {
     const scroller = horizontalScrollRef.current;
     if (!scroller || pxPerSecond <= 0) return;
     const nextScrollLeft = safeViewStart * pxPerSecond;
@@ -15856,23 +16200,23 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
       scroller.scrollLeft = nextScrollLeft;
     }
   }, [open, pxPerSecond, safeViewStart]);
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     if (!dockVisible) setPopover(null);
   }, [dockVisible]);
-  const centerViewAt = (0, import_react40.useCallback)((time) => {
+  const centerViewAt = (0, import_react41.useCallback)((time) => {
     if (zoom <= 1 || meta.duration <= 0) return;
     const windowDuration = meta.duration / zoom;
     setViewStart(clampViewStart(time - windowDuration / 2, meta.duration, windowDuration));
   }, [meta.duration, zoom]);
-  const resetView = (0, import_react40.useCallback)(() => {
+  const resetView = (0, import_react41.useCallback)(() => {
     setZoom(1);
     setViewStart(0);
   }, []);
-  const handleReplay = (0, import_react40.useCallback)(() => {
+  const handleReplay = (0, import_react41.useCallback)(() => {
     setViewStart(0);
     TimelineStore.replay(meta.id);
   }, [meta.id]);
-  const handleHorizontalScroll = (0, import_react40.useCallback)((e) => {
+  const handleHorizontalScroll = (0, import_react41.useCallback)((e) => {
     if (pxPerSecond <= 0) return;
     setViewStart(clampViewStart(
       e.currentTarget.scrollLeft / pxPerSecond,
@@ -15880,13 +16224,13 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
       visibleDuration
     ));
   }, [meta.duration, pxPerSecond, visibleDuration]);
-  const applyAnchoredZoom = (0, import_react40.useCallback)((nextZoom, anchorRatio, anchorTime) => {
+  const applyAnchoredZoom = (0, import_react41.useCallback)((nextZoom, anchorRatio, anchorTime) => {
     const nextVisibleDuration = meta.duration / nextZoom;
     setZoom(nextZoom);
     setViewStart(clampViewStart(anchorTime - anchorRatio * nextVisibleDuration, meta.duration, nextVisibleDuration));
   }, [meta.duration]);
-  const bodyRef = (0, import_react40.useRef)(null);
-  const wheelRef = (0, import_react40.useRef)(() => {
+  const bodyRef = (0, import_react41.useRef)(null);
+  const wheelRef = (0, import_react41.useRef)(() => {
   });
   wheelRef.current = (e) => {
     if (e.altKey) {
@@ -15912,16 +16256,16 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     e.preventDefault();
     scroller.scrollLeft += horizontalDelta;
   };
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     const body = bodyRef.current;
     if (!open || !body) return;
     const onWheel = (e) => wheelRef.current(e);
     body.addEventListener("wheel", onWheel, { passive: false });
     return () => body.removeEventListener("wheel", onWheel);
   }, [open]);
-  const zoomDragRef = (0, import_react40.useRef)(null);
-  const rulerScrubRef = (0, import_react40.useRef)(null);
-  const seekRulerFromClientX = (0, import_react40.useCallback)((clientX) => {
+  const zoomDragRef = (0, import_react41.useRef)(null);
+  const rulerScrubRef = (0, import_react41.useRef)(null);
+  const seekRulerFromClientX = (0, import_react41.useCallback)((clientX) => {
     const scrub = rulerScrubRef.current;
     const contentWidth = scrub?.rect.width ?? 0;
     if (!scrub || contentWidth <= 0) return;
@@ -15934,7 +16278,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
       )
     );
   }, [meta.id]);
-  const handleRulerPointerDown = (0, import_react40.useCallback)((e) => {
+  const handleRulerPointerDown = (0, import_react41.useCallback)((e) => {
     e.preventDefault();
     e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
@@ -15968,7 +16312,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
       moved: false
     };
   }, [meta.duration, meta.id, safeViewStart, seekRulerFromClientX, visibleDuration, zoom]);
-  const handleRulerPointerMove = (0, import_react40.useCallback)((e) => {
+  const handleRulerPointerMove = (0, import_react41.useCallback)((e) => {
     if (rulerScrubRef.current) {
       seekRulerFromClientX(e.clientX);
       return;
@@ -15984,18 +16328,18 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
       drag.anchorTime
     );
   }, [applyAnchoredZoom, maxZoom, meta.duration, seekRulerFromClientX]);
-  const handleRulerPointerUp = (0, import_react40.useCallback)(() => {
+  const handleRulerPointerUp = (0, import_react41.useCallback)(() => {
     if (rulerScrubRef.current?.wasPlaying) TimelineStore.play(meta.id);
     rulerScrubRef.current = null;
     zoomDragRef.current = null;
   }, [meta.id]);
-  const handleRulerPointerCancel = (0, import_react40.useCallback)(() => {
+  const handleRulerPointerCancel = (0, import_react41.useCallback)(() => {
     if (rulerScrubRef.current?.wasPlaying) TimelineStore.play(meta.id);
     rulerScrubRef.current = null;
     zoomDragRef.current = null;
   }, [meta.id]);
-  const trackScrubRef = (0, import_react40.useRef)(null);
-  const seekTrackFromClientX = (0, import_react40.useCallback)((clientX) => {
+  const trackScrubRef = (0, import_react41.useRef)(null);
+  const seekTrackFromClientX = (0, import_react41.useCallback)((clientX) => {
     const scrub = trackScrubRef.current;
     const contentWidth = scrub?.rect.width ?? 0;
     if (!scrub || contentWidth <= 0) return;
@@ -16006,7 +16350,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     );
     TimelineStore.seek(meta.id, nextTime);
   }, [meta.id]);
-  const handleTrackPointerDown = (0, import_react40.useCallback)((e) => {
+  const handleTrackPointerDown = (0, import_react41.useCallback)((e) => {
     const target = e.target;
     if (target.closest(".dialkit-timeline-label, button, .dialkit-timeline-join")) return;
     if (target.closest(".dialkit-timeline-scroll-row")) return;
@@ -16031,35 +16375,35 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     TimelineStore.pause(meta.id);
     seekTrackFromClientX(e.clientX);
   }, [meta.duration, meta.id, safeViewStart, seekTrackFromClientX, visibleDuration]);
-  const handleTrackPointerMove = (0, import_react40.useCallback)((e) => {
+  const handleTrackPointerMove = (0, import_react41.useCallback)((e) => {
     if (trackScrubRef.current) seekTrackFromClientX(e.clientX);
   }, [seekTrackFromClientX]);
-  const finishTrackScrub = (0, import_react40.useCallback)(() => {
+  const finishTrackScrub = (0, import_react41.useCallback)(() => {
     if (trackScrubRef.current?.wasPlaying) TimelineStore.play(meta.id);
     trackScrubRef.current = null;
   }, [meta.id]);
-  const handleCopy = (0, import_react40.useCallback)(() => {
+  const handleCopy = (0, import_react41.useCallback)(() => {
     const normalized = normalizeTimelineValuesForCopy(DialStore.getValues(meta.id), meta.clips);
     navigator.clipboard.writeText(buildCopyInstruction("useDialTimeline", meta.name, normalized));
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   }, [meta.clips, meta.id, meta.name]);
-  const closePopover = (0, import_react40.useCallback)(() => setPopover(null), []);
+  const closePopover = (0, import_react41.useCallback)(() => setPopover(null), []);
   const popoverPanel = popover?.clip.panel;
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     if (!popoverPanel) return;
     DialStore.setPanelInPopover(popoverPanel, true);
     return () => DialStore.setPanelInPopover(popoverPanel, false);
   }, [popoverPanel]);
-  const shownPanelRef = (0, import_react40.useRef)(void 0);
-  (0, import_react40.useEffect)(() => {
+  const shownPanelRef = (0, import_react41.useRef)(void 0);
+  (0, import_react41.useEffect)(() => {
     const previous = shownPanelRef.current;
     shownPanelRef.current = popoverPanel;
     if (!previous || previous === popoverPanel) return;
     const shown = DialStore.getPanels("panel").find((panel) => panel.name === previous);
     if (shown && "onClose" in shown && typeof shown.onClose === "function") shown.onClose();
   }, [popoverPanel]);
-  const openClipPopover = (0, import_react40.useCallback)(
+  const openClipPopover = (0, import_react41.useCallback)(
     (clip, rect, stepKey) => {
       const targetPath = stepKey ? `${clip.key}.${stepKey}` : clip.key;
       const exclude = stepKey ? void 0 : clipPopoverExclusions(clip);
@@ -16081,7 +16425,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     },
     [meta.id]
   );
-  const toggleTracks = (0, import_react40.useCallback)((clipKey) => {
+  const toggleTracks = (0, import_react41.useCallback)((clipKey) => {
     setExpandedTracks((prev) => {
       const next = new Set(prev);
       if (next.has(clipKey)) next.delete(clipKey);
@@ -16090,7 +16434,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     });
   }, []);
   const onClipClick = meta.onClipClick;
-  const handleBarClick = (0, import_react40.useCallback)(
+  const handleBarClick = (0, import_react41.useCallback)(
     (clip, rect, stepKey) => {
       runBarClick(clip, stepKey, clipPopover, {
         onClipClick,
@@ -16101,7 +16445,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     [clipPopover, onClipClick, openClipPopover, toggleTracks]
   );
   const singleTrack = meta.track === "single";
-  const getDragBounds = (0, import_react40.useCallback)((clipKey) => {
+  const getDragBounds = (0, import_react41.useCallback)((clipKey) => {
     const transport = TimelineStore.getTransport(meta.id);
     return timelineClipDragBounds(
       timelineClipSpans(DialStore.getValues(meta.id), meta.clips, meta.duration),
@@ -16110,7 +16454,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
       { singleTrack, playhead: transport.playing ? void 0 : transport.time }
     );
   }, [meta.clips, meta.duration, meta.id, singleTrack]);
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     if (!singleTrack) return;
     const onPointerDown = (e) => {
       const target = e.target;
@@ -16120,7 +16464,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     document.addEventListener("pointerdown", onPointerDown, true);
     return () => document.removeEventListener("pointerdown", onPointerDown, true);
   }, [singleTrack]);
-  const blockRef = (0, import_react40.useRef)(null);
+  const blockRef = (0, import_react41.useRef)(null);
   const pressClip = (key, press) => {
     const next = pressTimelineSelection(selectedRef.current, key, press);
     if (next !== selectedRef.current) {
@@ -16153,8 +16497,8 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     DialStore.updateValues(meta.id, writes, { source: "user" });
     return true;
   };
-  const [reorderCue, setReorderCue] = (0, import_react40.useState)(null);
-  const reorderRef = (0, import_react40.useRef)(null);
+  const [reorderCue, setReorderCue] = (0, import_react41.useState)(null);
+  const reorderRef = (0, import_react41.useRef)(null);
   const liftClip = (clip) => {
     const block = blockRef.current?.key === clip.key ? blockRef.current : null;
     if (block) {
@@ -16191,7 +16535,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     }
     DialStore.updateValues(meta.id, writes, { source: "user" });
   };
-  const toggleGroup = (0, import_react40.useCallback)((group) => {
+  const toggleGroup = (0, import_react41.useCallback)((group) => {
     setCollapsedGroups((prev) => {
       const next = new Set(prev);
       if (next.has(group)) next.delete(group);
@@ -16228,11 +16572,11 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     const pinnedKey = lane === void 0 && meta.pinStart && stats.length ? stats.reduce((a, b) => b.stat.at < a.stat.at ? b : a).clip.key : null;
     const joins = renderJoin && lane === void 0 && pxPerSecond > 0 ? timelineJoins(stats.map(({ clip, stat }) => ({ key: clip.key, at: stat.at, duration: stat.duration }))).filter((join) => join.time >= safeViewStart && join.time <= viewEnd) : [];
     rows2.push(
-      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-row", "data-lane": lane === void 0 ? void 0 : "", "data-joins": renderJoin && lane === void 0 ? "" : void 0, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-label", children: label }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-lane", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-row", "data-lane": lane === void 0 ? void 0 : "", "data-joins": renderJoin && lane === void 0 ? "" : void 0, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-label", children: label }),
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-lane", children: [
           stats.map(({ clip, stat }) => {
-            return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
               TimelineClip,
               {
                 timelineId: meta.id,
@@ -16260,9 +16604,9 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
               clip.key
             );
           }),
-          reorderCue && reorderCue.time !== null && reorderCue.lane === lane && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-reorder-cue", style: { left: (reorderCue.time - safeViewStart) * pxPerSecond }, "aria-hidden": "true" })
+          reorderCue && reorderCue.time !== null && reorderCue.lane === lane && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-reorder-cue", style: { left: (reorderCue.time - safeViewStart) * pxPerSecond }, "aria-hidden": "true" })
         ] }),
-        joins.map((join) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+        joins.map((join) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
           "div",
           {
             className: "dialkit-timeline-join",
@@ -16281,21 +16625,21 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
         const group = clip.group;
         const isCollapsed = collapsedGroups.has(group);
         rows2.push(
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-row dialkit-timeline-group-row", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-label", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-row dialkit-timeline-group-row", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-label", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                 "button",
                 {
                   className: "dialkit-timeline-group-toggle",
                   "data-open": !isCollapsed,
                   onClick: () => toggleGroup(group),
                   "aria-label": isCollapsed ? "Expand layer" : "Collapse layer",
-                  children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: ICON_CHEVRON }) })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: ICON_CHEVRON }) })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: formatLabel(group) })
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: formatLabel(group) })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-lane" })
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-lane" })
           ] }, `group:${group}`)
         );
       }
@@ -16305,9 +16649,9 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
     const tracksOpen = isProps && expandedTracks.has(clip.key);
     const stat = computeClipStaticFromValues(values, clip, meta.duration);
     rows2.push(
-      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-row", "data-grouped": clip.group ? "" : void 0, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-label", children: [
-          isProps ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-row", "data-grouped": clip.group ? "" : void 0, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-label", children: [
+          isProps ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             "button",
             {
               className: "dialkit-timeline-group-toggle",
@@ -16317,12 +16661,12 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                 toggleTracks(clip.key);
               },
               "aria-label": tracksOpen ? "Collapse properties" : "Expand properties",
-              children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: ICON_CHEVRON }) })
+              children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: ICON_CHEVRON }) })
             }
           ) : null,
           clip.label
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-lane", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-lane", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
           TimelineClip,
           {
             timelineId: meta.id,
@@ -16359,14 +16703,14 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
           stepKeys: trackRef.stepKeys
         };
         rows2.push(
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
             "div",
             {
               className: "dialkit-timeline-row dialkit-timeline-track-row",
               "data-grouped": clip.group ? "" : void 0,
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-label", children: formatLabel(trackRef.prop) }),
-                /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-lane", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-label", children: formatLabel(trackRef.prop) }),
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-lane", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                   TimelineClip,
                   {
                     timelineId: meta.id,
@@ -16396,7 +16740,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
       }
     }
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
     "div",
     {
       className: "dialkit-timeline-section",
@@ -16405,13 +16749,13 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
       "data-track": singleTrack ? "single" : void 0,
       "data-lanes": lanes.length > 0 || void 0,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-header", "data-open": open || void 0, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-transport", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(PlayPauseButton, { id: meta.id }),
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(ReplayButton, { onReplay: handleReplay }),
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(LoopButton, { id: meta.id, loop: meta.loop })
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-header", "data-open": open || void 0, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-transport", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(PlayPauseButton, { id: meta.id }),
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(ReplayButton, { onReplay: handleReplay }),
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(LoopButton, { id: meta.id, loop: meta.loop })
           ] }),
-          !open && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+          !open && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             TimelineOverview,
             {
               id: meta.id,
@@ -16421,9 +16765,9 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
               onNavigate: centerViewAt
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-actions", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-actions", children: [
             actionsStart,
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
               PresetManager,
               {
                 panelId: meta.id,
@@ -16432,8 +16776,8 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                 noun: "sequence"
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-              import_react41.motion.button,
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+              import_react42.motion.button,
               {
                 className: "dialkit-toolbar-add",
                 onClick: handleCopy,
@@ -16441,8 +16785,8 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                 "data-hint": TIMELINE_HINTS.copy,
                 whileTap: { scale: 0.9 },
                 transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
-                children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react41.AnimatePresence, { initial: false, mode: "wait", children: copied ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-                  import_react41.motion.svg,
+                children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { style: { position: "relative", width: 16, height: 16 }, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(import_react42.AnimatePresence, { initial: false, mode: "wait", children: copied ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+                  import_react42.motion.svg,
                   {
                     viewBox: "0 0 24 24",
                     fill: "none",
@@ -16456,11 +16800,11 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                     animate: { scale: 1, opacity: 1 },
                     exit: { scale: 0.8, opacity: 0 },
                     transition: { duration: 0.08 },
-                    children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: ICON_CHECK })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: ICON_CHECK })
                   },
                   "check"
-                ) : /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
-                  import_react41.motion.svg,
+                ) : /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
+                  import_react42.motion.svg,
                   {
                     viewBox: "0 0 24 24",
                     fill: "none",
@@ -16471,16 +16815,16 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                     exit: { scale: 0.8, opacity: 0 },
                     transition: { duration: 0.08 },
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.board, stroke: "currentColor", strokeWidth: "2", strokeLinejoin: "round" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.body, stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" })
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.board, stroke: "currentColor", strokeWidth: "2", strokeLinejoin: "round" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: ICON_CLIPBOARD_PLAIN.body, stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" })
                     ]
                   },
                   "clipboard"
                 ) }) })
               }
             ),
-            onExport && /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
-              import_react41.motion.button,
+            onExport && /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
+              import_react42.motion.button,
               {
                 className: "dialkit-toolbar-add dialkit-timeline-export",
                 onClick: onExport,
@@ -16489,16 +16833,16 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                 whileTap: { scale: 0.9 },
                 transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: "M12 3v12" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: "m7 10 5 5 5-5" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: "M5 21h14" })
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: "M12 3v12" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: "m7 10 5 5 5-5" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: "M5 21h14" })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: "Export" })
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: "Export" })
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
               "button",
               {
                 className: "dialkit-timeline-chevron",
@@ -16507,13 +16851,13 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                 onClick: () => setOpen(!open),
                 "aria-label": open ? "Collapse timeline" : "Expand timeline",
                 "data-hint": TIMELINE_HINTS.toggle,
-                children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: ICON_CHEVRON }) })
+                children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: ICON_CHEVRON }) })
               }
             )
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_react41.AnimatePresence, { initial: false, children: open && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
-          import_react41.motion.div,
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(import_react42.AnimatePresence, { initial: false, children: open && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+          import_react42.motion.div,
           {
             className: "dialkit-timeline-fold",
             initial: { height: 0, overflow: "clip" },
@@ -16523,7 +16867,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
             onAnimationComplete: (definition) => {
               if (open && definition.height === "auto") setFoldSettled(true);
             },
-            children: /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+            children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
               "div",
               {
                 ref: bodyRef,
@@ -16537,10 +16881,10 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                 onPointerCancel: finishTrackScrub,
                 onLostPointerCapture: finishTrackScrub,
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-grid", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-row dialkit-timeline-ruler-row", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-label" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-grid", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-row dialkit-timeline-ruler-row", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-label" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
                         "div",
                         {
                           ref: laneAreaRef,
@@ -16552,15 +16896,15 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                           onLostPointerCapture: handleRulerPointerCancel,
                           "data-hint": TIMELINE_HINTS.ruler,
                           children: [
-                            fineTicks.map((t) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-tick dialkit-timeline-tick-fine", style: { left: (t - safeViewStart) * pxPerSecond } }, `fine:${t}`)),
-                            mediumTicks.map((t) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-tick dialkit-timeline-tick-medium", style: { left: (t - safeViewStart) * pxPerSecond } }, `medium:${t}`)),
-                            majorTicks.map((t) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-tick", style: { left: (t - safeViewStart) * pxPerSecond }, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-tick-label", children: formatRulerSeconds(t, majorStep) }) }, t))
+                            fineTicks.map((t) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-tick dialkit-timeline-tick-fine", style: { left: (t - safeViewStart) * pxPerSecond } }, `fine:${t}`)),
+                            mediumTicks.map((t) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-tick dialkit-timeline-tick-medium", style: { left: (t - safeViewStart) * pxPerSecond } }, `medium:${t}`)),
+                            majorTicks.map((t) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-tick", style: { left: (t - safeViewStart) * pxPerSecond }, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-tick-label", children: formatRulerSeconds(t, majorStep) }) }, t))
                           ]
                         }
                       )
                     ] }),
                     rows2,
-                    pxPerSecond > 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+                    pxPerSecond > 0 && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                       TimelinePlayheadFlag,
                       {
                         id: meta.id,
@@ -16574,16 +16918,16 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
                       }
                     )
                   ] }),
-                  zoom > 1 && /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-scroll-row", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-label" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+                  zoom > 1 && /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-scroll-row", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-label" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                       "div",
                       {
                         ref: horizontalScrollRef,
                         className: "dialkit-timeline-horizontal-scroll",
                         onScroll: handleHorizontalScroll,
                         "aria-label": "Timeline horizontal scroll",
-                        children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { style: { width: laneWidth * zoom } })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { style: { width: laneWidth * zoom } })
                       }
                     )
                   ] })
@@ -16593,7 +16937,7 @@ var TimelineSection = (0, import_react40.memo)(function TimelineSection2({
           },
           "body"
         ) }),
-        popover && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+        popover && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
           ClipPopover,
           {
             panelId: meta.id,
@@ -16618,17 +16962,17 @@ function ClipPopover({
   physicsSettleCap,
   onClose
 }) {
-  const ref = (0, import_react40.useRef)(null);
-  const [naturalHeight, setNaturalHeight] = (0, import_react40.useState)(0);
-  const [viewport, setViewport] = (0, import_react40.useState)(() => ({
+  const ref = (0, import_react41.useRef)(null);
+  const [naturalHeight, setNaturalHeight] = (0, import_react41.useState)(0);
+  const [viewport, setViewport] = (0, import_react41.useState)(() => ({
     width: window.visualViewport?.width ?? window.innerWidth,
     height: window.visualViewport?.height ?? window.innerHeight,
     offsetLeft: window.visualViewport?.offsetLeft ?? 0,
     offsetTop: window.visualViewport?.offsetTop ?? 0
   }));
-  const hostPanels = (0, import_react40.useSyncExternalStore)(subscribePanels, readPanels, readPanels);
+  const hostPanels = (0, import_react41.useSyncExternalStore)(subscribePanels, readPanels, readPanels);
   const hostPanel = popover.clip.panel ? hostPanels.find((panel) => panel.name === popover.clip.panel) : void 0;
-  (0, import_react40.useLayoutEffect)(() => {
+  (0, import_react41.useLayoutEffect)(() => {
     const element11 = ref.current;
     if (!element11) return;
     const measure = () => setNaturalHeight(element11.scrollHeight + 2);
@@ -16638,7 +16982,7 @@ function ClipPopover({
     observer.observe(body ?? element11);
     return () => observer.disconnect();
   }, [popover.clip.key, popover.stepKey, hostPanel?.id]);
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     const updateViewport = () => setViewport({
       width: window.visualViewport?.width ?? window.innerWidth,
       height: window.visualViewport?.height ?? window.innerHeight,
@@ -16654,7 +16998,7 @@ function ClipPopover({
       window.visualViewport?.removeEventListener("scroll", updateViewport);
     };
   }, []);
-  (0, import_react40.useEffect)(() => {
+  (0, import_react41.useEffect)(() => {
     const handlePointerDown = (e) => {
       const target = e.target;
       if (target.closest?.("[data-timeline-popover]")) return;
@@ -16733,7 +17077,7 @@ function ClipPopover({
     Math.max(viewport.offsetTop + 12, viewportBottom - renderedHeight - 12)
   );
   return (0, import_react_dom4.createPortal)(
-    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-root", "data-theme": theme, "data-timeline-popover": "", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
+    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-root", "data-theme": theme, "data-timeline-popover": "", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
       "div",
       {
         ref,
@@ -16751,11 +17095,11 @@ function ClipPopover({
         role: "dialog",
         "aria-label": `Edit ${title}`,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "dialkit-timeline-popover-header", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-popover-title", children: title }),
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("button", { className: "dialkit-timeline-popover-close", onClick: onClose, "aria-label": "Close editor", "data-hint": TIMELINE_HINTS.closeEditor, children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("path", { d: "M6 6L18 18M18 6L6 18" }) }) })
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "dialkit-timeline-popover-header", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-popover-title", children: title }),
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("button", { className: "dialkit-timeline-popover-close", onClick: onClose, "aria-label": "Close editor", "data-hint": TIMELINE_HINTS.closeEditor, children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("path", { d: "M6 6L18 18M18 6L6 18" }) }) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-popover-body", children: clip.panel ? hostPanel && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(PopoverPanelControls, { panelId: hostPanel.id }, hostPanel.id) : /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-popover-body", children: clip.panel ? hostPanel && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(PopoverPanelControls, { panelId: hostPanel.id }, hostPanel.id) : /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             ControlRenderer,
             {
               panelId,
@@ -16774,15 +17118,15 @@ function ClipPopover({
 var subscribePanels = (listener) => DialStore.subscribeGlobal(listener);
 var readPanels = () => DialStore.getPanels("panel");
 function PopoverPanelControls({ panelId }) {
-  const subscribe2 = (0, import_react40.useCallback)((listener) => DialStore.subscribe(panelId, listener), [panelId]);
-  const readPanel = (0, import_react40.useCallback)(() => DialStore.getPanel(panelId), [panelId]);
-  const readValues = (0, import_react40.useCallback)(() => DialStore.getValues(panelId), [panelId]);
-  const panel = (0, import_react40.useSyncExternalStore)(subscribe2, readPanel, readPanel);
-  const values = (0, import_react40.useSyncExternalStore)(subscribe2, readValues, readValues);
-  const [openFolder, setOpenFolder] = (0, import_react40.useState)(void 0);
+  const subscribe2 = (0, import_react41.useCallback)((listener) => DialStore.subscribe(panelId, listener), [panelId]);
+  const readPanel = (0, import_react41.useCallback)(() => DialStore.getPanel(panelId), [panelId]);
+  const readValues = (0, import_react41.useCallback)(() => DialStore.getValues(panelId), [panelId]);
+  const panel = (0, import_react41.useSyncExternalStore)(subscribe2, readPanel, readPanel);
+  const values = (0, import_react41.useSyncExternalStore)(subscribe2, readValues, readValues);
+  const [openFolder, setOpenFolder] = (0, import_react41.useState)(void 0);
   if (!panel) return null;
   const accordion = isAccordionPanel(panel, false);
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
     ControlRenderer,
     {
       panelId,
@@ -16848,18 +17192,18 @@ function TimelineClip({
   onClick,
   onDrag
 }) {
-  const dragRef = (0, import_react40.useRef)(null);
-  const [dragging, setDragging] = (0, import_react40.useState)(false);
-  const [hovered, setHovered] = (0, import_react40.useState)(false);
+  const dragRef = (0, import_react41.useRef)(null);
+  const [dragging, setDragging] = (0, import_react41.useState)(false);
+  const [hovered, setHovered] = (0, import_react41.useState)(false);
   const subscribeTimeline = useTransportSubscribe(timelineId);
-  const getHighlighted = (0, import_react40.useCallback)(
+  const getHighlighted = (0, import_react41.useCallback)(
     () => single && TimelineStore.getTimeline(timelineId)?.highlightedClip === clip.key,
     [single, timelineId, clip.key]
   );
-  const highlighted = (0, import_react40.useSyncExternalStore)(subscribeTimeline, getHighlighted, getHighlighted);
+  const highlighted = (0, import_react41.useSyncExternalStore)(subscribeTimeline, getHighlighted, getHighlighted);
   const isSteps = Boolean(steps?.length);
   const tail = single ? clip.tail ?? 0 : 0;
-  const handlePointerDown = (0, import_react40.useCallback)(
+  const handlePointerDown = (0, import_react41.useCallback)(
     (e) => {
       if (e.shiftKey && !onPress) return;
       e.stopPropagation();
@@ -16896,7 +17240,7 @@ function TimelineClip({
     },
     [at, clip.key, duration, fixedDuration, getDragBounds, onPress, pinned, steps]
   );
-  const handlePointerMove = (0, import_react40.useCallback)(
+  const handlePointerMove = (0, import_react41.useCallback)(
     (e) => {
       const drag = dragRef.current;
       if (!drag || pxPerSecond <= 0 || drag.locked) return;
@@ -16975,7 +17319,7 @@ function TimelineClip({
     },
     [baseAt, clip, delayMode, onBlockMove, onDrag, onLift, onReorderHover, pxPerSecond, steps, tail, timelineId, timelineDuration]
   );
-  const handlePointerUp = (0, import_react40.useCallback)(
+  const handlePointerUp = (0, import_react41.useCallback)(
     (e) => {
       const drag = dragRef.current;
       dragRef.current = null;
@@ -16992,7 +17336,7 @@ function TimelineClip({
     },
     [clip, onClick, onReorderDrop]
   );
-  const handlePointerCancel = (0, import_react40.useCallback)(() => {
+  const handlePointerCancel = (0, import_react41.useCallback)(() => {
     const drag = dragRef.current;
     dragRef.current = null;
     setDragging(false);
@@ -17026,10 +17370,10 @@ function TimelineClip({
       boundaryOffsets.push(cumulative);
     }
   }
-  return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
+  return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
     ghostCycles.map((cycle) => {
       const ghostWidth = Math.max(1, cycle.duration * pxPerSecond - 2);
-      return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
         "div",
         {
           className: "dialkit-timeline-clip-ghost",
@@ -17040,7 +17384,7 @@ function TimelineClip({
             width: ghostWidth,
             background: clip.color
           },
-          children: steps?.map((step, stepIndex) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+          children: steps?.map((step, stepIndex) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             "span",
             {
               className: "dialkit-timeline-clip-ghost-segment",
@@ -17052,7 +17396,7 @@ function TimelineClip({
         `ghost:${cycle.index}`
       );
     }),
-    tail > 0 && pxPerSecond > 0 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+    tail > 0 && pxPerSecond > 0 && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
       ClipTail,
       {
         id: timelineId,
@@ -17062,7 +17406,7 @@ function TimelineClip({
         lit: hovered || selected
       }
     ),
-    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
       "div",
       {
         className: "dialkit-timeline-clip",
@@ -17088,23 +17432,23 @@ function TimelineClip({
         onLostPointerCapture: handlePointerCancel,
         onPointerEnter: tail > 0 ? () => setHovered(true) : void 0,
         onPointerLeave: tail > 0 ? () => setHovered(false) : void 0,
-        children: composite ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(import_jsx_runtime29.Fragment, { children: width > 56 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-clip-duration", children: durationText }) }) : isSteps ? /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
+        children: composite ? /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(import_jsx_runtime30.Fragment, { children: width > 56 && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-clip-duration", children: durationText }) }) : isSteps ? /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
           steps.map((step) => {
             const segmentWidth = step.duration * pxPerSecond;
-            return /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
               "div",
               {
                 className: "dialkit-timeline-clip-segment",
                 "data-step": step.key ?? void 0,
                 "data-selected": selectedStepKey === step.key || void 0,
                 style: { width: segmentWidth },
-                children: segmentWidth > 52 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-clip-duration", children: formatSeconds(step.duration) })
+                children: segmentWidth > 52 && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-clip-duration", children: formatSeconds(step.duration) })
               },
               step.key ?? "step"
             );
           }),
           steps.map(
-            (step, index) => step.isPhysics ? null : /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+            (step, index) => step.isPhysics ? null : /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
               "div",
               {
                 className: "dialkit-timeline-clip-handle",
@@ -17114,29 +17458,29 @@ function TimelineClip({
               `boundary:${step.key}`
             )
           ),
-          !steps[0].isPhysics && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-clip-handle", "data-edge": "start" })
-        ] }) : /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
-          single && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(ClipFill, { id: timelineId, at, duration }),
-          segmentParts && /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(import_jsx_runtime29.Fragment, { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-clip-seg", "data-seg": "in", style: { width: segmentParts.in * pxPerSecond }, "aria-hidden": "true" }),
-            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-clip-seg", "data-seg": "out", style: { width: segmentParts.out * pxPerSecond }, "aria-hidden": "true" })
+          !steps[0].isPhysics && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-clip-handle", "data-edge": "start" })
+        ] }) : /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
+          single && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(ClipFill, { id: timelineId, at, duration }),
+          segmentParts && /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(import_jsx_runtime30.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-clip-seg", "data-seg": "in", style: { width: segmentParts.in * pxPerSecond }, "aria-hidden": "true" }),
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-clip-seg", "data-seg": "out", style: { width: segmentParts.out * pxPerSecond }, "aria-hidden": "true" })
           ] }),
-          resizable && !pinned && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-clip-handle", "data-edge": "start" }),
-          single && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-clip-name", children: clip.label }),
-          width > 56 && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-clip-duration", children: durationText }),
-          resizable && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "dialkit-timeline-clip-handle", "data-edge": "end" }),
-          highlighted && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("svg", { className: "dialkit-timeline-clip-ants", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("rect", { rx: "4.5", ry: "4.5" }) })
+          resizable && !pinned && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-clip-handle", "data-edge": "start" }),
+          single && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-clip-name", children: clip.label }),
+          width > 56 && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-clip-duration", children: durationText }),
+          resizable && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-timeline-clip-handle", "data-edge": "end" }),
+          highlighted && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("svg", { className: "dialkit-timeline-clip-ants", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("rect", { rx: "4.5", ry: "4.5" }) })
         ] })
       }
     ),
-    looping && /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "dialkit-timeline-loop-infinity", "aria-hidden": "true", children: "\u221E" })
+    looping && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "dialkit-timeline-loop-infinity", "aria-hidden": "true", children: "\u221E" })
   ] });
 }
 
 // src/components/ButtonGroup.tsx
-var import_jsx_runtime30 = require("react/jsx-runtime");
+var import_jsx_runtime31 = require("react/jsx-runtime");
 function ButtonGroup({ buttons }) {
-  return /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "dialkit-button-group", children: buttons.map((button, index) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+  return /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dialkit-button-group", children: buttons.map((button, index) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
     "button",
     {
       className: "dialkit-button",
@@ -17148,7 +17492,7 @@ function ButtonGroup({ buttons }) {
 }
 
 // src/components/Section.tsx
-var import_jsx_runtime31 = require("react/jsx-runtime");
+var import_jsx_runtime32 = require("react/jsx-runtime");
 function Section({
   rows: rows2,
   title,
@@ -17184,8 +17528,8 @@ function Section({
     onReset: () => DialStore.resetFolder(lone.panelId, lone.control.path, { source: "user" }),
     changed: loneChanged
   } : {};
-  const copyMenu = lone && loneValue ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(TransitionCopyMenu, { panelId: lone.panelId, path: lone.control.path, value: loneValue }) : null;
-  const loneControl = lone && loneValue ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+  const copyMenu = lone && loneValue ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(TransitionCopyMenu, { panelId: lone.panelId, path: lone.control.path, value: loneValue }) : null;
+  const loneControl = lone && loneValue ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
     TransitionControl,
     {
       panelId: lone.panelId,
@@ -17198,7 +17542,7 @@ function Section({
     },
     lone.control.path
   ) : null;
-  return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+  return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
     Folder,
     {
       title,
@@ -17207,13 +17551,13 @@ function Section({
       open,
       onOpenChange,
       ...reset,
-      actions: actions || copyMenu ? /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(import_jsx_runtime31.Fragment, { children: [
+      actions: actions || copyMenu ? /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(import_jsx_runtime32.Fragment, { children: [
         actions,
         copyMenu
       ] }) : void 0,
       children: [
-        loneControl && (animateControls ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "dialkit-control-wrapper", children: loneControl }) : loneControl),
-        runs.map((run) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(ControlRenderer, { panelId: run.panelId, controls: run.controls, animateControls, openFolder, onOpenFolderChange }, run.key)),
+        loneControl && (animateControls ? /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "dialkit-control-wrapper", children: loneControl }) : loneControl),
+        runs.map((run) => /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(ControlRenderer, { panelId: run.panelId, controls: run.controls, animateControls, openFolder, onOpenFolderChange }, run.key)),
         children
       ]
     }
@@ -17238,7 +17582,7 @@ function paintBackgroundPreview(canvas, value) {
 }
 
 // src/components/VersionPictures.tsx
-var import_react42 = require("react");
+var import_react43 = require("react");
 
 // src/versions/reorder.ts
 var ITEM = '.dialkit-version-thumb[data-draggable="true"]';
@@ -17728,11 +18072,11 @@ function openVersionPicturesGrid(panelId, options) {
 }
 
 // src/components/VersionPictures.tsx
-var import_jsx_runtime32 = require("react/jsx-runtime");
+var import_jsx_runtime33 = require("react/jsx-runtime");
 function VersionPictures(props) {
-  const hostRef = (0, import_react42.useRef)(null);
-  const listRef = (0, import_react42.useRef)(null);
-  (0, import_react42.useLayoutEffect)(() => {
+  const hostRef = (0, import_react43.useRef)(null);
+  const listRef = (0, import_react43.useRef)(null);
+  (0, import_react43.useLayoutEffect)(() => {
     const list = mountVersionPictures(hostRef.current, props);
     listRef.current = list;
     return () => {
@@ -17740,15 +18084,15 @@ function VersionPictures(props) {
       listRef.current = null;
     };
   }, []);
-  (0, import_react42.useLayoutEffect)(() => {
+  (0, import_react43.useLayoutEffect)(() => {
     listRef.current?.update(props);
   }, [props.panelId, props.gridOpen]);
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { ref: hostRef, className: "dialkit-versions-host" });
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { ref: hostRef, className: "dialkit-versions-host" });
 }
 function VersionActions(props) {
-  const hostRef = (0, import_react42.useRef)(null);
-  const rowRef = (0, import_react42.useRef)(null);
-  (0, import_react42.useLayoutEffect)(() => {
+  const hostRef = (0, import_react43.useRef)(null);
+  const rowRef = (0, import_react43.useRef)(null);
+  (0, import_react43.useLayoutEffect)(() => {
     const row = mountVersionActions(hostRef.current, props);
     rowRef.current = row;
     return () => {
@@ -17756,17 +18100,17 @@ function VersionActions(props) {
       rowRef.current = null;
     };
   }, []);
-  (0, import_react42.useLayoutEffect)(() => {
+  (0, import_react43.useLayoutEffect)(() => {
     rowRef.current?.update(props);
   }, [props.panelId, props.gridOpen, props.onToggleGrid]);
-  return /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { ref: hostRef, className: "dialkit-versions-host" });
+  return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { ref: hostRef, className: "dialkit-versions-host" });
 }
 
 // src/components/ShortcutsMenu.tsx
-var import_react43 = require("react");
+var import_react44 = require("react");
 var import_react_dom5 = require("react-dom");
-var import_react44 = require("motion/react");
-var import_jsx_runtime33 = require("react/jsx-runtime");
+var import_react45 = require("motion/react");
+var import_jsx_runtime34 = require("react/jsx-runtime");
 function formatShortcutKey(sc) {
   if (!sc.key) return "\u2014";
   const mod = sc.modifier === "alt" ? "\u2325" : sc.modifier === "shift" ? "\u21E7" : sc.modifier === "meta" ? "\u2318" : "";
@@ -17786,31 +18130,31 @@ function formatInteraction(sc) {
   }
 }
 function ShortcutsMenu({ panelId }) {
-  const [isOpen, setIsOpen] = (0, import_react43.useState)(false);
+  const [isOpen, setIsOpen] = (0, import_react44.useState)(false);
   const resyncPresence = usePresenceResync();
-  const [panel, setPanel] = (0, import_react43.useState)(() => DialStore.getPanel(panelId));
-  (0, import_react43.useEffect)(() => {
+  const [panel, setPanel] = (0, import_react44.useState)(() => DialStore.getPanel(panelId));
+  (0, import_react44.useEffect)(() => {
     const update = () => setPanel(DialStore.getPanel(panelId));
     const stop2 = DialStore.subscribeGlobal(update);
     update();
     return stop2;
   }, [panelId]);
-  const triggerRef = (0, import_react43.useRef)(null);
-  const dropdownRef = (0, import_react43.useRef)(null);
-  const [pos, setPos] = (0, import_react43.useState)({ top: 0, right: 0 });
-  const open = (0, import_react43.useCallback)(() => {
+  const triggerRef = (0, import_react44.useRef)(null);
+  const dropdownRef = (0, import_react44.useRef)(null);
+  const [pos, setPos] = (0, import_react44.useState)({ top: 0, right: 0 });
+  const open = (0, import_react44.useCallback)(() => {
     const rect = triggerRef.current?.getBoundingClientRect();
     if (rect) {
       setPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
     }
     setIsOpen(true);
   }, []);
-  const close2 = (0, import_react43.useCallback)(() => setIsOpen(false), []);
-  const toggle = (0, import_react43.useCallback)(() => {
+  const close2 = (0, import_react44.useCallback)(() => setIsOpen(false), []);
+  const toggle = (0, import_react44.useCallback)(() => {
     if (isOpen) close2();
     else open();
   }, [isOpen, open, close2]);
-  (0, import_react43.useEffect)(() => {
+  (0, import_react44.useEffect)(() => {
     if (!isOpen) return;
     const handler = (e) => {
       const target = e.target;
@@ -17832,9 +18176,9 @@ function ShortcutsMenu({ panelId }) {
     shortcut,
     label: DialStore.getControl(panel.id, path)?.label ?? path
   }));
-  return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(import_jsx_runtime33.Fragment, { children: [
-    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
-      import_react44.motion.button,
+  return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_jsx_runtime34.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
+      import_react45.motion.button,
       {
         ref: triggerRef,
         className: "dialkit-shortcuts-trigger",
@@ -17845,19 +18189,19 @@ function ShortcutsMenu({ panelId }) {
         "aria-expanded": isOpen,
         whileTap: { scale: 0.9 },
         transition: { type: "spring", visualDuration: 0.15, bounce: 0.3 },
-        children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("rect", { x: "2", y: "6", width: "20", height: "12", rx: "2" }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M6 10H6.01" }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M10 10H10.01" }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M14 10H14.01" }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M18 10H18.01" }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("path", { d: "M8 14H16" })
+        children: /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("rect", { x: "2", y: "6", width: "20", height: "12", rx: "2" }),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("path", { d: "M6 10H6.01" }),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("path", { d: "M10 10H10.01" }),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("path", { d: "M14 10H14.01" }),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("path", { d: "M18 10H18.01" }),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("path", { d: "M8 14H16" })
         ] })
       }
     ),
     (0, import_react_dom5.createPortal)(
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(import_react44.AnimatePresence, { onExitComplete: resyncPresence, children: isOpen && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
-        import_react44.motion.div,
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(import_react45.AnimatePresence, { onExitComplete: resyncPresence, children: isOpen && /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
+        import_react45.motion.div,
         {
           ref: dropdownRef,
           className: "dialkit-root dialkit-shortcuts-dropdown",
@@ -17867,13 +18211,13 @@ function ShortcutsMenu({ panelId }) {
           exit: { opacity: 0, y: 4, scale: 0.97, pointerEvents: "none" },
           transition: { type: "spring", visualDuration: 0.15, bounce: 0 },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dialkit-shortcuts-title", children: "Keyboard Shortcuts" }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dialkit-shortcuts-list", children: rows2.map((row) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "dialkit-shortcuts-row", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dialkit-shortcuts-row-key", children: formatShortcutKey(row.shortcut) }),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dialkit-shortcuts-row-label", children: row.label }),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "dialkit-shortcuts-row-mode", children: formatInteraction(row.shortcut) })
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dialkit-shortcuts-title", children: "Keyboard Shortcuts" }),
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dialkit-shortcuts-list", children: rows2.map((row) => /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "dialkit-shortcuts-row", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dialkit-shortcuts-row-key", children: formatShortcutKey(row.shortcut) }),
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dialkit-shortcuts-row-label", children: row.label }),
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "dialkit-shortcuts-row-mode", children: formatInteraction(row.shortcut) })
             ] }, row.path)) }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "dialkit-shortcuts-hint", children: "See pill badges on controls for keys" })
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "dialkit-shortcuts-hint", children: "See pill badges on controls for keys" })
           ]
         }
       ) }),
@@ -17912,6 +18256,7 @@ function ShortcutsMenu({ panelId }) {
   TextControl,
   TimelineStore,
   Toggle,
+  Trackball,
   TransitionControl,
   TransitionCopyMenu,
   VersionActions,

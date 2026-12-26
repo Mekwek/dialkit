@@ -22,6 +22,10 @@ export type FieldsProps = {
   decimals?: number;
   /** Shows each value without trailing zeros: "1" for 1.00, "1.5" for 1.50. */
   trim?: boolean;
+  /** Shows each number's unit after it, such as "45°". */
+  units?: boolean;
+  /** How far one pixel of a label drag, or one arrow key press, moves a value. Defaults to its step. */
+  nudge?: number;
 };
 
 type FieldRange = { min: number; max: number; step: number };
@@ -274,7 +278,7 @@ export function mountFields(host: HTMLElement, initial: FieldsProps) {
         event.preventDefault();
         const { min, max, step } = rangeOf(control());
         const draft = input.value.trim() === '' ? NaN : Number(input.value);
-        const next = sliderKeyValue(event.key, Number.isFinite(draft) ? draft : read(control()), min, max, step, event.shiftKey);
+        const next = sliderKeyValue(event.key, Number.isFinite(draft) ? draft : read(control()), min, max, props.nudge ?? step, event.shiftKey);
         if (next !== undefined) commit(index, next);
         input.value = input.defaultValue = format(control());
         input.select();
@@ -305,9 +309,9 @@ export function mountFields(host: HTMLElement, initial: FieldsProps) {
       scrubbed = true;
       field.dataset.scrubbing = 'true';
       scrub.x = event.clientX;
-      // One step per pixel; Shift moves ten steps, like the arrow keys.
+      // One step (or nudge) per pixel; Shift moves ten steps, like the arrow keys.
       const { min, max, step } = rangeOf(control());
-      const target = Math.max(min, Math.min(max, scrub.value + dx * step * (event.shiftKey ? 10 : 1)));
+      const target = Math.max(min, Math.min(max, scrub.value + dx * (props.nudge ?? step) * (event.shiftKey ? 10 : 1)));
       scrub.applied = change(index, target);
       // Keep sub-step movement, but continue from the value applied when a
       // lock held it at another field's bound.
@@ -374,7 +378,7 @@ export function mountFields(host: HTMLElement, initial: FieldsProps) {
     axes().forEach((control, index) => {
       const { field, axis, value, input } = fields[index];
       const text = format(control);
-      const shown = display(control);
+      const shown = display(control) + (props.units && control.unit ? control.unit : '');
       axis.textContent = control.label;
       // A field's own hint, from the row's `_hints`, wins over the row's.
       setHint(field, control.hint);

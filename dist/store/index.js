@@ -408,7 +408,7 @@ function switchGradientShape(gradient, shape, aspect = 1) {
 }
 
 // src/store/DialStore.ts
-var FOLDER_META_KEYS = ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad"];
+var FOLDER_META_KEYS = ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad", "_trackball"];
 function padGroupConfigOf(value) {
   if (value === true) return {};
   if (typeof value === "object" && value !== null && !Array.isArray(value)) return value;
@@ -513,6 +513,13 @@ function canShowFields(children) {
   const axes = children.filter((child) => child.type === "slider").length;
   const locks = children.filter((child) => child.type === "toggle").length;
   return axes >= 2 && axes <= 4 && locks <= 1 && axes + locks === children.length;
+}
+function canShowTrackball(children) {
+  return children.length >= 2 && children.length <= 3 && children.every((child) => child.type === "slider");
+}
+function applyFieldFormat(control, { decimals, trim }) {
+  if (typeof decimals === "number" && Number.isFinite(decimals)) control.decimals = decimals;
+  if (trim === true) control.trim = true;
 }
 function isLeafConfigValue(value) {
   return Array.isArray(value) && value.length <= 5 && typeof value[0] === "number" || typeof value === "number" || typeof value === "boolean" || typeof value === "string" || isSpringConfigValue(value) || isEasingConfigValue(value) || isActionConfigValue(value) || isSelectConfigValue(value) || isColorConfigValue(value) || isImageConfigValue(value) || isTextConfigValue(value) || isPadConfigValue(value) || isBackgroundConfigValue(value) || isAnchorConfigValue(value) || isLayersConfigValue(value) || isPicturesConfigValue(value);
@@ -1805,12 +1812,20 @@ var DialStoreClass = class {
             const inlineLabels = inlineLabelsOf(folderConfig._inlineLabels);
             if (inlineLabels) control.inlineLabels = inlineLabels;
           }
+          const trackball = fieldsConfigOf(folderConfig._trackball);
+          if (trackball) {
+            if (canShowTrackball(children)) {
+              control.trackball = true;
+              applyFieldFormat(control, trackball);
+            } else {
+              console.warn(`[dialkit] "${path}" sets _trackball but needs two or three numbers and nothing else; showing it as a folder.`);
+            }
+          }
           const fields = fieldsConfigOf(folderConfig._fields);
           if (fields) {
             if (canShowFields(children)) {
               control.fields = true;
-              if (typeof fields.decimals === "number" && Number.isFinite(fields.decimals)) control.decimals = fields.decimals;
-              if (fields.trim === true) control.trim = true;
+              applyFieldFormat(control, fields);
             } else {
               console.warn(`[dialkit] "${path}" sets _fields but needs two to four numbers and at most one boolean; showing it as a folder.`);
             }

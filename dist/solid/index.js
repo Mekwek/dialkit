@@ -912,7 +912,7 @@ function backgroundMediaCss(media, display) {
 }
 
 // src/store/DialStore.ts
-var FOLDER_META_KEYS = ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad"];
+var FOLDER_META_KEYS = ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad", "_trackball"];
 function padGroupConfigOf(value) {
   if (value === true) return {};
   if (typeof value === "object" && value !== null && !Array.isArray(value)) return value;
@@ -1017,6 +1017,13 @@ function canShowFields(children) {
   const axes = children.filter((child) => child.type === "slider").length;
   const locks = children.filter((child) => child.type === "toggle").length;
   return axes >= 2 && axes <= 4 && locks <= 1 && axes + locks === children.length;
+}
+function canShowTrackball(children) {
+  return children.length >= 2 && children.length <= 3 && children.every((child) => child.type === "slider");
+}
+function applyFieldFormat(control, { decimals, trim }) {
+  if (typeof decimals === "number" && Number.isFinite(decimals)) control.decimals = decimals;
+  if (trim === true) control.trim = true;
 }
 function isLeafConfigValue(value) {
   return Array.isArray(value) && value.length <= 5 && typeof value[0] === "number" || typeof value === "number" || typeof value === "boolean" || typeof value === "string" || isSpringConfigValue(value) || isEasingConfigValue(value) || isActionConfigValue(value) || isSelectConfigValue(value) || isColorConfigValue(value) || isImageConfigValue(value) || isTextConfigValue(value) || isPadConfigValue(value) || isBackgroundConfigValue(value) || isAnchorConfigValue(value) || isLayersConfigValue(value) || isPicturesConfigValue(value);
@@ -2309,12 +2316,20 @@ var DialStoreClass = class {
             const inlineLabels = inlineLabelsOf(folderConfig._inlineLabels);
             if (inlineLabels) control.inlineLabels = inlineLabels;
           }
+          const trackball = fieldsConfigOf(folderConfig._trackball);
+          if (trackball) {
+            if (canShowTrackball(children)) {
+              control.trackball = true;
+              applyFieldFormat(control, trackball);
+            } else {
+              console.warn(`[dialkit] "${path}" sets _trackball but needs two or three numbers and nothing else; showing it as a folder.`);
+            }
+          }
           const fields = fieldsConfigOf(folderConfig._fields);
           if (fields) {
             if (canShowFields(children)) {
               control.fields = true;
-              if (typeof fields.decimals === "number" && Number.isFinite(fields.decimals)) control.decimals = fields.decimals;
-              if (fields.trim === true) control.trim = true;
+              applyFieldFormat(control, fields);
             } else {
               console.warn(`[dialkit] "${path}" sets _fields but needs two to four numbers and at most one boolean; showing it as a folder.`);
             }
@@ -7870,7 +7885,7 @@ function mountFields(host, initial) {
         event.preventDefault();
         const { min, max, step } = rangeOf(control());
         const draft = input.value.trim() === "" ? NaN : Number(input.value);
-        const next = sliderKeyValue(event.key, Number.isFinite(draft) ? draft : read(control()), min, max, step, event.shiftKey);
+        const next = sliderKeyValue(event.key, Number.isFinite(draft) ? draft : read(control()), min, max, props.nudge ?? step, event.shiftKey);
         if (next !== void 0) commit(index, next);
         input.value = input.defaultValue = format(control());
         input.select();
@@ -7899,7 +7914,7 @@ function mountFields(host, initial) {
       field2.dataset.scrubbing = "true";
       scrub.x = event.clientX;
       const { min, max, step } = rangeOf(control());
-      const target = Math.max(min, Math.min(max, scrub.value + dx * step * (event.shiftKey ? 10 : 1)));
+      const target = Math.max(min, Math.min(max, scrub.value + dx * (props.nudge ?? step) * (event.shiftKey ? 10 : 1)));
       scrub.applied = change(index, target);
       scrub.value = Math.abs(scrub.applied - target) > step / 2 ? scrub.applied : target;
     });
@@ -7963,7 +7978,7 @@ function mountFields(host, initial) {
     axes().forEach((control, index) => {
       const { field: field2, axis, value, input } = fields[index];
       const text = format(control);
-      const shown = display(control);
+      const shown = display(control) + (props.units && control.unit ? control.unit : "");
       axis.textContent = control.label;
       setHint(field2, control.hint);
       value.textContent = shown;

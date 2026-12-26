@@ -1,4 +1,4 @@
-import { D as DialValue } from './DialStore-DQWE8X13.js';
+import { D as DialValue } from './DialStore-B5Hzx_dV.js';
 import './dial-pad.js';
 import './anchor.js';
 import './pictures.js';

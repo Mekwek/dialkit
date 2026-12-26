@@ -1,0 +1,308 @@
+import { mountFields, type FieldsProps } from './fields-control';
+import { setHint } from './hints';
+import type { ControlMeta, DialValue } from './store/DialStore';
+import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringDrag, snapAngle, type TrackballPose, type TrackballRange } from './trackball';
+
+/**
+ * A `_trackball` folder's children: two or three angles in degrees, in the
+ * order turn, tilt, roll. Without the third, the ball has no ring.
+ */
+export type TrackballProps = FieldsProps;
+
+type Axis = keyof TrackballPose;
+const AXES: readonly Axis[] = ['turn', 'tilt', 'roll'];
+
+/** The drawing's own units: the square is 100 wide, with 0 in the middle. */
+const BALL_RADIUS = 34;
+const RING_RADIUS = 44;
+/** Degrees an arrow key moves; Shift moves ten times as far. */
+const KEY_STEP = 1;
+/** Degrees the ring snaps to while Shift is held. */
+const RING_SNAP = 15;
+/** Pixels a pointer moves before a press is a drag. */
+const DRAG_START = 3;
+
+const SVG = 'http://www.w3.org/2000/svg';
+let nextId = 0;
+
+function svgElement<K extends keyof SVGElementTagNameMap>(tag: K, className: string, attributes: Record<string, number | string> = {}): SVGElementTagNameMap[K] {
+  const el = document.createElementNS(SVG, tag);
+  el.setAttribute('class', className);
+  for (const [name, value] of Object.entries(attributes)) el.setAttribute(name, String(value));
+  return el;
+}
+
+/**
+ * A small ball that turns with a view in 3D, with its angles as number fields
+ * beside it. Drag the ball to turn and tilt, or the ring around it to roll.
+ */
+export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
+  let props = initial;
+  let values = props.values;
+  let drag: {
+    id: number;
+    part: 'ball' | 'ring';
+    last: { x: number; y: number };
+    from: { x: number; y: number };
+    start: TrackballPose;
+    /** The pose before it snaps to each control's step, so a slow drag still moves. */
+    pose: TrackballPose;
+    /** The pose the controls hold. */
+    applied: TrackballPose;
+    moved: boolean;
+    cancelled: boolean;
+    lock?: 'x' | 'y';
+  } | undefined;
+
+  /** The fields show the ball's values, and move by the same key step. */
+  const fieldProps = (): FieldsProps => ({ ...props, values, units: true, nudge: KEY_STEP, onChange: emit });
+
+  const root = document.createElement('div');
+  root.className = 'dialkit-trackball';
+  const fields = mountFields(root, fieldProps());
+
+  const surface = document.createElement('div');
+  surface.className = 'dialkit-trackball-surface';
+  const help = document.createElement('span');
+  help.className = 'dialkit-pad-instructions';
+  help.id = `dialkit-trackball-help-${++nextId}`;
+  help.textContent = 'Arrow keys turn and tilt by one degree. Shift moves by ten. Home resets the angles. Hold Shift while dragging to lock a direction.';
+
+  const svg = svgElement('svg', 'dialkit-trackball-view', { viewBox: '-50 -50 100 100' });
+  const ring = svgElement('g', 'dialkit-trackball-ring', { tabindex: 0, role: 'slider' });
+  const knob = svgElement('circle', 'dialkit-trackball-knob', { r: 4 });
+  ring.append(
+    svgElement('circle', 'dialkit-trackball-ring-line', { r: RING_RADIUS }),
+    svgElement('path', 'dialkit-trackball-tick', { d: `M0 ${-RING_RADIUS - 3}V${-RING_RADIUS + 3}` }),
+    knob,
+    svgElement('circle', 'dialkit-trackball-ring-hit', { r: RING_RADIUS }),
+  );
+  const ball = svgElement('g', 'dialkit-trackball-ball', { tabindex: 0, role: 'group', 'aria-describedby': help.id });
+  const circles = BALL_CIRCLES.map(circle => ({
+    circle,
+    back: svgElement('path', 'dialkit-trackball-line dialkit-trackball-back'),
+    front: svgElement('path', 'dialkit-trackball-line'),
+  }));
+  const point = svgElement('circle', 'dialkit-trackball-point', { r: 4 });
+  ball.append(
+    svgElement('circle', 'dialkit-trackball-fill', { r: BALL_RADIUS }),
+    ...circles.map(({ back }) => back),
+    ...circles.map(({ front }) => front),
+    point,
+  );
+  svg.append(ring, ball);
+  surface.append(svg, help);
+  root.append(surface);
+  host.append(root);
+
+  const control = (axis: Axis): ControlMeta | undefined =>
+    props.controls.filter(child => child.type === 'slider')[AXES.indexOf(axis)];
+  const rangeOf = ({ min = -180, max = 180, step = 1 }: ControlMeta): TrackballRange => ({ min, max, step });
+
+  function read(source: Record<string, DialValue>): TrackballPose {
+    const pose: TrackballPose = { turn: 0, tilt: 0, roll: 0 };
+    for (const axis of AXES) {
+      const meta = control(axis);
+      const value = meta && source[meta.path];
+      if (typeof value === 'number') pose[axis] = value;
+    }
+    return pose;
+  }
+
+  function emit(updates: Record<string, DialValue>) {
+    values = { ...values, ...updates };
+    render();
+    props.onChange(updates);
+  }
+
+  /** Moves the controls to `pose` and returns the pose they reached. */
+  function commit(pose: TrackballPose): TrackballPose {
+    const current = read(values);
+    const reached = { ...current };
+    const updates: Record<string, DialValue> = {};
+    for (const axis of AXES) {
+      const meta = control(axis);
+      if (!meta || pose[axis] === current[axis]) continue;
+      reached[axis] = snapAngle(pose[axis], rangeOf(meta));
+      if (reached[axis] !== current[axis]) updates[meta.path] = reached[axis];
+    }
+    if (Object.keys(updates).length > 0) {
+      if (drag) drag.applied = reached;
+      emit(updates);
+      fields.update(fieldProps());
+    }
+    return reached;
+  }
+
+  function resetAxes(...axes: Axis[]) {
+    const defaults = read(props.defaults);
+    const pose = read(values);
+    for (const axis of axes) pose[axis] = defaults[axis];
+    commit(pose);
+  }
+
+  function render() {
+    const pose = read(values);
+    for (const { circle, front, back } of circles) {
+      const paths = circlePaths(circle, pose, BALL_RADIUS);
+      front.setAttribute('d', paths.front);
+      back.setAttribute('d', paths.back);
+    }
+    const front = projectToBall({ x: 0, y: 0, z: 1 }, pose);
+    point.setAttribute('cx', (front.x * BALL_RADIUS).toFixed(2));
+    point.setAttribute('cy', (-front.y * BALL_RADIUS).toFixed(2));
+    point.toggleAttribute('data-behind', front.z < 0);
+    knob.setAttribute('transform', `rotate(${-pose.roll}) translate(0 ${-RING_RADIUS})`);
+
+    const text = (axis: Axis) => {
+      const meta = control(axis);
+      return meta ? `${meta.label} ${pose[axis]}` : '';
+    };
+    ball.setAttribute('aria-label', `${props.label}: ${text('turn')}, ${text('tilt')}`);
+    const roll = control('roll');
+    ring.style.display = roll ? '' : 'none';
+    if (roll) {
+      const { min, max } = rangeOf(roll);
+      ring.setAttribute('aria-label', `${props.label} ${roll.label}`);
+      ring.setAttribute('aria-valuemin', String(min));
+      ring.setAttribute('aria-valuemax', String(max));
+      ring.setAttribute('aria-valuenow', String(pose.roll));
+    }
+    setHint(surface, props.hint);
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    const { id } = drag;
+    drag = undefined;
+    delete surface.dataset.dragging;
+    window.removeEventListener('keydown', cancelDrag, true);
+    if (svg.hasPointerCapture(id)) svg.releasePointerCapture(id);
+  }
+
+  // Escape restores the starting pose. The pointer stays captured until it's
+  // released, so the rest of the movement changes nothing.
+  function cancelDrag(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !drag || drag.cancelled) return;
+    event.preventDefault();
+    event.stopPropagation();
+    drag.cancelled = true;
+    delete surface.dataset.dragging;
+    commit(drag.start);
+  }
+
+  function startDrag(event: PointerEvent, part: 'ball' | 'ring') {
+    if (event.button !== 0 || drag) return;
+    // Commit a typed number first, so the drag starts from the pose shown.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && root.contains(active)) active.blur();
+    event.preventDefault();
+    (part === 'ball' ? ball : ring).focus({ preventScroll: true });
+    const at = { x: event.clientX, y: event.clientY };
+    const pose = read(values);
+    drag = { id: event.pointerId, part, last: at, from: at, start: pose, pose: { ...pose }, applied: pose, moved: false, cancelled: false };
+    svg.setPointerCapture(event.pointerId);
+    window.addEventListener('keydown', cancelDrag, true);
+  }
+
+  function moveDrag(event: PointerEvent) {
+    if (!drag || drag.cancelled || event.pointerId !== drag.id) return;
+    const at = { x: event.clientX, y: event.clientY };
+    const fromX = Math.abs(at.x - drag.from.x);
+    const fromY = Math.abs(at.y - drag.from.y);
+    if (!drag.moved && Math.max(fromX, fromY) < DRAG_START) return;
+    drag.moved = true;
+    surface.dataset.dragging = drag.part;
+    const box = svg.getBoundingClientRect();
+    if (!box.width) return;
+
+    if (drag.part === 'ball') {
+      let dx = at.x - drag.last.x;
+      let dy = at.y - drag.last.y;
+      if (event.shiftKey) {
+        drag.lock ??= fromX >= fromY ? 'x' : 'y';
+        if (drag.lock === 'x') dy = 0;
+        else dx = 0;
+      } else {
+        drag.lock = undefined;
+      }
+      const radius = box.width * BALL_RADIUS / 100;
+      const { turn, tilt } = ballDrag(dx / radius, dy / radius, drag.pose.roll);
+      drag.pose.turn += turn;
+      drag.pose.tilt += tilt;
+    } else {
+      const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      const fromMiddle = ({ x, y }: { x: number; y: number }) => ({ x: x - middle.x, y: y - middle.y });
+      drag.pose.roll += ringDrag(fromMiddle(drag.last), fromMiddle(at));
+    }
+    drag.last = at;
+    for (const axis of AXES) {
+      const meta = control(axis);
+      if (meta) drag.pose[axis] = fitAngle(drag.pose[axis], rangeOf(meta));
+    }
+    const snapped = drag.part === 'ring' && event.shiftKey;
+    commit(snapped ? { ...drag.pose, roll: Math.round(drag.pose.roll / RING_SNAP) * RING_SNAP } : drag.pose);
+  }
+
+  function pressKey(event: KeyboardEvent, part: 'ball' | 'ring') {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const pose = read(values);
+    const step = KEY_STEP * (event.shiftKey ? 10 : 1);
+    if (event.key === 'Home') {
+      if (part === 'ball') resetAxes('turn', 'tilt');
+      else resetAxes('roll');
+    } else if (part === 'ball') {
+      // Each key moves the ball the way a drag in its direction does.
+      if (event.key === 'ArrowRight') pose.turn -= step;
+      else if (event.key === 'ArrowLeft') pose.turn += step;
+      else if (event.key === 'ArrowDown') pose.tilt += step;
+      else if (event.key === 'ArrowUp') pose.tilt -= step;
+      else return;
+      commit(pose);
+    } else {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowUp') pose.roll += step;
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') pose.roll -= step;
+      else return;
+      commit(pose);
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  for (const part of ['ball', 'ring'] as const) {
+    const el = part === 'ball' ? ball : ring;
+    el.addEventListener('pointerdown', event => startDrag(event, part));
+    el.addEventListener('keydown', event => pressKey(event, part));
+    el.addEventListener('dblclick', () => (part === 'ball' ? resetAxes('turn', 'tilt') : resetAxes('roll')));
+  }
+  svg.addEventListener('pointermove', moveDrag);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    svg.addEventListener(type, event => { if (event.pointerId === drag?.id) endDrag(); });
+  }
+
+  render();
+  return {
+    update(next: TrackballProps) {
+      props = next;
+      values = next.values;
+      // A pose set elsewhere during a drag, such as by a reset, becomes the
+      // drag's new starting point instead of being overwritten.
+      if (drag) {
+        const pose = read(values);
+        const { applied } = drag;
+        if (AXES.some(axis => pose[axis] !== applied[axis])) {
+          drag.pose = { ...pose };
+          drag.applied = pose;
+        }
+      }
+      fields.update(fieldProps());
+      render();
+    },
+    destroy() {
+      endDrag();
+      fields.destroy();
+      setHint(surface, undefined);
+      root.remove();
+    },
+  };
+}

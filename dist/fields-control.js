@@ -250,7 +250,7 @@ function mountFields(host, initial) {
         event.preventDefault();
         const { min, max, step } = rangeOf(control());
         const draft = input.value.trim() === "" ? NaN : Number(input.value);
-        const next = sliderKeyValue(event.key, Number.isFinite(draft) ? draft : read(control()), min, max, step, event.shiftKey);
+        const next = sliderKeyValue(event.key, Number.isFinite(draft) ? draft : read(control()), min, max, props.nudge ?? step, event.shiftKey);
         if (next !== void 0) commit(index, next);
         input.value = input.defaultValue = format(control());
         input.select();
@@ -279,7 +279,7 @@ function mountFields(host, initial) {
       field.dataset.scrubbing = "true";
       scrub.x = event.clientX;
       const { min, max, step } = rangeOf(control());
-      const target = Math.max(min, Math.min(max, scrub.value + dx * step * (event.shiftKey ? 10 : 1)));
+      const target = Math.max(min, Math.min(max, scrub.value + dx * (props.nudge ?? step) * (event.shiftKey ? 10 : 1)));
       scrub.applied = change(index, target);
       scrub.value = Math.abs(scrub.applied - target) > step / 2 ? scrub.applied : target;
     });
@@ -343,7 +343,7 @@ function mountFields(host, initial) {
     axes().forEach((control, index) => {
       const { field, axis, value, input } = fields[index];
       const text = format(control);
-      const shown = display(control);
+      const shown = display(control) + (props.units && control.unit ? control.unit : "");
       axis.textContent = control.label;
       setHint(field, control.hint);
       value.textContent = shown;

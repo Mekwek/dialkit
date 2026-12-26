@@ -15,6 +15,7 @@ import { ColorControl } from './ColorControl';
 import { ImageControl } from './ImageControl';
 import { DialPad } from './DialPad';
 import { PadGroup } from './PadGroup';
+import { Trackball } from './Trackball';
 import { AnchorControl } from './AnchorControl';
 import { Fields } from './Fields';
 import { BackgroundControl } from './BackgroundControl';
@@ -334,10 +335,15 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
 }
 
 /** Fields read several values, so they follow the whole panel. */
-function FieldsRow({ panelId, control, values }: RowProps) {
+interface FieldsRowProps extends RowProps {
+  /** What draws the numbers: a row of fields, or a trackball. */
+  view?: typeof Fields;
+}
+
+function FieldsRow({ panelId, control, values, view: View = Fields }: FieldsRowProps) {
   const stored = usePanelValues(values ? undefined : panelId);
   return (
-    <Fields
+    <View
       label={control.label}
       controls={control.children ?? []}
       values={values ?? stored}
@@ -409,6 +415,9 @@ export function ControlRenderer({ panelId, controls, values, transitionDuration,
     }
     if (control.padGroup) {
       return <PadGroup key={control.path} panelId={panelId} control={control} values={values} />;
+    }
+    if (control.trackball) {
+      return <FieldsRow key={control.path} panelId={panelId} control={control} values={values} view={Trackball} />;
     }
     // A row draws its two controls side by side. --dial-row-label-style
     // picks where the labels sit (theme.css): 1, a title above each

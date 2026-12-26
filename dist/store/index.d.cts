@@ -307,10 +307,10 @@ type DialValue = number | boolean | string | string[] | SpringConfig | EasingCon
  * Folder keys that configure the folder instead of adding a control:
  * `_collapsed`, `_fields`, `_reset`, `_hints` (a sentence per child key),
  * `_labels` (the text a child's row shows in place of its key's own words),
- * `_row` and `_inlineLabels` (see {@link RowConfig}), and `_pad` (see
- * {@link PadGroupConfig}).
+ * `_row` and `_inlineLabels` (see {@link RowConfig}), `_pad` (see
+ * {@link PadGroupConfig}), and `_trackball` (see {@link TrackballConfig}).
  */
-declare const FOLDER_META_KEYS: readonly ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad"];
+declare const FOLDER_META_KEYS: readonly ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad", "_trackball"];
 /**
  * A row: set `_row: true` on a folder with two controls. The folder shows
  * no header; its two controls sit side by side, each with its label above
@@ -345,6 +345,13 @@ type FieldsConfig = {
      */
     trim?: boolean;
 };
+/**
+ * A trackball: set `_trackball: true` (or these options) on a folder of two
+ * or three angles in degrees, in the order turn, tilt, roll. The folder shows
+ * a small ball that turns with the view, with the numbers beside it. Each
+ * value keeps its own path.
+ */
+type TrackballConfig = FieldsConfig;
 type FolderMetaKey = (typeof FOLDER_META_KEYS)[number];
 /**
  * A slider: `[default, min, max, step?, unit?]`. The unit shows after the
@@ -412,9 +419,9 @@ type ControlMeta = {
     reset?: boolean;
     /** Folder only: `_fields` (`true` or {@link FieldsConfig}) shows its numbers as one row of fields. */
     fields?: boolean;
-    /** Fields only: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
+    /** Fields and trackball: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
     decimals?: number;
-    /** Fields only: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
+    /** Fields and trackball: values show without trailing zeros, from `_fields: { trim: true }`. See {@link FieldsConfig}. */
     trim?: boolean;
     /** Folder only: `_row` shows the folder's two controls side by side. See {@link RowConfig}. */
     row?: RowConfig;
@@ -422,6 +429,8 @@ type ControlMeta = {
     inlineLabels?: InlineLabelsConfig;
     /** Folder only: `_pad` shows the folder's first two numbers as one pad. See {@link PadGroupConfig}. */
     padGroup?: PadGroupConfig;
+    /** Folder only: `_trackball` shows its angles as a ball with fields. See {@link TrackballConfig}. */
+    trackball?: boolean;
     options?: SelectOption[];
     display?: SelectConfig['display'];
     hideLabel?: boolean;
@@ -991,4 +1000,4 @@ declare class DialStoreClass {
 }
 declare const DialStore: DialStoreClass;
 
-export { type ActionConfig, type AnchorConfig, type AnchorValue, type BackgroundConfig, type BackgroundGradient, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, type ColorConfig, type ControlMeta, type ControlWithVisibility, type CopiedTransition, DEFAULT_PRESET_WORD, type DialConfig, type DialKitPersistOptions, type DialKitValueUpdates, type DialPadAxis, type DialPadConfig, type DialPadValue, DialStore, type DialStorePanelOptions, type DialValue, type EasingConfig, type FieldsConfig, type FolderMode, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureButton, type PictureFamily, type PictureItem, type PicturesConfig, type PicturesValue, type Preset, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, type SelectAddConfig, type SelectConfig, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, type SingleSelectConfig, type SpringConfig, type TextConfig, type TransitionConfig, type TransitionHost, type TransitionMode, type TransitionPreset, type UserChange, type UserChangeListener, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, flattenDialValueUpdates, formatLabel, inferStep, isEasingConfigValue, isFolderMetaKey, isHexColor, isLeafConfigValue, isSpringConfigValue, resolveDialValues, unwrapVisibility, withVisibility };
+export { type ActionConfig, type AnchorConfig, type AnchorValue, type BackgroundConfig, type BackgroundGradient, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, type ColorConfig, type ControlMeta, type ControlWithVisibility, type CopiedTransition, DEFAULT_PRESET_WORD, type DialConfig, type DialKitPersistOptions, type DialKitValueUpdates, type DialPadAxis, type DialPadConfig, type DialPadValue, DialStore, type DialStorePanelOptions, type DialValue, type EasingConfig, type FieldsConfig, type FolderMode, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, type ImageConfig, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureButton, type PictureFamily, type PictureItem, type PicturesConfig, type PicturesValue, type Preset, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedGradient, type SelectAddConfig, type SelectConfig, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, type SingleSelectConfig, type SpringConfig, type TextConfig, type TrackballConfig, type TransitionConfig, type TransitionHost, type TransitionMode, type TransitionPreset, type UserChange, type UserChangeListener, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, flattenDialValueUpdates, formatLabel, inferStep, isEasingConfigValue, isFolderMetaKey, isHexColor, isLeafConfigValue, isSpringConfigValue, resolveDialValues, unwrapVisibility, withVisibility };

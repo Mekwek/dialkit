@@ -34,6 +34,10 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   /* Borders */
   --dial-border: rgba(255, 255, 255, 0.1);
   --dial-border-hover: rgba(255, 255, 255, 0.15);
+  /* Trackball: the dots' width, the lines' width, and how strong the lines behind the ball show. */
+  --dial-trackball-dot: 8px;
+  --dial-trackball-line: 1px;
+  --dial-trackball-back: 0.25;
   --dial-focus-ring: rgba(255, 255, 255, 0.6);
 
   /* Timeline clips are light by default; light themes add a dark tint so
@@ -2189,6 +2193,32 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-pad[data-drag-labels="true"] .dialkit-pad-axis { cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dialkit-pad-instructions { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 @media (prefers-reduced-motion: reduce) { .dialkit-pad-point { transition: none; } }
+
+/* ── Trackball (trackball-control.ts): stacked angle fields, and the ball beside them ── */
+.dialkit-trackball { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--dial-row-gap); min-width: 0; padding-top: var(--dial-row-gap); }
+.dialkit-trackball .dialkit-fields { padding-top: 0; border-top: none; }
+.dialkit-trackball .dialkit-fields-row { grid-auto-flow: row; gap: var(--dial-row-gap); }
+.dialkit-trackball .dialkit-fields-field { padding: 0 12px; }
+/* As tall as the three fields. */
+.dialkit-trackball-surface { --size: var(--dial-trackball-size, calc(3 * var(--dial-row-height) + 2 * var(--dial-row-gap))); position: relative; width: var(--size); height: var(--size); border-radius: var(--dial-radius); background: var(--dial-surface); }
+.dialkit-trackball-view { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dialkit-trackball-ball, .dialkit-trackball-ring { cursor: grab; outline: none; }
+.dialkit-trackball-surface[data-dragging] :is(.dialkit-trackball-ball, .dialkit-trackball-ring) { cursor: grabbing; }
+.dialkit-trackball-fill { fill: var(--dial-surface); stroke: var(--dial-border-hover); }
+.dialkit-trackball-line { fill: none; stroke: var(--dial-text-label); pointer-events: none; }
+.dialkit-trackball-back { opacity: var(--dial-trackball-back); }
+.dialkit-trackball-ring-line { fill: none; stroke: var(--dial-border-hover); }
+.dialkit-trackball-ring-hit { fill: none; stroke: transparent; pointer-events: stroke; }
+.dialkit-trackball-tick { stroke: var(--dial-text-tertiary); }
+.dialkit-trackball-view :is(circle, path) { stroke-width: var(--dial-trackball-line); vector-effect: non-scaling-stroke; }
+.dialkit-trackball-view .dialkit-trackball-ring-hit { stroke-width: 16; vector-effect: none; }
+.dialkit-trackball-point, .dialkit-trackball-knob { r: calc(var(--dial-trackball-dot) / 2); fill: var(--dial-text-label); transition: fill 0.15s; }
+.dialkit-trackball-point { pointer-events: none; }
+/* Behind the ball, the point is a faint outline. */
+.dialkit-trackball-point[data-behind] { fill: none; stroke: var(--dial-text-tertiary); }
+.dialkit-trackball-ball:hover .dialkit-trackball-point:not([data-behind]), .dialkit-trackball-ring:hover .dialkit-trackball-knob, .dialkit-trackball-surface[data-dragging="ball"] .dialkit-trackball-point:not([data-behind]), .dialkit-trackball-surface[data-dragging="ring"] .dialkit-trackball-knob { fill: var(--dial-text-primary); }
+.dialkit-trackball-ball:focus-visible .dialkit-trackball-fill, .dialkit-trackball-ring:focus-visible .dialkit-trackball-ring-line { stroke: var(--dial-focus-ring); }
+@media (prefers-reduced-motion: reduce) { .dialkit-trackball-point, .dialkit-trackball-knob { transition: none; } }
 
 /* Anchor: a 3 × 3 grid of positions, shared across frameworks. */
 .dialkit-anchor { position: relative; display: grid; grid-template: repeat(3, 26px) / repeat(3, minmax(0, 1fr)); padding: 4px; border-radius: var(--dial-radius); background: var(--dial-surface); }
@@ -4545,6 +4575,8 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   outline: 2px solid var(--dial-focus-ring);
   outline-offset: -2px;
 }
+/* The trackball's ring draws its focus on its own line, not on its box. */
+.dialkit-root .dialkit-trackball-ring:focus-visible { outline: none; }
 .dialkit-folder-header-top[role="button"] { border-radius: 5px; }
 .dialkit-panel-inner[data-collapsed="true"] .dialkit-folder-header-top { border-radius: 50%; }
 .dialkit-slider:focus-visible .dialkit-slider-value,

@@ -294,10 +294,10 @@ type DialValue = number | boolean | string | string[] | SpringConfig | EasingCon
  * Folder keys that configure the folder instead of adding a control:
  * `_collapsed`, `_fields`, `_reset`, `_hints` (a sentence per child key),
  * `_labels` (the text a child's row shows in place of its key's own words),
- * `_row` and `_inlineLabels` (see {@link RowConfig}), and `_pad` (see
- * {@link PadGroupConfig}).
+ * `_row` and `_inlineLabels` (see {@link RowConfig}), `_pad` (see
+ * {@link PadGroupConfig}), and `_trackball` (see {@link TrackballConfig}).
  */
-declare const FOLDER_META_KEYS: readonly ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad"];
+declare const FOLDER_META_KEYS: readonly ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad", "_trackball"];
 type FolderMetaKey = (typeof FOLDER_META_KEYS)[number];
 /** A multiple select's `string[]` is a value, never a config entry. */
 type DialConfigValue = Exclude<DialValue, string[]>;
