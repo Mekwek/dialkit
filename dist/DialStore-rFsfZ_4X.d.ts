@@ -77,7 +77,7 @@ type ActionConfig = {
  * dropdown, for an option that names an order. It holds one number per tile,
  * row by row: when the tile's turn comes, from 0 (first) to 1 (last). At rest
  * the first tile is solid and the last one faint; the grid plays the order
- * while its option is hovered or focused.
+ * while its option, or the closed row, is hovered or focused.
  */
 type SelectOption = string | {
     value: string;

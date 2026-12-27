@@ -58,7 +58,7 @@ Text fields grow up to five lines, then scroll. Enter inserts a line break. Use 
 
 Select options accept strings or `{ value, label }` objects. The default is the first option's value, or `""` for an empty list. Empty selects are disabled.
 
-An option that names an order can show it: `tiles` draws a small square grid before the label in the dropdown and in the closed row. It holds one number per tile, row by row, from 0 (first) to 1 (last). The first tile is solid and the last one faint, and the grid plays the order while the option is hovered or focused. A `multiple` select shows labels only.
+An option that names an order can show it: `tiles` draws a small square grid before the label in the dropdown and in the closed row. It holds one number per tile, row by row, from 0 (first) to 1 (last). The first tile is solid and the last one faint, and the grid plays the order while the option or the closed row is hovered or focused. A `multiple` select shows labels only.
 
 ```ts
 const config = {

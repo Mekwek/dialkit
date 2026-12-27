@@ -2084,14 +2084,14 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 }
 
 /* An option's tiles (SelectOption.tiles): solid first, faint last. Under the
-   pointer or the keyboard focus the grid plays: each tile lights up on its
-   turn, holds, and the loop starts again. */
+   pointer or the keyboard focus, an option or the closed row plays its grid:
+   each tile lights up on its turn, holds, and the loop starts again. */
 .dialkit-select-option:has(> .dialkit-select-tiles) { display: flex; align-items: center; gap: 10px; }
-.dialkit-select-tiles { display: grid; grid-template-columns: repeat(var(--dial-tile-columns), 3px); gap: 1px; flex: none; }
-.dialkit-select-tiles i { width: 3px; height: 3px; border-radius: 0.75px; background: currentColor; opacity: calc(0.12 + 0.88 * pow(1 - var(--dial-tile-at), 1.5)); transition: opacity 0.2s; }
-.dialkit-select-option:is(:hover, :focus-visible) .dialkit-select-tiles i { animation: dialkit-select-tile 3.2s linear calc(var(--dial-tile-at) * 1.6s) infinite backwards; }
+.dialkit-select-tiles { display: grid; grid-template-columns: repeat(var(--dial-tile-columns), 2px); gap: 1.5px; flex: none; }
+.dialkit-select-tiles i { width: 2px; height: 2px; border-radius: 0.5px; background: currentColor; opacity: calc(0.12 + 0.88 * pow(1 - var(--dial-tile-at), 1.5)); transition: opacity 0.2s; }
+:is(.dialkit-select-option, .dialkit-select-trigger):is(:hover, :focus-visible) .dialkit-select-tiles i { animation: dialkit-select-tile 1.6s linear calc(var(--dial-tile-at) * 0.8s) infinite backwards; }
 @keyframes dialkit-select-tile { 0%, 50%, 100% { opacity: 0.15; } 6%, 45% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dialkit-select-option .dialkit-select-tiles i { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .dialkit-select-tiles i { animation: none !important; } }
 
 /* A select's add row (SelectConfig.add): first in the dropdown, a + before
    its label and a line under it. */

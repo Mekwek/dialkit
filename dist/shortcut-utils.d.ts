@@ -1,4 +1,4 @@
-import { C as ControlMeta, d as ShortcutConfig } from './DialStore-y6YHOHvX.js';
+import { C as ControlMeta, d as ShortcutConfig } from './DialStore-rFsfZ_4X.js';
 import './dial-pad.js';
 import './anchor.js';
 import './pictures.js';
