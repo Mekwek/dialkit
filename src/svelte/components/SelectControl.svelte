@@ -106,6 +106,15 @@ import { openDropdownOnKey } from '../../control-keyboard';
   });
 </script>
 
+<!-- An option's `tiles`. The stylesheet draws and plays them from `--dial-tile-at`. -->
+{#snippet optionTiles(tiles: number[] | undefined)}
+  {#if tiles}
+    <span class="dialkit-select-tiles" style:--dial-tile-columns={Math.sqrt(tiles.length)} aria-hidden="true">
+      {#each tiles as at}<i style:--dial-tile-at={at}></i>{/each}
+    </span>
+  {/if}
+{/snippet}
+
 {#if display === 'segmented'}
   <div class="dialkit-labeled-control" data-hide-label={hideLabel ? 'true' : undefined} data-hint={hint}>
     {#if !hideLabel}
@@ -125,6 +134,7 @@ import { openDropdownOnKey } from '../../control-keyboard';
     >
       <span class="dialkit-select-label">{label}</span>
       <div class="dialkit-select-right">
+        {@render optionTiles(selectedOption?.tiles)}
         <span class="dialkit-select-value">{selectedOption?.label ?? value}</span>
         <svg
           class="dialkit-select-chevron"
@@ -159,6 +169,7 @@ import { openDropdownOnKey } from '../../control-keyboard';
                   closeDropdown();
                 }}
               >
+                {@render optionTiles(option.tiles)}
                 {option.label}
               </button>
             {/each}

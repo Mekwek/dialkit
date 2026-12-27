@@ -54,6 +54,19 @@ function SegmentedSelect(props: SelectControlProps) {
   );
 }
 
+/** An option's `tiles`. The stylesheet draws and plays them from `--dial-tile-at`. */
+function OptionTiles(props: { tiles?: number[] }) {
+  return (
+    <Show when={props.tiles}>
+      {(tiles) => (
+        <span class="dialkit-select-tiles" style={{ '--dial-tile-columns': Math.sqrt(tiles().length) }} aria-hidden="true">
+          <For each={tiles()}>{(at) => <i style={{ '--dial-tile-at': at }} />}</For>
+        </span>
+      )}
+    </Show>
+  );
+}
+
 function SelectDropdown(props: SelectControlProps) {
   const [pos, setPos] = createSignal<DropdownPosition | null>(null);
   const [portalTarget, setPortalTarget] = createSignal<HTMLElement | null>(null);
@@ -139,6 +152,7 @@ function SelectDropdown(props: SelectControlProps) {
       >
         <span class="dialkit-select-label">{props.label}</span>
         <div class="dialkit-select-right">
+          <OptionTiles tiles={selectedOption()?.tiles} />
           <span class="dialkit-select-value">{selectedOption()?.label ?? props.value}</span>
           <svg
             ref={chevronRef}
@@ -182,6 +196,7 @@ function SelectDropdown(props: SelectControlProps) {
                       dropdown.close();
                     }}
                   >
+                    <OptionTiles tiles={option.tiles} />
                     {option.label}
                   </button>
                 )}

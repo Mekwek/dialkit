@@ -10593,6 +10593,7 @@ import { delegateEvents as _$delegateEvents4 } from "solid-js/web";
 import { style as _$style } from "solid-js/web";
 import { memo as _$memo3 } from "solid-js/web";
 import { use as _$use11 } from "solid-js/web";
+import { setStyleProperty as _$setStyleProperty3 } from "solid-js/web";
 import { setAttribute as _$setAttribute4 } from "solid-js/web";
 import { effect as _$effect4 } from "solid-js/web";
 import { insert as _$insert4 } from "solid-js/web";
@@ -10725,9 +10726,11 @@ _$delegateEvents3(["keydown", "click"]);
 // src/solid/components/SelectControl.tsx
 var _tmpl$19 = /* @__PURE__ */ _$template11(`<span class=dialkit-labeled-control-label>`);
 var _tmpl$24 = /* @__PURE__ */ _$template11(`<div class=dialkit-labeled-control>`);
-var _tmpl$34 = /* @__PURE__ */ _$template11(`<div class=dialkit-select-dropdown>`);
-var _tmpl$44 = /* @__PURE__ */ _$template11(`<div class=dialkit-select-row><button class=dialkit-select-trigger type=button aria-haspopup=listbox><span class=dialkit-select-label></span><div class=dialkit-select-right><span class=dialkit-select-value></span><svg class=dialkit-select-chevron viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.5 stroke-linecap=round stroke-linejoin=round><path>`);
-var _tmpl$54 = /* @__PURE__ */ _$template11(`<button class=dialkit-select-option>`);
+var _tmpl$34 = /* @__PURE__ */ _$template11(`<span class=dialkit-select-tiles aria-hidden=true>`);
+var _tmpl$44 = /* @__PURE__ */ _$template11(`<i>`);
+var _tmpl$54 = /* @__PURE__ */ _$template11(`<div class=dialkit-select-dropdown>`);
+var _tmpl$63 = /* @__PURE__ */ _$template11(`<div class=dialkit-select-row><button class=dialkit-select-trigger type=button aria-haspopup=listbox><span class=dialkit-select-label></span><div class=dialkit-select-right><span class=dialkit-select-value></span><svg class=dialkit-select-chevron viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.5 stroke-linecap=round stroke-linejoin=round><path>`);
+var _tmpl$73 = /* @__PURE__ */ _$template11(`<button class=dialkit-select-option>`);
 function toTitleCase(s) {
   return s.replace(/\b\w/g, (c) => c.toUpperCase());
 }
@@ -10789,6 +10792,28 @@ function SegmentedSelect(props) {
     });
     return _el$;
   })();
+}
+function OptionTiles(props) {
+  return _$createComponent5(Show4, {
+    get when() {
+      return props.tiles;
+    },
+    children: (tiles) => (() => {
+      var _el$3 = _tmpl$34();
+      _$insert4(_el$3, _$createComponent5(For2, {
+        get each() {
+          return tiles();
+        },
+        children: (at) => (() => {
+          var _el$4 = _tmpl$44();
+          _$setStyleProperty3(_el$4, "--dial-tile-at", at);
+          return _el$4;
+        })()
+      }));
+      _$effect4((_$p) => _$setStyleProperty3(_el$3, "--dial-tile-columns", Math.sqrt(tiles().length)));
+      return _el$3;
+    })()
+  });
 }
 function SelectDropdown(props) {
   const [pos, setPos] = createSignal7(null);
@@ -10863,17 +10888,22 @@ function SelectDropdown(props) {
     };
   };
   return (() => {
-    var _el$3 = _tmpl$44(), _el$4 = _el$3.firstChild, _el$5 = _el$4.firstChild, _el$6 = _el$5.nextSibling, _el$7 = _el$6.firstChild, _el$8 = _el$7.nextSibling, _el$9 = _el$8.firstChild;
-    _el$4.$$keydown = (e) => openDropdownOnKey(e, openDropdown);
-    _el$4.$$click = () => dropdown.isOpen() ? dropdown.close() : openDropdown();
+    var _el$5 = _tmpl$63(), _el$6 = _el$5.firstChild, _el$7 = _el$6.firstChild, _el$8 = _el$7.nextSibling, _el$9 = _el$8.firstChild, _el$0 = _el$9.nextSibling, _el$1 = _el$0.firstChild;
+    _el$6.$$keydown = (e) => openDropdownOnKey(e, openDropdown);
+    _el$6.$$click = () => dropdown.isOpen() ? dropdown.close() : openDropdown();
     var _ref$ = triggerRef;
-    typeof _ref$ === "function" ? _$use11(_ref$, _el$4) : triggerRef = _el$4;
-    _$insert4(_el$5, () => props.label);
-    _$insert4(_el$7, () => selectedOption()?.label ?? props.value);
+    typeof _ref$ === "function" ? _$use11(_ref$, _el$6) : triggerRef = _el$6;
+    _$insert4(_el$7, () => props.label);
+    _$insert4(_el$8, _$createComponent5(OptionTiles, {
+      get tiles() {
+        return selectedOption()?.tiles;
+      }
+    }), _el$9);
+    _$insert4(_el$9, () => selectedOption()?.label ?? props.value);
     var _ref$2 = chevronRef;
-    typeof _ref$2 === "function" ? _$use11(_ref$2, _el$8) : chevronRef = _el$8;
-    _$setAttribute4(_el$9, "d", ICON_CHEVRON);
-    _$insert4(_el$3, _$createComponent5(Show4, {
+    typeof _ref$2 === "function" ? _$use11(_ref$2, _el$0) : chevronRef = _el$0;
+    _$setAttribute4(_el$1, "d", ICON_CHEVRON);
+    _$insert4(_el$5, _$createComponent5(Show4, {
       get when() {
         return !!portalTarget();
       },
@@ -10888,7 +10918,7 @@ function SelectDropdown(props) {
                 return _$memo3(() => !!dropdown.mounted())() && pos();
               },
               get children() {
-                var _el$0 = _tmpl$34();
+                var _el$10 = _tmpl$54();
                 _$use11((el) => {
                   dropdownRef = el;
                   dropdown.setRef(el);
@@ -10902,24 +10932,29 @@ function SelectDropdown(props) {
                     visualDuration: 0.15,
                     bounce: 0
                   });
-                }, _el$0);
-                _$insert4(_el$0, _$createComponent5(For2, {
+                }, _el$10);
+                _$insert4(_el$10, _$createComponent5(For2, {
                   get each() {
                     return normalized();
                   },
                   children: (option) => (() => {
-                    var _el$1 = _tmpl$54();
-                    _el$1.$$click = () => {
+                    var _el$11 = _tmpl$73();
+                    _el$11.$$click = () => {
                       props.onChange(option.value);
                       dropdown.close();
                     };
-                    _$insert4(_el$1, () => option.label);
-                    _$effect4(() => _$setAttribute4(_el$1, "data-selected", String(option.value === props.value)));
-                    return _el$1;
+                    _$insert4(_el$11, _$createComponent5(OptionTiles, {
+                      get tiles() {
+                        return option.tiles;
+                      }
+                    }), null);
+                    _$insert4(_el$11, () => option.label, null);
+                    _$effect4(() => _$setAttribute4(_el$11, "data-selected", String(option.value === props.value)));
+                    return _el$11;
                   })()
                 }));
-                _$effect4((_$p) => _$style(_el$0, dropdownStyle(), _$p));
-                return _el$0;
+                _$effect4((_$p) => _$style(_el$10, dropdownStyle(), _$p));
+                return _el$10;
               }
             });
           }
@@ -10928,10 +10963,10 @@ function SelectDropdown(props) {
     }), null);
     _$effect4((_p$) => {
       var _v$3 = props.hint, _v$4 = String(dropdown.isOpen()), _v$5 = dropdown.isOpen(), _v$6 = !props.options.length;
-      _v$3 !== _p$.e && _$setAttribute4(_el$3, "data-hint", _p$.e = _v$3);
-      _v$4 !== _p$.t && _$setAttribute4(_el$4, "data-open", _p$.t = _v$4);
-      _v$5 !== _p$.a && _$setAttribute4(_el$4, "aria-expanded", _p$.a = _v$5);
-      _v$6 !== _p$.o && (_el$4.disabled = _p$.o = _v$6);
+      _v$3 !== _p$.e && _$setAttribute4(_el$5, "data-hint", _p$.e = _v$3);
+      _v$4 !== _p$.t && _$setAttribute4(_el$6, "data-open", _p$.t = _v$4);
+      _v$5 !== _p$.a && _$setAttribute4(_el$6, "aria-expanded", _p$.a = _v$5);
+      _v$6 !== _p$.o && (_el$6.disabled = _p$.o = _v$6);
       return _p$;
     }, {
       e: void 0,
@@ -10939,7 +10974,7 @@ function SelectDropdown(props) {
       a: void 0,
       o: void 0
     });
-    return _el$3;
+    return _el$5;
   })();
 }
 _$delegateEvents4(["click", "keydown"]);
@@ -10954,7 +10989,7 @@ import { className as _$className2 } from "solid-js/web";
 import { effect as _$effect5 } from "solid-js/web";
 import { insert as _$insert5 } from "solid-js/web";
 import { use as _$use12 } from "solid-js/web";
-import { setStyleProperty as _$setStyleProperty3 } from "solid-js/web";
+import { setStyleProperty as _$setStyleProperty4 } from "solid-js/web";
 import { createSignal as createSignal8, createEffect as createEffect14, onMount as onMount13, onCleanup as onCleanup16, Show as Show5 } from "solid-js";
 import { animate as animate4, motionValue } from "motion";
 var _tmpl$20 = /* @__PURE__ */ _$template12(`<div class=dialkit-slider-hashmark>`);
@@ -11278,7 +11313,7 @@ function Slider(props) {
         const pct = (i + 1) * step() / (max() - min()) * 100;
         return (() => {
           var _el$ = _tmpl$20();
-          _$setStyleProperty3(_el$, "left", `${pct}%`);
+          _$setStyleProperty4(_el$, "left", `${pct}%`);
           return _el$;
         })();
       });
@@ -11289,7 +11324,7 @@ function Slider(props) {
       const pct = (i + 1) * 10;
       return (() => {
         var _el$2 = _tmpl$20();
-        _$setStyleProperty3(_el$2, "left", `${pct}%`);
+        _$setStyleProperty4(_el$2, "left", `${pct}%`);
         return _el$2;
       })();
     });
@@ -11374,7 +11409,7 @@ function Slider(props) {
         _$effect5((_p$) => {
           var _v$1 = `dialkit-slider-value ${isValueEditable() ? "dialkit-slider-value-editable" : ""}`, _v$10 = isValueEditable() ? "text" : "default";
           _v$1 !== _p$.e && _$className2(_el$1, _p$.e = _v$1);
-          _v$10 !== _p$.t && _$setStyleProperty3(_el$1, "cursor", _p$.t = _v$10);
+          _v$10 !== _p$.t && _$setStyleProperty4(_el$1, "cursor", _p$.t = _v$10);
           return _p$;
         }, {
           e: void 0,
@@ -11393,8 +11428,8 @@ function Slider(props) {
       _v$6 !== _p$.n && _$setAttribute5(_el$4, "aria-valuemax", _p$.n = _v$6);
       _v$7 !== _p$.s && _$setAttribute5(_el$4, "aria-valuenow", _p$.s = _v$7);
       _v$8 !== _p$.h && _$setAttribute5(_el$4, "aria-valuetext", _p$.h = _v$8);
-      _v$9 !== _p$.r && _$setStyleProperty3(_el$6, "width", _p$.r = _v$9);
-      _v$0 !== _p$.d && _$setStyleProperty3(_el$7, "left", _p$.d = _v$0);
+      _v$9 !== _p$.r && _$setStyleProperty4(_el$6, "width", _p$.r = _v$9);
+      _v$0 !== _p$.d && _$setStyleProperty4(_el$7, "left", _p$.d = _v$0);
       return _p$;
     }, {
       e: void 0,
@@ -13305,7 +13340,7 @@ _$delegateEvents7(["click"]);
 // src/solid/components/PresetManager.tsx
 import { template as _$template20 } from "solid-js/web";
 import { delegateEvents as _$delegateEvents8 } from "solid-js/web";
-import { setStyleProperty as _$setStyleProperty4 } from "solid-js/web";
+import { setStyleProperty as _$setStyleProperty5 } from "solid-js/web";
 import { use as _$use17 } from "solid-js/web";
 import { setAttribute as _$setAttribute11 } from "solid-js/web";
 import { effect as _$effect11 } from "solid-js/web";
@@ -13481,8 +13516,8 @@ var _tmpl$213 = /* @__PURE__ */ _$template20(`<svg><path></svg>`, false, true, f
 var _tmpl$38 = /* @__PURE__ */ _$template20(`<div class="dialkit-root dialkit-preset-dropdown"style=position:fixed><div class=dialkit-preset-item><svg class=dialkit-preset-check viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round aria-hidden=true></svg><button type=button class=dialkit-preset-name></button></div><div class=dialkit-preset-divider role=separator></div><button type=button class=dialkit-preset-create><svg class=dialkit-preset-check viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.5 stroke-linecap=round aria-hidden=true><path></path></svg>New `);
 var _tmpl$46 = /* @__PURE__ */ _$template20(`<div class=dialkit-preset-manager><button class=dialkit-preset-trigger type=button aria-haspopup=menu aria-label=Versions><span class=dialkit-preset-label></span><svg class=dialkit-select-chevron viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.5 stroke-linecap=round stroke-linejoin=round style=opacity:0.6><path>`);
 var _tmpl$56 = /* @__PURE__ */ _$template20(`<input class=dialkit-preset-input aria-label="Version name">`);
-var _tmpl$63 = /* @__PURE__ */ _$template20(`<div class=dialkit-preset-item><svg class=dialkit-preset-check viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round aria-hidden=true>`);
-var _tmpl$73 = /* @__PURE__ */ _$template20(`<button type=button class=dialkit-preset-name>`);
+var _tmpl$64 = /* @__PURE__ */ _$template20(`<div class=dialkit-preset-item><svg class=dialkit-preset-check viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round aria-hidden=true>`);
+var _tmpl$74 = /* @__PURE__ */ _$template20(`<button type=button class=dialkit-preset-name>`);
 var _tmpl$82 = /* @__PURE__ */ _$template20(`<button type=button class=dialkit-preset-more>`);
 var _tmpl$92 = /* @__PURE__ */ _$template20(`<button type=button class=dialkit-preset-delete>`);
 var _tmpl$02 = /* @__PURE__ */ _$template20(`<div class=dialkit-preset-actions><button type=button class=dialkit-preset-rename>`);
@@ -13637,7 +13672,7 @@ function PresetManager(props) {
                     return props.presets;
                   },
                   children: (preset) => (() => {
-                    var _el$15 = _tmpl$63(), _el$16 = _el$15.firstChild;
+                    var _el$15 = _tmpl$64(), _el$16 = _el$15.firstChild;
                     _el$15.$$click = (e) => {
                       if (!e.target.closest("input, .dialkit-preset-actions")) handleSelect(preset.id);
                     };
@@ -13657,7 +13692,7 @@ function PresetManager(props) {
                       },
                       get fallback() {
                         return [(() => {
-                          var _el$19 = _tmpl$73();
+                          var _el$19 = _tmpl$74();
                           _$insert12(_el$19, () => preset.name);
                           return _el$19;
                         })(), (() => {
@@ -13750,9 +13785,9 @@ function PresetManager(props) {
                 _$insert12(_el$11, () => props.noun ?? "version", null);
                 _$effect11((_p$) => {
                   var _v$ = `${pos().top}px`, _v$2 = `${pos().left}px`, _v$3 = `${pos().width}px`, _v$4 = String(!props.activePresetId), _v$5 = ICON_PLUS[0];
-                  _v$ !== _p$.e && _$setStyleProperty4(_el$7, "top", _p$.e = _v$);
-                  _v$2 !== _p$.t && _$setStyleProperty4(_el$7, "left", _p$.t = _v$2);
-                  _v$3 !== _p$.a && _$setStyleProperty4(_el$7, "min-width", _p$.a = _v$3);
+                  _v$ !== _p$.e && _$setStyleProperty5(_el$7, "top", _p$.e = _v$);
+                  _v$2 !== _p$.t && _$setStyleProperty5(_el$7, "left", _p$.t = _v$2);
+                  _v$3 !== _p$.a && _$setStyleProperty5(_el$7, "min-width", _p$.a = _v$3);
                   _v$4 !== _p$.o && _$setAttribute11(_el$8, "data-active", _p$.o = _v$4);
                   _v$5 !== _p$.i && _$setAttribute11(_el$13, "d", _p$.i = _v$5);
                   return _p$;
@@ -15854,7 +15889,7 @@ import { template as _$template25 } from "solid-js/web";
 import { delegateEvents as _$delegateEvents12 } from "solid-js/web";
 import { addEventListener as _$addEventListener2 } from "solid-js/web";
 import { style as _$style3 } from "solid-js/web";
-import { setStyleProperty as _$setStyleProperty5 } from "solid-js/web";
+import { setStyleProperty as _$setStyleProperty6 } from "solid-js/web";
 import { setAttribute as _$setAttribute15 } from "solid-js/web";
 import { effect as _$effect15 } from "solid-js/web";
 import { insert as _$insert16 } from "solid-js/web";
@@ -15868,8 +15903,8 @@ var _tmpl$217 = /* @__PURE__ */ _$template25(`<svg viewBox="0 0 24 24"fill=none 
 var _tmpl$312 = /* @__PURE__ */ _$template25(`<button class=dialkit-toolbar-add><span style=position:relative;width:16px;height:16px>`);
 var _tmpl$410 = /* @__PURE__ */ _$template25(`<svg viewBox="0 0 24 24"fill=none aria-hidden=true><path fill=currentColor>`);
 var _tmpl$57 = /* @__PURE__ */ _$template25(`<svg><path fill=currentColor></svg>`, false, true, false);
-var _tmpl$64 = /* @__PURE__ */ _$template25(`<button class=dialkit-toolbar-add aria-label=Replay><svg viewBox="0 0 24 24"fill=none aria-hidden=true>`);
-var _tmpl$74 = /* @__PURE__ */ _$template25(`<button class="dialkit-toolbar-add dialkit-timeline-toolbar-toggle dialkit-timeline-loop"aria-label="Toggle loop"><svg viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
+var _tmpl$65 = /* @__PURE__ */ _$template25(`<button class=dialkit-toolbar-add aria-label=Replay><svg viewBox="0 0 24 24"fill=none aria-hidden=true>`);
+var _tmpl$75 = /* @__PURE__ */ _$template25(`<button class="dialkit-toolbar-add dialkit-timeline-toolbar-toggle dialkit-timeline-loop"aria-label="Toggle loop"><svg viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round aria-hidden=true>`);
 var _tmpl$83 = /* @__PURE__ */ _$template25(`<svg><path></svg>`, false, true, false);
 var _tmpl$93 = /* @__PURE__ */ _$template25(`<span class=dialkit-timeline-clip-fill aria-hidden=true>`);
 var _tmpl$03 = /* @__PURE__ */ _$template25(`<div class=dialkit-timeline-overview><div class=dialkit-timeline-overview-viewport></div><div class=dialkit-timeline-overview-progress></div><div class=dialkit-timeline-overview-playhead>`);
@@ -16010,7 +16045,7 @@ function DialTimelineDock(props) {
             _v$ !== _p$.e && _$setAttribute15(_el$, "data-theme", _p$.e = _v$);
             _v$2 !== _p$.t && (_el$.hidden = _p$.t = _v$2);
             _v$3 !== _p$.a && _$setAttribute15(_el$2, "data-hint", _p$.a = _v$3);
-            _v$4 !== _p$.o && _$setStyleProperty5(_el$3, "max-height", _p$.o = _v$4);
+            _v$4 !== _p$.o && _$setStyleProperty6(_el$3, "max-height", _p$.o = _v$4);
             return _p$;
           }, {
             e: void 0,
@@ -16070,7 +16105,7 @@ function PlayPauseButton(props) {
 }
 function ReplayButton(props) {
   return (() => {
-    var _el$0 = _tmpl$64(), _el$1 = _el$0.firstChild;
+    var _el$0 = _tmpl$65(), _el$1 = _el$0.firstChild;
     _$addEventListener2(_el$0, "click", props.onReplay, true);
     _$insert16(_el$1, _$createComponent15(For7, {
       each: ICON_REPLAY,
@@ -16086,7 +16121,7 @@ function ReplayButton(props) {
 }
 function LoopButton(props) {
   return (() => {
-    var _el$11 = _tmpl$74(), _el$12 = _el$11.firstChild;
+    var _el$11 = _tmpl$75(), _el$12 = _el$11.firstChild;
     _el$11.$$click = () => TimelineStore.setLoop(props.id, !props.loop);
     _$insert16(_el$12, _$createComponent15(For7, {
       each: ICON_LOOP,
@@ -16115,7 +16150,7 @@ function ClipFill(props) {
   const progress = () => timelineClipProgress(time(), props.at, props.duration);
   return (() => {
     var _el$14 = _tmpl$93();
-    _$effect15((_$p) => _$setStyleProperty5(_el$14, "width", `${progress() * 100}%`));
+    _$effect15((_$p) => _$setStyleProperty6(_el$14, "width", `${progress() * 100}%`));
     return _el$14;
   })();
 }
@@ -16159,10 +16194,10 @@ function TimelineOverview(props) {
       var _v$0 = TIMELINE_HINTS.overview, _v$1 = (props.duration > 0 ? (props.viewEnd - props.viewStart) / props.duration * 100 : 100) < 99.999 || void 0, _v$10 = `${props.duration > 0 ? props.viewStart / props.duration * 100 : 0}%`, _v$11 = `${props.duration > 0 ? (props.viewEnd - props.viewStart) / props.duration * 100 : 100}%`, _v$12 = `${props.duration > 0 ? time() / props.duration * 100 : 0}%`, _v$13 = `${props.duration > 0 ? time() / props.duration * 100 : 0}%`;
       _v$0 !== _p$.e && _$setAttribute15(_el$15, "data-hint", _p$.e = _v$0);
       _v$1 !== _p$.t && _$setAttribute15(_el$16, "data-zoomed", _p$.t = _v$1);
-      _v$10 !== _p$.a && _$setStyleProperty5(_el$16, "left", _p$.a = _v$10);
-      _v$11 !== _p$.o && _$setStyleProperty5(_el$16, "width", _p$.o = _v$11);
-      _v$12 !== _p$.i && _$setStyleProperty5(_el$17, "width", _p$.i = _v$12);
-      _v$13 !== _p$.n && _$setStyleProperty5(_el$18, "left", _p$.n = _v$13);
+      _v$10 !== _p$.a && _$setStyleProperty6(_el$16, "left", _p$.a = _v$10);
+      _v$11 !== _p$.o && _$setStyleProperty6(_el$16, "width", _p$.o = _v$11);
+      _v$12 !== _p$.i && _$setStyleProperty6(_el$17, "width", _p$.i = _v$12);
+      _v$13 !== _p$.n && _$setStyleProperty6(_el$18, "left", _p$.n = _v$13);
       return _p$;
     }, {
       e: void 0,
@@ -16233,8 +16268,8 @@ function TimelinePlayheadFlag(props) {
       _$effect15((_p$) => {
         var _v$14 = edge(), _v$15 = `calc(var(--dial-timeline-label-w) + ${x()}px)`, _v$16 = `${flagOffset()}px`, _v$17 = TIMELINE_HINTS.playhead, _v$18 = props.duration, _v$19 = time();
         _v$14 !== _p$.e && _$setAttribute15(_el$19, "data-edge", _p$.e = _v$14);
-        _v$15 !== _p$.t && _$setStyleProperty5(_el$19, "left", _p$.t = _v$15);
-        _v$16 !== _p$.a && _$setStyleProperty5(_el$19, "--dial-timeline-playhead-flag-offset", _p$.a = _v$16);
+        _v$15 !== _p$.t && _$setStyleProperty6(_el$19, "left", _p$.t = _v$15);
+        _v$16 !== _p$.a && _$setStyleProperty6(_el$19, "--dial-timeline-playhead-flag-offset", _p$.a = _v$16);
         _v$17 !== _p$.o && _$setAttribute15(_el$19, "data-hint", _p$.o = _v$17);
         _v$18 !== _p$.i && _$setAttribute15(_el$19, "aria-valuemax", _p$.i = _v$18);
         _v$19 !== _p$.n && _$setAttribute15(_el$19, "aria-valuenow", _p$.n = _v$19);
@@ -16775,7 +16810,7 @@ function TimelineSection(props) {
           },
           children: (time) => (() => {
             var _el$58 = _tmpl$192();
-            _$effect15((_$p) => _$setStyleProperty5(_el$58, "left", `${(time - safeViewStart()) * pxPerSecond()}px`));
+            _$effect15((_$p) => _$setStyleProperty6(_el$58, "left", `${(time - safeViewStart()) * pxPerSecond()}px`));
             return _el$58;
           })()
         }), null);
@@ -16785,7 +16820,7 @@ function TimelineSection(props) {
           },
           children: (time) => (() => {
             var _el$59 = _tmpl$202();
-            _$effect15((_$p) => _$setStyleProperty5(_el$59, "left", `${(time - safeViewStart()) * pxPerSecond()}px`));
+            _$effect15((_$p) => _$setStyleProperty6(_el$59, "left", `${(time - safeViewStart()) * pxPerSecond()}px`));
             return _el$59;
           })()
         }), null);
@@ -16796,7 +16831,7 @@ function TimelineSection(props) {
           children: (time) => (() => {
             var _el$60 = _tmpl$218(), _el$61 = _el$60.firstChild;
             _$insert16(_el$61, () => formatRulerSeconds(time, ticks().majorStep));
-            _$effect15((_$p) => _$setStyleProperty5(_el$60, "left", `${(time - safeViewStart()) * pxPerSecond()}px`));
+            _$effect15((_$p) => _$setStyleProperty6(_el$60, "left", `${(time - safeViewStart()) * pxPerSecond()}px`));
             return _el$60;
           })()
         }), null);
@@ -16903,7 +16938,7 @@ function TimelineSection(props) {
             _el$53.addEventListener("scroll", handleHorizontalScroll);
             var _ref$3 = horizontalScrollRef;
             typeof _ref$3 === "function" ? _$use21(_ref$3, _el$53) : horizontalScrollRef = _el$53;
-            _$effect15((_$p) => _$setStyleProperty5(_el$54, "width", `${laneWidth() * zoom()}px`));
+            _$effect15((_$p) => _$setStyleProperty6(_el$54, "width", `${laneWidth() * zoom()}px`));
             return _el$51;
           }
         }), null);
@@ -17096,11 +17131,11 @@ function ClipPopover(props) {
             var _v$36 = props.theme, _v$37 = position().placeAbove ? "above" : "below", _v$38 = `${position().left}px`, _v$39 = `${position().top}px`, _v$40 = `${position().width}px`, _v$41 = `${position().availableHeight}px`, _v$42 = naturalHeight() > 0 ? "visible" : "hidden", _v$43 = `Edit ${presentation().title}`, _v$44 = TIMELINE_HINTS.closeEditor;
             _v$36 !== _p$.e && _$setAttribute15(_el$64, "data-theme", _p$.e = _v$36);
             _v$37 !== _p$.t && _$setAttribute15(_el$65, "data-placement", _p$.t = _v$37);
-            _v$38 !== _p$.a && _$setStyleProperty5(_el$65, "left", _p$.a = _v$38);
-            _v$39 !== _p$.o && _$setStyleProperty5(_el$65, "top", _p$.o = _v$39);
-            _v$40 !== _p$.i && _$setStyleProperty5(_el$65, "width", _p$.i = _v$40);
-            _v$41 !== _p$.n && _$setStyleProperty5(_el$65, "max-height", _p$.n = _v$41);
-            _v$42 !== _p$.s && _$setStyleProperty5(_el$65, "visibility", _p$.s = _v$42);
+            _v$38 !== _p$.a && _$setStyleProperty6(_el$65, "left", _p$.a = _v$38);
+            _v$39 !== _p$.o && _$setStyleProperty6(_el$65, "top", _p$.o = _v$39);
+            _v$40 !== _p$.i && _$setStyleProperty6(_el$65, "width", _p$.i = _v$40);
+            _v$41 !== _p$.n && _$setStyleProperty6(_el$65, "max-height", _p$.n = _v$41);
+            _v$42 !== _p$.s && _$setStyleProperty6(_el$65, "visibility", _p$.s = _v$42);
             _v$43 !== _p$.h && _$setAttribute15(_el$65, "aria-label", _p$.h = _v$43);
             _v$44 !== _p$.r && _$setAttribute15(_el$68, "data-hint", _p$.r = _v$44);
             return _p$;
@@ -17276,16 +17311,16 @@ function TimelineClip(props) {
         },
         children: (step) => (() => {
           var _el$74 = _tmpl$282();
-          _$effect15((_$p) => _$setStyleProperty5(_el$74, "width", `${step.duration * props.pxPerSecond}px`));
+          _$effect15((_$p) => _$setStyleProperty6(_el$74, "width", `${step.duration * props.pxPerSecond}px`));
           return _el$74;
         })()
       }));
       _$effect15((_p$) => {
         var _v$52 = isSteps() || void 0, _v$53 = `${(cycle.start - props.viewStart) * props.pxPerSecond + 1}px`, _v$54 = `${Math.max(1, cycle.duration * props.pxPerSecond - 2)}px`, _v$55 = props.clip.color;
         _v$52 !== _p$.e && _$setAttribute15(_el$73, "data-steps", _p$.e = _v$52);
-        _v$53 !== _p$.t && _$setStyleProperty5(_el$73, "left", _p$.t = _v$53);
-        _v$54 !== _p$.a && _$setStyleProperty5(_el$73, "width", _p$.a = _v$54);
-        _v$55 !== _p$.o && _$setStyleProperty5(_el$73, "background", _p$.o = _v$55);
+        _v$53 !== _p$.t && _$setStyleProperty6(_el$73, "left", _p$.t = _v$53);
+        _v$54 !== _p$.a && _$setStyleProperty6(_el$73, "width", _p$.a = _v$54);
+        _v$55 !== _p$.o && _$setStyleProperty6(_el$73, "background", _p$.o = _v$55);
         return _p$;
       }, {
         e: void 0,
@@ -17398,7 +17433,7 @@ function TimelineClip(props) {
                     var _v$56 = step.key ?? void 0, _v$57 = props.selectedStepKey === step.key || void 0, _v$58 = `${segmentWidth()}px`;
                     _v$56 !== _p$.e && _$setAttribute15(_el$80, "data-step", _p$.e = _v$56);
                     _v$57 !== _p$.t && _$setAttribute15(_el$80, "data-selected", _p$.t = _v$57);
-                    _v$58 !== _p$.a && _$setStyleProperty5(_el$80, "width", _p$.a = _v$58);
+                    _v$58 !== _p$.a && _$setStyleProperty6(_el$80, "width", _p$.a = _v$58);
                     return _p$;
                   }, {
                     e: void 0,
@@ -17421,7 +17456,7 @@ function TimelineClip(props) {
                   _$effect15((_p$) => {
                     var _v$59 = index(), _v$60 = `${boundaries()[index()] * props.pxPerSecond - 4}px`;
                     _v$59 !== _p$.e && _$setAttribute15(_el$82, "data-boundary", _p$.e = _v$59);
-                    _v$60 !== _p$.t && _$setStyleProperty5(_el$82, "left", _p$.t = _v$60);
+                    _v$60 !== _p$.t && _$setStyleProperty6(_el$82, "left", _p$.t = _v$60);
                     return _p$;
                   }, {
                     e: void 0,
@@ -17448,9 +17483,9 @@ function TimelineClip(props) {
       _v$46 !== _p$.t && _$setAttribute15(_el$70, "data-composite", _p$.t = _v$46);
       _v$47 !== _p$.a && _$setAttribute15(_el$70, "data-selected", _p$.a = _v$47);
       _v$48 !== _p$.o && _$setAttribute15(_el$70, "data-dragging", _p$.o = _v$48);
-      _v$49 !== _p$.i && _$setStyleProperty5(_el$70, "left", _p$.i = _v$49);
-      _v$50 !== _p$.n && _$setStyleProperty5(_el$70, "width", _p$.n = _v$50);
-      _v$51 !== _p$.s && _$setStyleProperty5(_el$70, "background", _p$.s = _v$51);
+      _v$49 !== _p$.i && _$setStyleProperty6(_el$70, "left", _p$.i = _v$49);
+      _v$50 !== _p$.n && _$setStyleProperty6(_el$70, "width", _p$.n = _v$50);
+      _v$51 !== _p$.s && _$setStyleProperty6(_el$70, "background", _p$.s = _v$51);
       return _p$;
     }, {
       e: void 0,
@@ -17521,7 +17556,7 @@ function paintBackgroundPreview(canvas, value) {
 // src/solid/components/ShortcutsMenu.tsx
 import { template as _$template27 } from "solid-js/web";
 import { delegateEvents as _$delegateEvents14 } from "solid-js/web";
-import { setStyleProperty as _$setStyleProperty6 } from "solid-js/web";
+import { setStyleProperty as _$setStyleProperty7 } from "solid-js/web";
 import { insert as _$insert18 } from "solid-js/web";
 import { createComponent as _$createComponent17 } from "solid-js/web";
 import { setAttribute as _$setAttribute16 } from "solid-js/web";
@@ -17671,8 +17706,8 @@ function ShortcutsMenu(props) {
           }));
           _$effect16((_p$) => {
             var _v$ = `${pos().top}px`, _v$2 = `${pos().right}px`;
-            _v$ !== _p$.e && _$setStyleProperty6(_el$2, "top", _p$.e = _v$);
-            _v$2 !== _p$.t && _$setStyleProperty6(_el$2, "right", _p$.t = _v$2);
+            _v$ !== _p$.e && _$setStyleProperty7(_el$2, "top", _p$.e = _v$);
+            _v$2 !== _p$.t && _$setStyleProperty7(_el$2, "right", _p$.t = _v$2);
             return _p$;
           }, {
             e: void 0,

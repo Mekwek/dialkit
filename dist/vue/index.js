@@ -10118,6 +10118,13 @@ function normalizeOptions(options) {
     (option) => typeof option === "string" ? { value: option, label: toTitleCase(option) } : option
   );
 }
+function optionTiles(tiles) {
+  return tiles ? h10(
+    "span",
+    { class: "dialkit-select-tiles", style: { "--dial-tile-columns": Math.sqrt(tiles.length) }, "aria-hidden": "true" },
+    tiles.map((at) => h10("i", { style: { "--dial-tile-at": at } }))
+  ) : null;
+}
 var SelectDropdown = defineComponent10({
   name: "DialKitSelectDropdown",
   props: {
@@ -10205,6 +10212,7 @@ var SelectDropdown = defineComponent10({
       }, [
         h10("span", { class: "dialkit-select-label" }, props.label),
         h10("div", { class: "dialkit-select-right" }, [
+          optionTiles(normalizedOptions().find((option) => option.value === props.value)?.tiles),
           h10("span", { class: "dialkit-select-value" }, selectedLabel()),
           h10(motion2.svg, {
             class: "dialkit-select-chevron",
@@ -10245,7 +10253,7 @@ var SelectDropdown = defineComponent10({
               emit("change", option.value);
               closeDropdown();
             }
-          }, option.label)))] : []
+          }, [optionTiles(option.tiles), option.label])))] : []
         })
       ]) : null
     ]);

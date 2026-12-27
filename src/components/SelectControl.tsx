@@ -1,6 +1,6 @@
 import { observeDropdownKeyboard } from '../dropdown-keyboard';
 import { openDropdownOnKey } from '../control-keyboard';
-import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useRef, useEffect, useCallback, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { getDialKitPortalRoot, getDropdownPosition, observeDropdownPosition, type DropdownPosition } from '../dropdown-position';
@@ -105,6 +105,16 @@ function SegmentedSelect({ label, value, options, onChange, hideLabel, hint }: S
   );
 }
 
+/** An option's `tiles`. The stylesheet draws and plays them from `--dial-tile-at`. */
+function OptionTiles({ tiles }: { tiles?: number[] }) {
+  if (!tiles) return null;
+  return (
+    <span className="dialkit-select-tiles" style={{ '--dial-tile-columns': Math.sqrt(tiles.length) } as CSSProperties} aria-hidden="true">
+      {tiles.map((at, i) => <i key={i} style={{ '--dial-tile-at': at } as CSSProperties} />)}
+    </span>
+  );
+}
+
 function SelectDropdown({ label, value, options, onChange, hint, add }: SingleSelectControlProps) {
   const [isOpen, setIsOpen] = useState(false);
   const normalized = normalizeOptions(options);
@@ -114,6 +124,7 @@ function SelectDropdown({ label, value, options, onChange, hint, add }: SingleSe
     <DropdownRow
       label={label}
       valueText={selectedOption?.label ?? value}
+      valueTiles={selectedOption?.tiles}
       open={isOpen}
       onOpenChange={setIsOpen}
       rows={normalized.length + (add ? 1 : 0)}
@@ -146,6 +157,7 @@ function SelectDropdown({ label, value, options, onChange, hint, add }: SingleSe
             setIsOpen(false);
           }}
         >
+          <OptionTiles tiles={option.tiles} />
           {option.label}
         </button>
       ))}
@@ -200,6 +212,7 @@ function CheckOption({ label, selected, onClick }: { label: string; selected: bo
 interface DropdownRowProps {
   label: string;
   valueText: string;
+  valueTiles?: number[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Rows the dropdown lists, for its height before it first renders. */
@@ -211,7 +224,7 @@ interface DropdownRowProps {
   children: ReactNode;
 }
 
-function DropdownRow({ label, valueText, open: isOpen, onOpenChange: setIsOpen, rows, disabled, hint, multiple, children }: DropdownRowProps) {
+function DropdownRow({ label, valueText, valueTiles, open: isOpen, onOpenChange: setIsOpen, rows, disabled, hint, multiple, children }: DropdownRowProps) {
   const resyncPresence = usePresenceResync();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -270,6 +283,7 @@ function DropdownRow({ label, valueText, open: isOpen, onOpenChange: setIsOpen, 
       >
         <span className="dialkit-select-label">{label}</span>
         <div className="dialkit-select-right">
+          <OptionTiles tiles={valueTiles} />
           <span className="dialkit-select-value">{valueText}</span>
           <motion.svg
             className="dialkit-select-chevron"

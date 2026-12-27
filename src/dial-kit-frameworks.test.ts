@@ -1,3 +1,4 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -133,6 +134,16 @@ describe('DialKit framework values', () => {
       const radios = renderer!.root.findAll(node => node.type === 'button' && node.props.role === 'radio');
       assert.deepEqual(radios.map(radio => radio.props['aria-label']), ['Left', 'Right']);
     } finally { act(() => renderer?.unmount()); }
+  });
+
+  it('draws the tiles of the selected option in the closed row', () => {
+    const closedRow = (value: string) => renderToStaticMarkup(createElement(SelectControl, {
+      label: 'Order', value, onChange: () => {},
+      options: [{ value: 'rows', label: 'Rows', tiles: [0, 0, 1, 1] }, { value: 'none', label: 'None' }],
+    }));
+    assert.match(closedRow('rows'), /--dial-tile-columns:2/);
+    assert.deepEqual([...closedRow('rows').matchAll(/--dial-tile-at:(\d)/g)].map(([, at]) => at), ['0', '0', '1', '1']);
+    assert.doesNotMatch(closedRow('none'), /dialkit-select-tiles/);
   });
 
   it('updates and resets the Vue computed controller values', () => {

@@ -6540,6 +6540,10 @@ function SegmentedSelect({ label, value, options, onChange, hideLabel, hint: hin
     )
   ] });
 }
+function OptionTiles({ tiles }) {
+  if (!tiles) return null;
+  return /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dialkit-select-tiles", style: { "--dial-tile-columns": Math.sqrt(tiles.length) }, "aria-hidden": "true", children: tiles.map((at, i) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("i", { style: { "--dial-tile-at": at } }, i)) });
+}
 function SelectDropdown({ label, value, options, onChange, hint: hint2, add }) {
   const [isOpen, setIsOpen] = (0, import_react16.useState)(false);
   const normalized = normalizeOptions(options);
@@ -6549,6 +6553,7 @@ function SelectDropdown({ label, value, options, onChange, hint: hint2, add }) {
     {
       label,
       valueText: selectedOption?.label ?? value,
+      valueTiles: selectedOption?.tiles,
       open: isOpen,
       onOpenChange: setIsOpen,
       rows: normalized.length + (add ? 1 : 0),
@@ -6571,7 +6576,7 @@ function SelectDropdown({ label, value, options, onChange, hint: hint2, add }) {
             ]
           }
         ),
-        normalized.map((option) => /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+        normalized.map((option) => /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)(
           "button",
           {
             className: "dialkit-select-option",
@@ -6580,7 +6585,10 @@ function SelectDropdown({ label, value, options, onChange, hint: hint2, add }) {
               onChange(option.value);
               setIsOpen(false);
             },
-            children: option.label
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(OptionTiles, { tiles: option.tiles }),
+              option.label
+            ]
           },
           option.value
         ))
@@ -6626,7 +6634,7 @@ function CheckOption({ label, selected, onClick }) {
     selected && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("svg", { className: "dialkit-select-check", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("path", { d: ICON_CHECK }) })
   ] });
 }
-function DropdownRow({ label, valueText, open: isOpen, onOpenChange: setIsOpen, rows: rows2, disabled, hint: hint2, multiple, children }) {
+function DropdownRow({ label, valueText, valueTiles, open: isOpen, onOpenChange: setIsOpen, rows: rows2, disabled, hint: hint2, multiple, children }) {
   const resyncPresence = usePresenceResync();
   const triggerRef = (0, import_react16.useRef)(null);
   const dropdownRef = (0, import_react16.useRef)(null);
@@ -6678,6 +6686,7 @@ function DropdownRow({ label, valueText, open: isOpen, onOpenChange: setIsOpen, 
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dialkit-select-label", children: label }),
           /* @__PURE__ */ (0, import_jsx_runtime12.jsxs)("div", { className: "dialkit-select-right", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(OptionTiles, { tiles: valueTiles }),
             /* @__PURE__ */ (0, import_jsx_runtime12.jsx)("span", { className: "dialkit-select-value", children: valueText }),
             /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
               import_react17.motion.svg,

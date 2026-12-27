@@ -9331,6 +9331,18 @@ function mountSelectControl(host, initial) {
     }
   };
 }
+function optionTiles(tiles) {
+  if (!tiles) return [];
+  const grid = element6("span", "dialkit-select-tiles");
+  grid.style.setProperty("--dial-tile-columns", String(Math.sqrt(tiles.length)));
+  grid.setAttribute("aria-hidden", "true");
+  grid.append(...tiles.map((at) => {
+    const tile = element6("i", "");
+    tile.style.setProperty("--dial-tile-at", String(at));
+    return tile;
+  }));
+  return [grid];
+}
 function mountSelectDropdown(host, initial) {
   let props = initial;
   const row = element6("div", "dialkit-select-row");
@@ -9346,6 +9358,7 @@ function mountSelectDropdown(host, initial) {
   const menu = popupMenu(trigger, "dialkit-select-dropdown", "select", (popup) => {
     popup.replaceChildren(...options().map((option) => {
       const b = element6("button", "dialkit-select-option", option.label);
+      b.prepend(...optionTiles(option.tiles));
       b.dataset.selected = String(option.value === props.value);
       b.addEventListener("click", () => {
         props.onChange(option.value);
@@ -9357,7 +9370,10 @@ function mountSelectDropdown(host, initial) {
   function render() {
     label.textContent = props.label;
     setHint(row, props.hint);
-    value.textContent = options().find((o) => o.value === props.value)?.label ?? props.value;
+    const selected = options().find((o) => o.value === props.value);
+    value.textContent = selected?.label ?? props.value;
+    right.querySelector(".dialkit-select-tiles")?.remove();
+    right.prepend(...optionTiles(selected?.tiles));
     trigger.disabled = !props.options.length;
     menu.refresh();
   }

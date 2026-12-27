@@ -17,6 +17,14 @@ function normalizeOptions(options: SelectOption[]): Exclude<SelectOption, string
   );
 }
 
+/** An option's `tiles`. The stylesheet draws and plays them from `--dial-tile-at`. */
+function optionTiles(tiles?: number[]) {
+  return tiles
+    ? h('span', { class: 'dialkit-select-tiles', style: { '--dial-tile-columns': Math.sqrt(tiles.length) }, 'aria-hidden': 'true' },
+      tiles.map((at) => h('i', { style: { '--dial-tile-at': at } })))
+    : null;
+}
+
 const SelectDropdown = defineComponent({
   name: 'DialKitSelectDropdown',
   props: {
@@ -116,6 +124,7 @@ const SelectDropdown = defineComponent({
       }, [
         h('span', { class: 'dialkit-select-label' }, props.label),
         h('div', { class: 'dialkit-select-right' }, [
+          optionTiles(normalizedOptions().find((option) => option.value === props.value)?.tiles),
           h('span', { class: 'dialkit-select-value' }, selectedLabel()),
           h(motion.svg, {
             class: 'dialkit-select-chevron',
@@ -158,7 +167,7 @@ const SelectDropdown = defineComponent({
                   emit('change', option.value);
                   closeDropdown();
                 },
-              }, option.label)))]
+              }, [optionTiles(option.tiles), option.label])))]
               : [],
           }),
         ])

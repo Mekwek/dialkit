@@ -83,7 +83,7 @@ export interface SelectControlProps {
   hideLabel?: boolean;
   hint?: string;
 }
-function selectOptions(options: SelectOption[]) {
+function selectOptions(options: SelectOption[]): Exclude<SelectOption, string>[] {
   return options.map(option => typeof option === 'string' ? { value: option, label: option.replace(/\b\w/g, c => c.toUpperCase()) } : option);
 }
 export function mountSelectControl(host: HTMLElement, initial: SelectControlProps): Mounted<SelectControlProps> {
@@ -106,6 +106,19 @@ export function mountSelectControl(host: HTMLElement, initial: SelectControlProp
     }
   };
 }
+/** An option's `tiles`. The stylesheet draws and plays them from `--dial-tile-at`. */
+function optionTiles(tiles?: number[]): HTMLElement[] {
+  if (!tiles) return [];
+  const grid = element('span', 'dialkit-select-tiles');
+  grid.style.setProperty('--dial-tile-columns', String(Math.sqrt(tiles.length)));
+  grid.setAttribute('aria-hidden', 'true');
+  grid.append(...tiles.map(at => {
+    const tile = element('i', '');
+    tile.style.setProperty('--dial-tile-at', String(at));
+    return tile;
+  }));
+  return [grid];
+}
 type SelectForm = Mounted<SelectControlProps> & { row: HTMLElement };
 function mountSelectDropdown(host: HTMLElement, initial: SelectControlProps): SelectForm {
   let props = initial;
@@ -122,6 +135,7 @@ function mountSelectDropdown(host: HTMLElement, initial: SelectControlProps): Se
   const menu = popupMenu(trigger, 'dialkit-select-dropdown', 'select', popup => {
     popup.replaceChildren(...options().map(option => {
       const b = element('button', 'dialkit-select-option', option.label);
+      b.prepend(...optionTiles(option.tiles));
       b.dataset.selected = String(option.value === props.value);
       b.addEventListener('click', () => {
         props.onChange(option.value);
@@ -133,7 +147,10 @@ function mountSelectDropdown(host: HTMLElement, initial: SelectControlProps): Se
   function render() {
     label.textContent = props.label;
     setHint(row, props.hint);
-    value.textContent = options().find(o => o.value === props.value)?.label ?? props.value;
+    const selected = options().find(o => o.value === props.value);
+    value.textContent = selected?.label ?? props.value;
+    right.querySelector('.dialkit-select-tiles')?.remove();
+    right.prepend(...optionTiles(selected?.tiles));
     trigger.disabled = !props.options.length;
     menu.refresh();
   }

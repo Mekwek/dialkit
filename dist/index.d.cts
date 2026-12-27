@@ -353,12 +353,19 @@ type ActionConfig = {
 /**
  * `icon` is SVG path data in a 24 × 24 box, or a 16 × 16 box with
  * `iconSize: 16`. Segmented controls show it in place of the label.
+ *
+ * `tiles` draws a small square grid before the label in a single-select
+ * dropdown, for an option that names an order. It holds one number per tile,
+ * row by row: when the tile's turn comes, from 0 (first) to 1 (last). At rest
+ * the first tile is solid and the last one faint; the grid plays the order
+ * while its option is hovered or focused.
  */
 type SelectOption = string | {
     value: string;
     label: string;
     icon?: string | string[];
     iconSize?: 16 | 24;
+    tiles?: number[];
     /** Multiple select with `display: 'rows'`: the row the option is listed in. */
     group?: string;
 };
