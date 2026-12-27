@@ -167,4 +167,32 @@ describe('DialStore conditional controls', () => {
     assert.equal(warnings.length, 1);
     assert.match(String(warnings[0]), /"outlin"/);
   });
+
+  it('turns the tiles of a select around while its rule holds, and keeps its value', () => {
+    const id = 'visibility-tiles';
+    DialStore.registerPanel(id, id, {
+      order: {
+        type: 'select',
+        options: [{ value: 'rows', label: 'Rows', tiles: [0, 0, 1, 1] }, { value: 'mixed', label: 'Mixed', tiles: [0, 1, 0.25, 0.5] }, 'none'],
+        default: 'mixed',
+        tilesReversedWhen: { field: 'reverse', is: true },
+      },
+      reverse: false,
+    });
+    const tiles = () => DialStore.getPanel(id)!.controls[0].options!.map(option => typeof option === 'string' ? option : option.tiles);
+    let updates = 0;
+    const stop = DialStore.subscribeGlobal(() => updates++);
+
+    DialStore.updateValue(id, 'reverse', true);
+    assert.deepEqual(tiles(), [[1, 1, 0, 0], [1, 0, 0.75, 0.5], 'none']);
+    assert.equal(DialStore.getValues(id).order, 'mixed');
+    assert.equal(updates, 1);
+
+    DialStore.updateValue(id, 'order', 'rows');
+    assert.equal(updates, 1);
+
+    DialStore.updateValue(id, 'reverse', false);
+    assert.deepEqual(tiles(), [[0, 0, 1, 1], [0, 1, 0.25, 0.5], 'none']);
+    stop();
+  });
 });

@@ -1,4 +1,4 @@
-import { I as ImageOption } from './DialStore-rFsfZ_4X.js';
+import { I as ImageOption } from './DialStore-Bf1-XuXm.js';
 import './dial-pad.js';
 import './anchor.js';
 import './pictures.js';

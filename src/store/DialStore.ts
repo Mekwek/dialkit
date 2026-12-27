@@ -75,6 +75,8 @@ export type SingleSelectConfig = {
    * action `<path>.add`.
    */
   add?: SelectAddConfig;
+  /** Turns the options' `tiles` around (first is last) while this rule about another control in the panel holds. */
+  tilesReversedWhen?: VisibleWhen;
 };
 
 /**
@@ -357,6 +359,8 @@ export type ControlMeta = {
   multiple?: boolean;
   /** Select only: the dropdown's add row. See `SelectConfig.add`. */
   add?: SelectAddConfig;
+  /** Select only: the options shown instead while the rule holds. See `SelectConfig.tilesReversedWhen`. */
+  tilesReversed?: { when: VisibleWhen; options: SelectOption[] };
   placeholder?: string;
   pad?: DialPadConfig;
   anchor?: AnchorConfig;
@@ -2196,7 +2200,7 @@ class DialStoreClass {
     const all = this.allControls.get(panel);
     if (!all) return;
     const controls = filterVisibleControls(all, panel.values);
-    if (sameControlPaths(controls, panel.controls)) return;
+    if (sameControls(controls, panel.controls)) return;
     panel.controls = controls;
     this.notifyGlobal();
   }
@@ -2293,6 +2297,10 @@ class DialStoreClass {
           control = value.multiple
             ? { type: 'select', path, label, options: value.options, display: value.display, multiple: true }
             : { type: 'select', path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...(value.add ? { add: value.add } : {}) };
+          if (!value.multiple && value.tilesReversedWhen) {
+            control.tilesReversed = { when: value.tilesReversedWhen, options: value.options.map(reverseTiles) };
+            rules.push([path, value.tilesReversedWhen]);
+          }
         } else if (isColorConfigValue(value)) {
           control = { type: 'color', path, label };
         } else if (isImageConfigValue(value)) {
@@ -2499,6 +2507,10 @@ function now(): number {
   return typeof performance === 'undefined' ? Date.now() : performance.now();
 }
 
+function reverseTiles(option: SelectOption): SelectOption {
+  return typeof option === 'string' || !option.tiles ? option : { ...option, tiles: option.tiles.map(at => 1 - at) };
+}
+
 function isVisible(rule: VisibleWhen | undefined, values: Record<string, DialValue>): boolean {
   if (!rule) return true;
   const value = values[rule.field];
@@ -2507,14 +2519,15 @@ function isVisible(rule: VisibleWhen | undefined, values: Record<string, DialVal
   return rule.is !== undefined ? matches(rule.is) : !matches(rule.not);
 }
 
-/** Drops controls whose rule fails, and folders left with nothing to show. */
+/** Drops controls whose rule fails, and folders left with nothing to show. A select whose `tilesReversed` rule holds shows those options. */
 function filterVisibleControls(controls: ControlMeta[], values: Record<string, DialValue>): ControlMeta[] {
   const visible: ControlMeta[] = [];
   for (const control of controls) {
     if (!isVisible(control.visibleWhen, values)) continue;
     const children = control.type === 'folder' ? control.children ?? [] : [];
     if (children.length === 0) {
-      visible.push(control);
+      const reversed = control.tilesReversed;
+      visible.push(reversed && isVisible(reversed.when, values) ? { ...control, options: reversed.options } : control);
       continue;
     }
     const shown = filterVisibleControls(children, values);
@@ -2529,9 +2542,9 @@ function hasControlPath(controls: ControlMeta[], path: string): boolean {
   return controls.some(control => control.path === path || hasControlPath(control.children ?? [], path));
 }
 
-function sameControlPaths(a: ControlMeta[], b: ControlMeta[]): boolean {
+function sameControls(a: ControlMeta[], b: ControlMeta[]): boolean {
   return a.length === b.length && a.every((control, index) =>
-    control.path === b[index].path && sameControlPaths(control.children ?? [], b[index].children ?? []));
+    control.path === b[index].path && control.options === b[index].options && sameControls(control.children ?? [], b[index].children ?? []));
 }
 
 // Singleton instance

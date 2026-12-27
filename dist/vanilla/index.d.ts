@@ -363,6 +363,8 @@ type SingleSelectConfig = {
      * action `<path>.add`.
      */
     add?: SelectAddConfig;
+    /** Turns the options' `tiles` around (first is last) while this rule about another control in the panel holds. */
+    tilesReversedWhen?: VisibleWhen;
 };
 /**
  * A select whose value is every ticked option value, in the order they were
@@ -516,6 +518,11 @@ type ControlMeta = {
     multiple?: boolean;
     /** Select only: the dropdown's add row. See `SelectConfig.add`. */
     add?: SelectAddConfig;
+    /** Select only: the options shown instead while the rule holds. See `SelectConfig.tilesReversedWhen`. */
+    tilesReversed?: {
+        when: VisibleWhen;
+        options: SelectOption[];
+    };
     placeholder?: string;
     pad?: DialPadConfig;
     anchor?: AnchorConfig;

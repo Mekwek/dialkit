@@ -1,4 +1,4 @@
-import { T as TransitionConfig, S as SpringConfig } from './DialStore-rFsfZ_4X.js';
+import { T as TransitionConfig, S as SpringConfig } from './DialStore-Bf1-XuXm.js';
 import './dial-pad.js';
 import './anchor.js';
 import './pictures.js';

@@ -1719,7 +1719,7 @@ var DialStoreClass = class {
     const all = this.allControls.get(panel);
     if (!all) return;
     const controls = filterVisibleControls(all, panel.values);
-    if (sameControlPaths(controls, panel.controls)) return;
+    if (sameControls(controls, panel.controls)) return;
     panel.controls = controls;
     this.notifyGlobal();
   }
@@ -1803,6 +1803,10 @@ var DialStoreClass = class {
           control = { type: "action", path, label: value.label || label };
         } else if (isSelectConfigValue(value)) {
           control = value.multiple ? { type: "select", path, label, options: value.options, display: value.display, multiple: true } : { type: "select", path, label, options: value.options, display: value.display, hideLabel: value.hideLabel, ...value.add ? { add: value.add } : {} };
+          if (!value.multiple && value.tilesReversedWhen) {
+            control.tilesReversed = { when: value.tilesReversedWhen, options: value.options.map(reverseTiles) };
+            rules.push([path, value.tilesReversedWhen]);
+          }
         } else if (isColorConfigValue(value)) {
           control = { type: "color", path, label };
         } else if (isImageConfigValue(value)) {
@@ -1978,6 +1982,9 @@ var DialStoreClass = class {
 function now() {
   return typeof performance === "undefined" ? Date.now() : performance.now();
 }
+function reverseTiles(option) {
+  return typeof option === "string" || !option.tiles ? option : { ...option, tiles: option.tiles.map((at) => 1 - at) };
+}
 function isVisible(rule, values) {
   if (!rule) return true;
   const value = values[rule.field];
@@ -1990,7 +1997,8 @@ function filterVisibleControls(controls, values) {
     if (!isVisible(control.visibleWhen, values)) continue;
     const children = control.type === "folder" ? control.children ?? [] : [];
     if (children.length === 0) {
-      visible.push(control);
+      const reversed = control.tilesReversed;
+      visible.push(reversed && isVisible(reversed.when, values) ? { ...control, options: reversed.options } : control);
       continue;
     }
     const shown = filterVisibleControls(children, values);
@@ -2003,8 +2011,8 @@ function filterVisibleControls(controls, values) {
 function hasControlPath(controls, path) {
   return controls.some((control) => control.path === path || hasControlPath(control.children ?? [], path));
 }
-function sameControlPaths(a, b) {
-  return a.length === b.length && a.every((control, index) => control.path === b[index].path && sameControlPaths(control.children ?? [], b[index].children ?? []));
+function sameControls(a, b) {
+  return a.length === b.length && a.every((control, index) => control.path === b[index].path && control.options === b[index].options && sameControls(control.children ?? [], b[index].children ?? []));
 }
 var DialStore = /* @__PURE__ */ new DialStoreClass();
 // Annotate the CommonJS export names for ESM import in node:
