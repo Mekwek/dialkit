@@ -76,6 +76,7 @@ export default defineConfig([
       'transition-math': 'src/transition-math.ts',
       'shortcut-utils': 'src/shortcut-utils.ts',
       'slider-start': 'src/slider-start.ts',
+      'control-presence': 'src/control-presence.ts',
       'version-gallery': 'src/version-gallery.ts',
       accordion: 'src/accordion.ts',
       hints: 'src/hints.ts',
