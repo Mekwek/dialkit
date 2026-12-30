@@ -767,8 +767,6 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 /* The other pickers keep their own spacing and corners. */
 :is(.dialkit-image-popover, .dialkit-background-popover) {
-  --dial-row-top: var(--dial-radius);
-  --dial-row-bottom: var(--dial-radius);
   --dial-row-gap: var(--dial-picker-gap);
   --dial-row-corners: var(--dial-radius);
 }
@@ -1205,10 +1203,8 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 }
 
 /* Segmented Control: the pill stays 2px inside its row on every side, and
-   its corners are 2px less round than the corners of that row. */
+   its four corners are the same in every row. */
 .dialkit-segmented {
-  --dial-pill-top: max(0px, calc(var(--dial-row-top, var(--dial-radius)) - 2px));
-  --dial-pill-bottom: max(0px, calc(var(--dial-row-bottom, var(--dial-radius)) - 2px));
   position: relative;
   display: flex;
   padding: 2px;
@@ -1221,17 +1217,13 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   top: 2px;
   bottom: 2px;
   background: var(--dial-surface-active);
-  border-radius:
-    var(--dial-pill-top) var(--dial-pill-top)
-    var(--dial-pill-bottom) var(--dial-pill-bottom);
+  border-radius: max(0px, calc(var(--dial-radius) - 2px));
   z-index: 0;
   pointer-events: none;
 }
 
 .dialkit-segmented-button {
-  border-radius:
-    var(--dial-pill-top) var(--dial-pill-top)
-    var(--dial-pill-bottom) var(--dial-pill-bottom);
+  border-radius: max(0px, calc(var(--dial-radius) - 2px));
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
@@ -2699,7 +2691,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-background { position: relative; }
 .dialkit-background[data-resizing] { overflow-y: clip; }
 /* The type row starts the run, and each type's own rows follow it. */
-.dialkit-background > .dialkit-segmented { --dial-row-bottom: var(--dial-row-radius); border-radius: var(--dial-row-top, var(--dial-radius)) var(--dial-row-top, var(--dial-radius)) var(--dial-row-bottom) var(--dial-row-bottom); }
+.dialkit-background > .dialkit-segmented { border-radius: var(--dial-row-top, var(--dial-radius)) var(--dial-row-top, var(--dial-radius)) var(--dial-row-radius) var(--dial-row-radius); }
 .dialkit-background-pane > * { --dial-row-corners: var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-bottom, var(--dial-radius)) var(--dial-row-bottom, var(--dial-radius)); }
 .dialkit-background-pane > .dialkit-background-media-preview { --dial-row-corners: var(--dial-row-radius); }
 .dialkit-background-media-actions > :first-child { --dial-row-corners: var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-bottom, var(--dial-radius)); }
