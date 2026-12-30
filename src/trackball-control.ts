@@ -1,5 +1,6 @@
 import { mountFields, type FieldsProps } from './fields-control';
 import { setHint } from './hints';
+import { blockLocked } from './lock';
 import type { ControlMeta, DialValue } from './store/DialStore';
 import { BALL_CIRCLES, ballDrag, circlePaths, fitAngle, projectToBall, ringArc, ringDrag, rollDirection, snapAngle, wrapDegrees, type TrackballPose, type TrackballRange, type TrackballTurns } from './trackball';
 
@@ -14,6 +15,8 @@ export type TrackballProps = FieldsProps & {
 
 type Axis = keyof TrackballPose;
 const AXES: readonly Axis[] = ['turn', 'tilt', 'roll'];
+/** The angles each part of the drawing moves. */
+const PART_AXES = { ball: ['turn', 'tilt'], ring: ['roll'] } as const;
 
 /** The drawing's own units: the square is 100 wide, with 0 in the middle. */
 const BALL_RADIUS = 26;
@@ -111,6 +114,12 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
 
   const control = (axis: Axis): ControlMeta | undefined =>
     props.controls.filter(child => child.type === 'slider')[AXES.indexOf(axis)];
+  const isLocked = (axis: Axis) => {
+    const meta = control(axis);
+    return meta !== undefined && props.locks?.paths.includes(meta.path) === true;
+  };
+  /** Ends the guard on a part whose angles are all locked. */
+  const unblock: { ball?: () => void; ring?: () => void } = {};
   const rangeOf = ({ min = -180, max = 180, step = 1 }: ControlMeta): TrackballRange => ({ min, max, step });
 
   function read(source: Record<string, DialValue>): TrackballPose {
@@ -136,7 +145,7 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     const updates: Record<string, DialValue> = {};
     for (const axis of AXES) {
       const meta = control(axis);
-      if (!meta || pose[axis] === current[axis]) continue;
+      if (!meta || isLocked(axis) || pose[axis] === current[axis]) continue;
       reached[axis] = snapAngle(pose[axis], rangeOf(meta));
       if (reached[axis] !== current[axis]) updates[meta.path] = reached[axis];
     }
@@ -185,6 +194,14 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
       ring.setAttribute('aria-valuenow', String(pose.roll));
     }
     setHint(surface, props.hint);
+    for (const part of ['ball', 'ring'] as const) {
+      if (PART_AXES[part].every(isLocked)) {
+        unblock[part] ??= blockLocked(parts[part], () => fields.shake(PART_AXES[part].map(axis => control(axis)!.path)));
+      } else {
+        unblock[part]?.();
+        unblock[part] = undefined;
+      }
+    }
   }
 
   function endDrag() {
@@ -246,8 +263,8 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
       }
       const radius = box.width * BALL_RADIUS / 100;
       const { turn, tilt } = ballDrag(dx / radius, dy / radius, drag.pose, props.turns);
-      drag.pose.turn += turn;
-      drag.pose.tilt += tilt;
+      if (!isLocked('turn')) drag.pose.turn += turn;
+      if (!isLocked('tilt')) drag.pose.tilt += tilt;
     } else {
       const middle = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       const fromMiddle = ({ x, y }: { x: number; y: number }) => ({ x: x - middle.x, y: y - middle.y });
@@ -318,6 +335,8 @@ export function mountTrackball(host: HTMLElement, initial: TrackballProps) {
     },
     destroy() {
       endDrag();
+      unblock.ball?.();
+      unblock.ring?.();
       fields.destroy();
       setHint(surface, undefined);
       root.remove();

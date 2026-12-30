@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { DialStore, type ControlMeta, type TransitionConfig } from '../store/DialStore';
 import { useControlValue, useFolderChanged } from '../hooks/usePanelValues';
-import { ControlRenderer, loneTransition } from './ControlRenderer';
+import { ControlRenderer, LOCK_IN_HEADER, lockTarget, loneTransition } from './ControlRenderer';
+import { rollOf, type Dice } from '../randomize';
 import { Folder } from './Folder';
 import { TransitionControl } from './TransitionControl';
 import { TransitionCopyMenu } from './TransitionCopy';
@@ -28,6 +29,10 @@ export interface SectionProps {
    */
   onReset?: () => void;
   changed?: boolean;
+  /** Shows the dice in the header and in the rows' folders. A click gives their controls random values. See `Dice`. */
+  dice?: Dice;
+  /** Shows a lock beside each control's label. A locked control keeps its value through edits, resets and the dice. */
+  locks?: boolean;
   /** Buttons beside the title. */
   actions?: ReactNode;
   /** Slide rows in and out as they come and go. */
@@ -56,6 +61,8 @@ export function Section({
   onOpenChange,
   onReset,
   changed,
+  dice = false,
+  locks = false,
   actions,
   animateControls = false,
   openFolder,
@@ -66,6 +73,8 @@ export function Section({
   const lone = only ? rows[0] : undefined;
   // Only a lone transition reads the store here: its copy menu and its reset.
   const loneValue = useControlValue(lone?.panelId, lone?.control.path) as TransitionConfig | undefined;
+  // A row that draws a folder of its own can stand here without its header, so the section's header has its lock.
+  const lockRow = lone ?? (rows.length === 1 && LOCK_IN_HEADER.includes(rows[0].control.type) ? rows[0] : undefined);
   const loneChanged = useFolderChanged(lone?.panelId, onReset ? undefined : lone?.control.path);
 
   // Each run of rows from one panel keeps its key while its rows come and go.
@@ -115,11 +124,13 @@ export function Section({
       open={open}
       onOpenChange={onOpenChange}
       {...reset}
+      onRandomize={rollOf(dice, title, rows)}
+      lock={locks && lockRow ? { ...lockTarget(lockRow.panelId, lockRow.control), label: title } : undefined}
       actions={actions || copyMenu ? <>{actions}{copyMenu}</> : undefined}
     >
       {loneControl && (animateControls ? <div className="dialkit-control-wrapper">{loneControl}</div> : loneControl)}
       {runs.map((run) => (
-        <ControlRenderer key={run.key} panelId={run.panelId} controls={run.controls} animateControls={animateControls} openFolder={openFolder} onOpenFolderChange={onOpenFolderChange} />
+        <ControlRenderer key={run.key} panelId={run.panelId} controls={run.controls} dice={dice} locks={locks} animateControls={animateControls} openFolder={openFolder} onOpenFolderChange={onOpenFolderChange} />
       ))}
       {children}
     </Folder>

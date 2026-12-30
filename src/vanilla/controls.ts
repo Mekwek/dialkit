@@ -5,6 +5,7 @@ import { createPanelSectionTransition, observePanelHeader, observeScrollFades } 
 import { ICON_CLOSE, ICON_CHEVRON, ICON_PANEL, ICON_RESET } from '../icons';
 import { HINTS, setHint } from '../hints';
 import type { ShortcutConfig } from '../store/DialStore';
+import { createSliderStart } from '../slider-start';
 import { animateSpring } from '../animation';
 import { element, icon, svg, type Mounted } from './dom';
 export interface FolderProps {
@@ -325,9 +326,12 @@ export interface SliderProps {
   hint?: string;
   /** A press moves the value to the pressed point at once, on the step's grid, instead of snapping it there on release. */
   seekOnPress?: boolean;
+  /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+  resetTo?: () => number | undefined;
 }
 export function mountSlider(host: HTMLElement, initial: SliderProps): Mounted<SliderProps> {
   let props = initial;
+  const start = createSliderStart(initial.value);
   const wrapper = element('div', 'dialkit-slider-wrapper');
   const track = element('div', 'dialkit-slider');
   track.tabIndex = 0;
@@ -406,6 +410,8 @@ export function mountSlider(host: HTMLElement, initial: SliderProps): Mounted<Sl
     }
   }
   const commit = (value: number) => {
+    start.edit(value);
+    start.show(value);
     props = { ...props, value };
     render();
     props.onChange(value);
@@ -506,6 +512,14 @@ export function mountSlider(host: HTMLElement, initial: SliderProps): Mounted<Sl
     }
     endDrag();
   });
+  track.addEventListener('dblclick', () => {
+    if (editing)
+      return;
+    const { min, max } = range();
+    const from = props.value;
+    commit(Math.max(min, Math.min(max, props.resetTo?.() ?? start.value())));
+    springFrom(from);
+  });
   track.addEventListener('pointercancel', endDrag);
   track.addEventListener('lostpointercapture', endDrag);
   track.addEventListener('mouseenter', () => {
@@ -552,6 +566,7 @@ export function mountSlider(host: HTMLElement, initial: SliderProps): Mounted<Sl
     update(next) {
       const from = props.value;
       const isReset = (next.resetCount ?? 0) !== (props.resetCount ?? 0);
+      start.show(next.value);
       props = next;
       render();
       if (isReset && from !== props.value && !drag)

@@ -55,6 +55,118 @@ function roundValue(value, step, min, max) {
 
 // src/fields-control.ts
 import { setHint } from "./hints.js";
+
+// src/lock.ts
+import { HINTS } from "./hints.js";
+var LABELS = [
+  ".dialkit-slider-label",
+  ".dialkit-labeled-control-label",
+  ".dialkit-color-label",
+  ".dialkit-text-label",
+  ".dialkit-select-label",
+  ".dialkit-image-label",
+  ".dialkit-anchor-label",
+  ".dialkit-pad-label",
+  ".dialkit-fields-label",
+  ".dialkit-folder-title",
+  ".dialkit-pad-field > span",
+  ".dialkit-fields-field > span"
+].join(",");
+var LOCK = ".dialkit-lock";
+var EVENTS = ["pointerdown", "mousedown", "click", "dblclick", "keydown", "beforeinput", "paste", "drop"];
+var PASSING_KEYS = ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"];
+var SHACKLE = "M5.375 7.625V5.25C5.375 3.65 6.4 2.625 8 2.625S10.625 3.65 10.625 5.25V7.625";
+var BODY = "M6.125 7.625H9.875C12.313 7.625 12.875 8.187 12.875 10.625V10.875C12.875 13.313 12.313 13.875 9.875 13.875H6.125C3.687 13.875 3.125 13.313 3.125 10.875V10.625C3.125 8.187 3.687 7.625 6.125 7.625Z";
+function trackLabelEnd(host, lock) {
+  const measure = () => {
+    const label = [...host.querySelectorAll(LABELS)].find((node) => node.offsetWidth > 0);
+    lock.hidden = !label;
+    if (!label) return;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const box = host.getBoundingClientRect();
+    const text = range.getBoundingClientRect();
+    const scale = host.offsetWidth && box.width ? box.width / host.offsetWidth : 1;
+    const end = Math.min(text.right, label.getBoundingClientRect().right);
+    lock.style.setProperty("--dial-lock-left", `${(end - box.left) / scale}px`);
+    lock.style.setProperty("--dial-lock-top", `${(text.top + text.height / 2 - box.top) / scale}px`);
+  };
+  const observer = new ResizeObserver(measure);
+  observer.observe(host);
+  host.addEventListener("pointerenter", measure);
+  host.addEventListener("focusin", measure);
+  measure();
+  return () => {
+    observer.disconnect();
+    host.removeEventListener("pointerenter", measure);
+    host.removeEventListener("focusin", measure);
+  };
+}
+function shakeLock(lock) {
+  const svg = lock.querySelector("svg");
+  if (typeof svg?.animate !== "function") return;
+  svg.getAnimations().forEach((animation) => animation.cancel());
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  svg.animate(
+    reduced ? { opacity: [1, 0.4, 1] } : { transform: ["none", "translateX(-2px) rotate(-10deg)", "translateX(2px) rotate(9deg)", "translateX(-1px) rotate(-6deg)", "translateX(1px) rotate(3deg)", "none"] },
+    { duration: 275, easing: "ease-out" }
+  );
+}
+function blockLocked(content, onTry) {
+  const block = (event) => {
+    if (event.target instanceof Element && event.target.closest(LOCK)) return;
+    if (event instanceof KeyboardEvent && PASSING_KEYS.includes(event.key)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "pointerdown" || event instanceof KeyboardEvent && !event.repeat) onTry();
+  };
+  for (const name of EVENTS) content.addEventListener(name, block, true);
+  content.setAttribute("data-control-locked", "true");
+  return () => {
+    for (const name of EVENTS) content.removeEventListener(name, block, true);
+    content.removeAttribute("data-control-locked");
+  };
+}
+function mountLock(host, initial, content = host) {
+  let props = initial;
+  let unblock;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "dialkit-lock";
+  button.dataset.hint = HINTS.lock;
+  button.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    props.onToggle(!props.locked);
+  });
+  host.append(button);
+  const untrack = trackLabelEnd(host, button);
+  function render() {
+    button.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
+    button.setAttribute("aria-pressed", String(props.locked));
+    if (props.locked && content) {
+      unblock ?? (unblock = blockLocked(content, () => shakeLock(button)));
+    } else {
+      unblock?.();
+      unblock = void 0;
+    }
+  }
+  render();
+  return {
+    button,
+    update(next) {
+      props = next;
+      render();
+    },
+    destroy() {
+      unblock?.();
+      untrack();
+      button.remove();
+    }
+  };
+}
+
+// src/fields-control.ts
 function scaleFields(ranges, values, index, next) {
   const base = values.map((value, i) => Math.max(ranges[i].min, Math.min(ranges[i].max, value)));
   const from = base[index];
@@ -316,11 +428,25 @@ function mountFields(host, initial, captioned = true) {
     signature = next;
     endScrub();
     fieldLock.reset();
-    fields.forEach(({ field }) => {
+    fields.forEach(({ field, lock: own }) => {
+      own?.destroy();
       setHint(field, void 0);
       field.remove();
     });
     fields = axes().map((_, index) => createField(index));
+  }
+  function renderLock(index, { path, label: name }) {
+    const state = fields[index];
+    const { locks } = props;
+    state.field.classList.toggle("dialkit-lock-row", locks !== void 0);
+    if (!locks) {
+      state.lock?.destroy();
+      state.lock = void 0;
+      return;
+    }
+    const next = { label: name, locked: locks.paths.includes(path), onToggle: (on) => locks.onToggle(path, on) };
+    if (state.lock) state.lock.update(next);
+    else state.lock = mountLock(state.field, next);
   }
   function render() {
     root.setAttribute("aria-label", props.label);
@@ -353,11 +479,19 @@ function mountFields(host, initial, captioned = true) {
         input.value = input.defaultValue = text;
         if (document.activeElement === input) input.select();
       }
+      renderLock(index, control);
     });
   }
   build();
   render();
   return {
+    /** Shakes the locks of the numbers at `paths`, after an edit they stopped. */
+    shake(paths) {
+      axes().forEach(({ path }, index) => {
+        const own = fields[index].lock;
+        if (own && paths.includes(path)) shakeLock(own.button);
+      });
+    },
     update(next) {
       props = next;
       values = next.values;
@@ -370,7 +504,10 @@ function mountFields(host, initial, captioned = true) {
     },
     destroy() {
       endScrub();
-      fields.forEach(({ field }) => setHint(field, void 0));
+      fields.forEach(({ field, lock: own }) => {
+        own?.destroy();
+        setHint(field, void 0);
+      });
       setHint(root, void 0);
       root.remove();
     }

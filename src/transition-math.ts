@@ -59,6 +59,37 @@ export function springProgress(t: number, { stiffness, damping, mass }: SpringPa
   return 1 + (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r1 - r2);
 }
 
+/** The spring drawing, in its own units. */
+const SPRING_GRAPH = { width: 256, height: 140, inset: 9, seconds: 2, steps: 100 };
+
+/** The parts of the spring drawing that never change: its box, with empty
+ *  space at each end of the curve, and 21 marks along the bottom edge, one
+ *  every 0.1s, with a longer one every half second. */
+export const SPRING_GRAPH_BOX = {
+  width: SPRING_GRAPH.width,
+  viewBox: `-${SPRING_GRAPH.inset} 0 ${SPRING_GRAPH.width + 2 * SPRING_GRAPH.inset} ${SPRING_GRAPH.height}`,
+  ticks: Array.from({ length: 21 }, (_, i) =>
+    `M${(SPRING_GRAPH.width * i) / 20} ${SPRING_GRAPH.height - 8}v-${i % 5 ? 5 : 11}`).join(' '),
+};
+
+/** The spring's first two seconds as a path, and the height it ends at. The
+ *  curve is the one timeline scrubbing plays, and its own extremes fill the
+ *  middle 60% of the drawing. */
+export function springGraph(spring: SpringConfig, isSimpleMode: boolean): { path: string; end: number } {
+  const { width, height, seconds, steps } = SPRING_GRAPH;
+  const params = springParams(isSimpleMode
+    ? { type: 'spring', visualDuration: spring.visualDuration ?? 0.3, bounce: spring.bounce ?? 0.2 }
+    : { type: 'spring', stiffness: spring.stiffness ?? 400, damping: spring.damping ?? 17, mass: spring.mass ?? 1 });
+  const values = Array.from({ length: steps + 1 }, (_, i) => springProgress((i / steps) * seconds, params));
+  const min = Math.min(...values);
+  const range = Math.max(...values) - min || 1;
+  const y = (value: number) => height * (0.8 - ((value - min) / range) * 0.6);
+  return {
+    path: values.map((value, i) => `${i ? 'L' : 'M'} ${(i / steps) * width} ${y(value)}`).join(' '),
+    end: y(values[steps]),
+  };
+}
+
 /** Estimated time for a spring to visually settle (within 0.5% of target). */
 export function springSettleDuration(params: SpringParams): number {
   const w0 = Math.sqrt(params.stiffness / params.mass);

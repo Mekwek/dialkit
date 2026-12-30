@@ -5,6 +5,7 @@
   import { Spring } from 'svelte/motion';
   import type { ShortcutConfig } from 'dialkit/store';
   import { decimalsForStep, isWordUnit, roundValue, snapToDecile, formatSliderShortcut } from '../../shortcut-utils';
+  import { createSliderStart } from '../../slider-start';
   import { createHints } from '../hints.svelte.js';
 
   let {
@@ -19,6 +20,7 @@
     shortcutActive = false,
     resetCount = 0,
     hint,
+    resetTo,
   } = $props<{
     label: string;
     value: number;
@@ -32,8 +34,17 @@
     /** @internal A value that arrives with a new count springs into place, like a click on the track. */
     resetCount?: number;
     hint?: string;
+    /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+    resetTo?: () => number | undefined;
   }>();
   createHints(() => !!hint);
+
+  const start = createSliderStart(untrack(() => value));
+  $effect.pre(() => start.show(value));
+  const change = (next: number) => {
+    start.edit(next);
+    onChange(next);
+  };
 
   const CLICK_THRESHOLD = 3;
   const DEAD_ZONE = 32;
@@ -221,7 +232,7 @@
 
       const newValue = positionToValue(e.clientX);
       fillPercent.set(percentFromValue(newValue), { instant: true });
-      onChange(roundValue(newValue, step, min, max));
+      change(roundValue(newValue, step, min, max));
     }
   };
 
@@ -236,7 +247,7 @@
         : snapToDecile(rawValue, min, max);
 
       fillPercent.set(percentFromValue(snappedValue));
-      onChange(roundValue(snappedValue, step, min, max));
+      change(roundValue(snappedValue, step, min, max));
     }
 
     if (rubberStretchPx.current !== 0) {
@@ -246,6 +257,13 @@
     isInteracting = false;
     isDragging = false;
     pointerDownPos = null;
+  };
+
+  const handleDoubleClick = () => {
+    if (showInput) return;
+    const next = Math.max(min, Math.min(max, resetTo?.() ?? start.value()));
+    fillPercent.set(percentFromValue(next));
+    change(next);
   };
 
   const handlePointerCancel = () => {
@@ -262,7 +280,7 @@
     const parsed = Number.parseFloat(inputValue);
     if (!Number.isNaN(parsed)) {
       const clamped = Math.max(min, Math.min(max, parsed));
-      onChange(roundValue(clamped, step, min, max));
+      change(roundValue(clamped, step, min, max));
     }
 
     showInput = false;
@@ -298,7 +316,7 @@
     aria-valuenow={value}
     aria-valuetext={`${displayValue}${unit ? ` ${unit}` : ''}`}
     onkeydown={(event) => handleSliderKey(event, value, min, max, step, (next) => {
-      fillPercent.set(percentFromValue(next), { instant: true }); onChange(next);
+      fillPercent.set(percentFromValue(next), { instant: true }); change(next);
     }, () => {
       editingEnded = false;
       inputValue = value.toFixed(decimalsForStep(step, min, max)); showInput = true;
@@ -308,6 +326,7 @@
     onpointermove={handlePointerMove}
     onpointerup={handlePointerUp}
     onpointercancel={handlePointerCancel}
+    ondblclick={handleDoubleClick}
     onmouseenter={() => (isHovered = true)}
     onmouseleave={() => (isHovered = false)}
   >

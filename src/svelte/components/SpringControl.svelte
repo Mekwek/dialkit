@@ -2,6 +2,7 @@
   import { DialStore } from 'dialkit/store';
   import type { SpringConfig } from 'dialkit/store';
   import { HINTS } from '../../hints';
+  import { startNumber } from '../../slider-start';
   import Folder from './Folder.svelte';
   import Slider from './Slider.svelte';
   import SegmentedControl from './SegmentedControl.svelte';
@@ -56,6 +57,8 @@
     }
   };
 
+  const startOf = (key: keyof SpringConfig) => startNumber(panelId, path, key);
+
   const handleUpdate = (key: keyof SpringConfig, value: number) => {
     if (isSimpleMode) {
       const { stiffness, damping, mass, ...rest } = spring;
@@ -68,7 +71,7 @@
 </script>
 
 <Folder title={label} defaultOpen={true} {hint} {onReset} {changed}>
-  <div style="display: flex; flex-direction: column; gap: 6px;">
+  <div class="dialkit-transition-fields">
     <div class="dialkit-labeled-control dialkit-transition-type">
       <span class="dialkit-labeled-control-label">Type</span>
       <SegmentedControl
@@ -93,6 +96,7 @@
         step={0.05}
         unit="s"
         hint={HINTS.springDuration}
+        resetTo={() => startOf('visualDuration')}
       />
       <Slider
         label="Bounce"
@@ -102,6 +106,7 @@
         max={1}
         step={0.05}
         hint={HINTS.bounce}
+        resetTo={() => startOf('bounce')}
       />
     {:else}
       <Slider
@@ -112,6 +117,7 @@
         max={1000}
         step={10}
         hint={HINTS.stiffness}
+        resetTo={() => startOf('stiffness')}
       />
       <Slider
         label="Damping"
@@ -121,6 +127,7 @@
         max={100}
         step={1}
         hint={HINTS.damping}
+        resetTo={() => startOf('damping')}
       />
       <Slider
         label="Mass"
@@ -130,6 +137,7 @@
         max={10}
         step={0.1}
         hint={HINTS.mass}
+        resetTo={() => startOf('mass')}
       />
     {/if}
   </div>

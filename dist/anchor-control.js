@@ -39,40 +39,14 @@ function anchorValueFromKey(value, key) {
 
 // src/anchor-control.ts
 import { setHint } from "./hints.js";
-
-// src/transition-math.ts
-import { isEasingConfigValue, isSpringConfigValue } from "dialkit/store";
-function isPhysicsSpring(transition) {
-  return transition.type === "spring" && (transition.stiffness !== void 0 || transition.damping !== void 0 || transition.mass !== void 0);
-}
-function springParams(spring) {
-  if (isPhysicsSpring(spring)) {
-    return { stiffness: spring.stiffness ?? 200, damping: spring.damping ?? 25, mass: spring.mass ?? 1 };
-  }
-  const visualDuration = Math.max(0.05, spring.visualDuration ?? 0.3);
-  const bounce = spring.bounce ?? 0.3;
-  const root = 2 * Math.PI / (visualDuration * 1.2);
-  const stiffness = root * root;
-  const damping = 2 * Math.min(1, Math.max(0.05, 1 - bounce)) * Math.sqrt(stiffness);
-  return { stiffness, damping, mass: 1 };
-}
-
-// src/anchor-control.ts
 function element(tag, className, text) {
   const el = document.createElement(tag);
   el.className = className;
   if (text) el.textContent = text;
   return el;
 }
-var PILL_SPRING = springParams({ type: "spring", visualDuration: 0.3, bounce: 0 });
-var PILL_OMEGA = Math.sqrt(PILL_SPRING.stiffness / PILL_SPRING.mass);
-var PILL_DURATION = 0.55;
-function slideAxis(from, velocity, to, t) {
-  const offset = from - to;
-  const b = velocity + PILL_OMEGA * offset;
-  const decay = Math.exp(-PILL_OMEGA * t);
-  return [to + (offset + b * t) * decay, (velocity - PILL_OMEGA * b * t) * decay];
-}
+var sameCell = (a, b) => a.x === b?.x && a.y === b.y;
+var nearest = (options, ratio) => options[Math.min(options.length - 1, Math.max(0, Math.floor(ratio * options.length)))];
 var MIDDLE = { x: "center", y: "center" };
 function anchorKeyPick(value, key) {
   if (value) return anchorValueFromKey(value, key);
@@ -82,13 +56,12 @@ function anchorKeyPick(value, key) {
 function mountAnchorControl(host, initial) {
   let props = initial;
   let value = normalizeAnchorValue(props.value);
-  let at;
-  let slide;
-  const grid = element("div", "dialkit-anchor");
+  let drag;
+  const row = element("div", "dialkit-anchor");
+  const name = element("span", "dialkit-anchor-label");
+  const grid = element("div", "dialkit-anchor-grid");
   grid.setAttribute("role", "radiogroup");
-  const pill = element("span", "dialkit-anchor-pill");
-  pill.setAttribute("aria-hidden", "true");
-  grid.append(pill);
+  row.append(name, grid);
   const cells = ANCHOR_ROWS.flatMap((y) => ANCHOR_COLUMNS.map((x) => {
     const cell = element("button", "dialkit-anchor-cell");
     const option = { x, y };
@@ -96,58 +69,70 @@ function mountAnchorControl(host, initial) {
     cell.setAttribute("role", "radio");
     cell.setAttribute("aria-label", anchorLabel(option));
     cell.append(element("span", "dialkit-anchor-dot"));
-    cell.addEventListener("click", () => commit(option));
+    cell.addEventListener("click", (event) => {
+      if (event.detail === 0) commit(option);
+    });
     grid.append(cell);
     return { cell, option };
   }));
-  host.append(grid);
-  function move(to) {
-    const from = at;
-    at = to;
-    pill.style.translate = `${to[0] * 100}% ${to[1] * 100}%`;
-    if (!from || from[0] === to[0] && from[1] === to[1]) return;
-    if (typeof pill.animate !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let start = from;
-    let velocity = [0, 0];
-    if (slide?.animation.playState === "running") {
-      const t = Number(slide.animation.currentTime ?? 0) / 1e3;
-      const { from: prev, velocity: v, to: target } = slide;
-      const [x, vx] = slideAxis(prev[0], v[0], target[0], t);
-      const [y, vy] = slideAxis(prev[1], v[1], target[1], t);
-      start = [x, y];
-      velocity = [vx, vy];
-    }
-    slide?.animation.cancel();
-    const count = Math.ceil(PILL_DURATION * 60);
-    const frames = Array.from({ length: count + 1 }, (_, index) => {
-      const t = index / count * PILL_DURATION;
-      const x = index === count ? to[0] : slideAxis(start[0], velocity[0], to[0], t)[0];
-      const y = index === count ? to[1] : slideAxis(start[1], velocity[1], to[1], t)[0];
-      return { translate: `${x * 100}% ${y * 100}%` };
-    });
-    slide = { from: start, velocity, to, animation: pill.animate(frames, { duration: PILL_DURATION * 1e3, easing: "linear" }) };
-  }
+  host.append(row);
   function render() {
-    setHint(grid, props.hint);
+    setHint(row, props.hint);
+    name.textContent = props.label;
     grid.setAttribute("aria-label", props.label);
-    grid.toggleAttribute("data-empty", !value);
-    if (value) move([ANCHOR_COLUMNS.indexOf(value.x), ANCHOR_ROWS.indexOf(value.y)]);
-    else {
-      slide?.animation.cancel();
-      at = void 0;
-    }
     const stop = value ?? MIDDLE;
     for (const { cell, option } of cells) {
-      const checked = !!value && option.x === value.x && option.y === value.y;
-      cell.setAttribute("aria-checked", String(checked));
-      cell.tabIndex = option.x === stop.x && option.y === stop.y ? 0 : -1;
+      cell.setAttribute("aria-checked", String(sameCell(option, value)));
+      cell.tabIndex = sameCell(option, stop) ? 0 : -1;
     }
   }
   function commit(next) {
-    if (value && next.x === value.x && next.y === value.y) return;
+    if (sameCell(next, value)) return;
     value = next;
     render();
     props.onChange({ ...value });
+  }
+  const focusPick = () => cells.find(({ option }) => sameCell(option, value))?.cell.focus({ preventScroll: true });
+  function pickAt(event) {
+    const rect = grid.getBoundingClientRect();
+    commit({
+      x: nearest(ANCHOR_COLUMNS, (event.clientX - rect.left) / rect.width),
+      y: nearest(ANCHOR_ROWS, (event.clientY - rect.top) / rect.height)
+    });
+  }
+  function cancelDrag(event) {
+    if (event.key !== "Escape" || !drag) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { from } = drag;
+    endDrag();
+    if (from) commit(from);
+  }
+  function endDrag() {
+    if (!drag) return;
+    const { pointerId } = drag;
+    drag = void 0;
+    window.removeEventListener("keydown", cancelDrag, true);
+    if (grid.hasPointerCapture(pointerId)) grid.releasePointerCapture(pointerId);
+  }
+  grid.addEventListener("pointerdown", (event) => {
+    if (drag || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    drag = { pointerId: event.pointerId, from: value };
+    grid.setPointerCapture(event.pointerId);
+    window.addEventListener("keydown", cancelDrag, true);
+    pickAt(event);
+    focusPick();
+  });
+  grid.addEventListener("pointermove", (event) => {
+    if (event.pointerId === drag?.pointerId) pickAt(event);
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    grid.addEventListener(type, (event) => {
+      if (event.pointerId !== drag?.pointerId) return;
+      endDrag();
+      focusPick();
+    });
   }
   grid.addEventListener("keydown", (event) => {
     if (event.altKey || event.metaKey || event.ctrlKey) return;
@@ -156,7 +141,7 @@ function mountAnchorControl(host, initial) {
     event.preventDefault();
     event.stopPropagation();
     commit(next);
-    cells.find(({ option }) => option.x === next.x && option.y === next.y)?.cell.focus({ preventScroll: true });
+    focusPick();
   });
   render();
   return {
@@ -166,9 +151,9 @@ function mountAnchorControl(host, initial) {
       render();
     },
     destroy() {
-      slide?.animation.cancel();
-      setHint(grid, void 0);
-      grid.remove();
+      endDrag();
+      setHint(row, void 0);
+      row.remove();
     }
   };
 }

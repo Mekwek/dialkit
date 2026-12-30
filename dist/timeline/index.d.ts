@@ -543,6 +543,8 @@ type TimelineClipBase = {
      * over its control. `duration` replaces the curve's own Duration hint.
      */
     hints?: Record<string, string>;
+    /** Names for the clip's editor controls, by the same keys, in place of the key's own words. */
+    labels?: Record<string, string>;
     /** The clip bar's own hint, shown while the hint key (H) is held over it. */
     hint?: string;
     /**

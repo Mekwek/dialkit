@@ -11,6 +11,7 @@ import type { AnchorValue } from '../anchor';
 import { mountPictureListControl } from '../picture-list-control';
 import { pictureAction, type PicturesValue } from '../pictures';
 import { setHint } from '../hints';
+import { startNumber } from '../slider-start';
 import { mountFolder, mountSlider, mountTextControl, mountToggle } from './controls';
 import { mountSelectControl } from './menus';
 import { mountSpringControl, mountTransitionControl, type TransitionControlProps } from './transitions';
@@ -91,7 +92,7 @@ export function mountControlRenderer(host: HTMLElement, initial: ControlRenderer
         return folder.body;
       }
       case 'slider':
-        mount(mountSlider, () => ({ label: control.label, hint: control.hint, value: value() as number, min: control.min, max: control.max, step: control.step, unit: control.unit, resetCount, onChange: change, ...shortcut() }));
+        mount(mountSlider, () => ({ label: control.label, hint: control.hint, value: value() as number, min: control.min, max: control.max, step: control.step, unit: control.unit, resetCount, resetTo: () => startNumber(props.panelId, control.path), onChange: change, ...shortcut() }));
         break;
       case 'toggle':
         mount(mountToggle, () => ({ label: control.label, hint: control.hint, checked: value() as boolean, onChange: change, ...shortcut() }));

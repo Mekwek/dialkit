@@ -14,8 +14,10 @@ type AnchorControlProps = {
  */
 declare function anchorKeyPick(value: AnchorValue | null, key: string): AnchorValue | undefined;
 /**
- * A 3 × 3 radio grid: one pick sets both axes, and the highlight slides to
- * it. With no cell picked, nothing is highlighted.
+ * One row: the name, then a 3 × 3 radio grid of dots. One pick sets both
+ * axes. A press picks the nearest dot, a drag moves the pick from dot to dot,
+ * and Escape during a drag gives the first pick back. With no cell picked,
+ * every dot is small.
  */
 declare function mountAnchorControl(host: HTMLElement, initial: AnchorControlProps): {
     update(next: AnchorControlProps): void;

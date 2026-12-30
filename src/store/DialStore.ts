@@ -824,6 +824,12 @@ function sameValue(a: unknown, b: unknown): boolean {
     keys.every((key) => sameValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 
+/** Whether a stored value has everything `part` names. */
+function holdsValue(value: unknown, part: unknown): boolean {
+  if (!isRecord(value) || !isRecord(part)) return sameValue(value, part);
+  return Object.keys(part).every((key) => sameValue(value[key], part[key]));
+}
+
 function hasType(value: unknown, type: string): boolean {
   return typeof value === 'object' && value !== null && 'type' in value && (value as { type: string }).type === type;
 }
@@ -943,6 +949,9 @@ class DialStoreClass {
    *  unmounts when its parent closes, so its state lives here. */
   private folderOpenStates = new Map<string, Map<string, boolean>>();
   private panels: Map<string, PanelConfig> = new Map();
+  private lockedPaths = new Map<string, Set<string>>();
+  /** Per panel, what a double click puts back at each path a person edited. See getStartValue. */
+  private startValues = new Map<string, Record<string, DialValue>>();
   private controlsByPanel = new WeakMap<PanelConfig, Map<string, ControlMeta>>();
   private resetKeysByPanel = new WeakMap<PanelConfig, Map<string, string[]>>();
   // Full control trees of panels with visibility rules; `panel.controls` holds the visible part.
@@ -1121,6 +1130,7 @@ class DialStoreClass {
     }
 
     this.baseValues.set(id, nextBaseValues);
+    this.dropOldStarts(id, defaultValues, nextValues);
     this.defaultValues.set(id, { ...defaultValues });
     this.presets.set(id, this.reconcilePresets(this.presets.get(id) ?? [], defaultValues, controlsByPath));
 
@@ -1146,6 +1156,8 @@ class DialStoreClass {
     if (this.resetListeners.get(id)?.size === 0) this.resetListeners.delete(id);
 
     if (!this.retainedPanels.has(id)) {
+      this.lockedPaths.delete(id);
+      this.startValues.delete(id);
       this.panelOpenStates.delete(id);
       this.folderOpenStates.delete(id);
       this.snapshots.delete(id);
@@ -1223,7 +1235,8 @@ class DialStoreClass {
    * Writes values into a panel. A user write (`{ source: 'user' }`, what
    * every DialKit control passes) is also saved into the active preset, or
    * the base values, persisted, and heard by `subscribeUserChanges`. A host
-   * write, the default, only changes the panel and notifies.
+   * write, the default, only changes the panel and notifies. A user write
+   * leaves a locked control as it is (see `setLocked`).
    */
   updateValues(panelId: string, updates: Record<string, DialValue>, options?: WriteOptions): void {
     const panel = this.panels.get(panelId);
@@ -1247,6 +1260,7 @@ class DialStoreClass {
       if (control?.type === 'action') {
         continue;
       }
+      if (user && this.isLocked(panelId, path)) continue;
 
       const next = control?.type === 'pad' ? normalizePadValue(value, control.pad)
         : control?.type === 'anchor' ? normalizeAnchorValue(value, control.anchor)
@@ -1257,6 +1271,7 @@ class DialStoreClass {
         : value;
       if (sameControlValue(panel.values[path], next, control) &&
         (!target || sameControlValue(target[path], next, control))) continue;
+      this.trackStart(panelId, path, user);
       panel.values[path] = next;
       validUpdates[path] = next;
 
@@ -1368,7 +1383,7 @@ class DialStoreClass {
     const keys = panel && this.resetKeysByPanel.get(panel)?.get(path);
     const targets = this.resetTargets(panelId);
     if (!panel || !keys || !targets) return false;
-    return keys.some((key) => key in targets && !sameValue(panel.values[key], targets[key]));
+    return this.differs(panelId, keys, panel.values, targets);
   }
 
   /**
@@ -1389,7 +1404,33 @@ class DialStoreClass {
     const panel = this.panels.get(panelId);
     const targets = this.resetTargets(panelId);
     if (!panel || !targets) return false;
-    return paths.some((path) => path in targets && !sameValue(panel.values[path], targets[path]));
+    return this.differs(panelId, paths, panel.values, targets);
+  }
+
+  /** True when a reset would change one of the paths. A locked one stays. */
+  private differs(panelId: string, paths: string[], values: Record<string, DialValue>, targets: Record<string, DialValue>): boolean {
+    return paths.some((path) => path in targets && !this.isLocked(panelId, path) && !sameValue(values[path], targets[path]));
+  }
+
+  /**
+   * Locks or unlocks controls. A locked control keeps its value through every
+   * edit made in the panel, a reset and the dice. The host's own writes and a
+   * version switch still change it. Locks last while the panel is registered.
+   */
+  setLocked(panelId: string, paths: string[], locked: boolean): void {
+    const set = this.lockedPaths.get(panelId) ?? new Set<string>();
+    for (const path of paths) {
+      if (locked) set.add(path);
+      else set.delete(path);
+    }
+    this.lockedPaths.set(panelId, set);
+    this.notify(panelId);
+  }
+
+  /** Whether the control at `path` is locked. A transition's mode follows its value. */
+  isLocked(panelId: string, path: string): boolean {
+    const locked = this.lockedPaths.get(panelId);
+    return !!locked?.size && locked.has(path.replace(/\.__mode$/, ''));
   }
 
   /**
@@ -1422,6 +1463,42 @@ class DialStoreClass {
   }
 
   /**
+   * The value a double click on a slider puts back: its reset value. A control
+   * with none (see `setResetValues`) goes back to its starting value, the last
+   * one that did not come from a person's edit. An app can pass its saved values
+   * as the config's defaults, so the default of an edited control is the one
+   * from before the edit.
+   */
+  getStartValue(panelId: string, path: string): DialValue | undefined {
+    const host = this.hostResetValues.get(panelId);
+    if (host && path in host) return host[path];
+    const starts = this.startValues.get(panelId);
+    if (starts && path in starts) return starts[path];
+    return (host ? this.panels.get(panelId)?.values : this.defaultValues.get(panelId))?.[path];
+  }
+
+  /** Called before a write: a person's first edit keeps the start, the app's own write makes a new one. */
+  private trackStart(panelId: string, path: string, user: boolean): void {
+    const starts = this.startValues.get(panelId) ?? {};
+    if (!user) delete starts[path];
+    else if (!(path in starts)) {
+      const start = this.getStartValue(panelId, path);
+      if (start !== undefined) starts[path] = start;
+    }
+    this.startValues.set(panelId, starts);
+  }
+
+  /** A default that changes to anything but the value shown is a new one, not a saved edit. It may leave out a field, as a timeline keeps a curve's length apart. */
+  private dropOldStarts(panelId: string, defaults: Record<string, DialValue>, values: Record<string, DialValue>): void {
+    const starts = this.startValues.get(panelId);
+    const previous = this.defaultValues.get(panelId);
+    if (!starts || !previous) return;
+    for (const path of Object.keys(starts)) {
+      if (!sameValue(defaults[path], previous[path]) && !holdsValue(values[path], defaults[path])) delete starts[path];
+    }
+  }
+
+  /**
    * Counts the resets so far. A value that changes right after a new count
    * came from a reset, so a control can animate it; other outside changes,
    * like timeline playback, keep following the value at once.
@@ -1445,7 +1522,7 @@ class DialStoreClass {
     this.lastResetAt = now();
     const updates: Record<string, DialValue> = {};
     for (const path of paths) {
-      if (path in targets) updates[path] = targets[path];
+      if (path in targets && !this.isLocked(panelId, path)) updates[path] = targets[path];
     }
     this.updateValues(panelId, updates, options?.source ? { source: options.source } : undefined);
   }
@@ -1635,6 +1712,7 @@ class DialStoreClass {
     if (!preset) return;
 
     // Apply preset values
+    if (this.activePreset.get(panelId) !== presetId) this.startValues.delete(panelId);
     panel.values = { ...preset.values };
     this.snapshots.set(panelId, { ...panel.values });
     this.updateVisibility(panel);

@@ -283,6 +283,12 @@ function springProgress(t, { stiffness, damping, mass }) {
   const r2 = -zeta * w0 - wd;
   return 1 + (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r1 - r2);
 }
+var SPRING_GRAPH = { width: 256, height: 140, inset: 9, seconds: 2, steps: 100 };
+var SPRING_GRAPH_BOX = {
+  width: SPRING_GRAPH.width,
+  viewBox: `-${SPRING_GRAPH.inset} 0 ${SPRING_GRAPH.width + 2 * SPRING_GRAPH.inset} ${SPRING_GRAPH.height}`,
+  ticks: Array.from({ length: 21 }, (_, i) => `M${SPRING_GRAPH.width * i / 20} ${SPRING_GRAPH.height - 8}v-${i % 5 ? 5 : 11}`).join(" ")
+};
 function springSettleDuration(params) {
   const w0 = Math.sqrt(params.stiffness / params.mass);
   const zeta = params.damping / (2 * Math.sqrt(params.stiffness * params.mass));
@@ -525,6 +531,7 @@ function parseTimelineConfig(config) {
       at: [clipAt, 0, duration, CLIP_VALUE_STEP]
     };
     if (clip.hints) clipDial._hints = { ...clip.hints };
+    if (clip.labels) clipDial._labels = { ...clip.labels };
     if (!hasSteps && !hasProps) {
       clipDial.duration = [total, 0, duration, CLIP_VALUE_STEP];
     }

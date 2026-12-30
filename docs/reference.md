@@ -35,6 +35,8 @@ A unit shows after the value in a dimmer tone. Word units such as `s` or `px` ge
 
 Click or drag to adjust a slider. Focus it and press Enter to type a value, or hover over its number briefly and click. Values are clamped to the range.
 
+Double-click a slider to put back its default. When the app gives the control no reset value (see `DialStore.setResetValues`), the slider goes back to the value it started on: the last one that came from the app, not from a person's edit. `DialStore.getStartValue(panelId, path)` reads that value. A `Slider` you draw yourself takes `resetTo`, a function that returns the value to put back.
+
 ### Text and selects
 
 ```ts
@@ -207,9 +209,7 @@ const config = {
 } satisfies DialConfig;
 ```
 
-An anchor shows nine positions as a 3 × 3 grid. One click sets both axes and returns `{ x, y }`, where `x` is `"left"`, `"center"`, or `"right"` and `y` is `"top"`, `"center"`, or `"bottom"`. Omitted default axes are `"center"`.
-
-The grid has no label row: its label names it for screen readers, and a folder's title names it on screen.
+An anchor is one row with its name and nine dots, a 3 × 3 grid of positions. One click sets both axes, and a drag moves the pick from dot to dot. Its value is `{ x, y }`, where `x` is `"left"`, `"center"`, or `"right"` and `y` is `"top"`, `"center"`, or `"bottom"`. Omitted default axes are `"center"`.
 
 Arrow keys move the selection one cell at a time; Home and End select the top-left and bottom-right cells. Invalid or missing axes fall back to the default.
 
@@ -589,6 +589,11 @@ For sliders, hold the key and scroll, drag horizontally, or move the pointer acc
 ## Custom layouts
 
 Adapters export individual controls, including `Slider`, `Toggle`, `TextControl`, `SelectControl`, `ColorControl`, `ImageControl`, `DialPad`, `AnchorControl`, `BackgroundControl`, `TransitionControl`, `Folder`, and `ButtonGroup`. `BackgroundControl` also takes the `panelId` whose saved gradients it shows, and has no visible title of its own; panels place it in a folder named by its label. `ControlRenderer` renders a control metadata tree; pass `openFolder` and `onOpenFolderChange` (`@open-folder-change` in Vue) to control its top-level folders as an accordion. Keep custom controls inside an element with `class="dialkit-root"` and set `data-theme` to `"system"`, `"light"`, or `"dark"`. Without a `DialRoot` or `DialTimeline` mounted, text fields also show the focus ring when clicked, a clicked folder header keeps the focus, and a slider's number input keeps a fixed width. Hints work here with no extra setup: `ControlRenderer` passes `_hints` to its controls, and each control takes a `hint` prop. Hold H over one to read it while the rest of its root dims.
+
+`Section` draws rows from one or several panels inside one folder. `Section` and `ControlRenderer` take two more options, React only for now:
+
+- `dice` shows a dice in each folder's header while the pointer or the focus is in the folder. A click gives the folder's sliders, toggles, colors, pads, anchors and single selects random values, in one write. Pass a function, `(title, roll) => void`, to run the roll yourself, for example as one step of your undo.
+- `locks` shows a lock beside each control's label. A locked control keeps its value through every edit made in the panel, a reset and the dice. Each number of a `_trackball` folder has a lock of its own. Host writes and a version switch still change a locked value. `DialStore.setLocked(panelId, paths, locked)` and `DialStore.isLocked(panelId, path)` do the same from code.
 
 A host can show a hint without the key, for example once the pointer has rested on an element for a moment: `HintStore.show(text, element)` shows `text` above `element`, which must sit inside a `.dialkit-root`, and `HintStore.hide(element)` hides it. The host picks the delay. Holding the key over another control replaces the hint, and the hint also hides when the pointer leaves the window.
 In vanilla, each control takes a host element and props:

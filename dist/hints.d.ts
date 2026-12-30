@@ -34,6 +34,8 @@ declare const HINTS: {
     readonly panelClose: "Closes the panel.";
     readonly copy: "Copies the panel's values as text, ready to paste into code.";
     readonly sectionReset: "Sets every control in this section back to its default.";
+    readonly lock: "Keeps this value as it is: no edit in the panel, no reset and no dice changes it.";
+    readonly sectionRandomize: "Gives every control in this section a random value.";
     readonly saveVersion: "Saves the current values as a new version, with a picture of the page.";
     readonly version: "Switches to this version. Double-click its name to rename it.";
     readonly deleteVersion: "Deletes this version.";

@@ -23,6 +23,7 @@ import {
   normalizeLoopMode,
   parseClipSegments,
   segmentedMinDuration,
+  wheelZoomFactor,
   segmentWidths,
   singleTrackLanes,
   normalizeTimelineValuesForCopy,
@@ -982,6 +983,27 @@ describe('formatting', () => {
     assert.equal(formatClock(63.25, true), '01:03.3');
     assert.equal(formatClock(5), '00:05');
     assert.equal(formatStepLabel('step2'), 'Step 2');
+  });
+});
+
+describe('wheelZoomFactor', () => {
+  const wheel = { altKey: false, ctrlKey: false, deltaMode: 0, deltaY: -10 };
+
+  it('zooms with Option or a pinch, and leaves a plain scroll alone', () => {
+    assert.equal(wheelZoomFactor(wheel), null);
+    assert.ok(wheelZoomFactor({ ...wheel, altKey: true })! > 1);
+    assert.ok(wheelZoomFactor({ ...wheel, ctrlKey: true, deltaY: 10 })! < 1);
+  });
+
+  it('zooms more for a pinch, whose deltas are small', () => {
+    assert.ok(wheelZoomFactor({ ...wheel, ctrlKey: true })! > wheelZoomFactor({ ...wheel, altKey: true })!);
+  });
+
+  it('counts a line as 16 pixels', () => {
+    assert.equal(
+      wheelZoomFactor({ ...wheel, altKey: true, deltaMode: 1, deltaY: 1 }),
+      wheelZoomFactor({ ...wheel, altKey: true, deltaY: 16 }),
+    );
   });
 });
 

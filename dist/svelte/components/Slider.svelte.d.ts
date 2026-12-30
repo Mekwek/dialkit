@@ -12,6 +12,8 @@ type $$ComponentProps = {
     /** @internal A value that arrives with a new count springs into place, like a click on the track. */
     resetCount?: number;
     hint?: string;
+    /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+    resetTo?: () => number | undefined;
 };
 declare const Slider: import("svelte").Component<$$ComponentProps, {}, "">;
 type Slider = ReturnType<typeof Slider>;

@@ -4,6 +4,7 @@
   import type { ControlMeta, DialValue, SpringConfig, TransitionConfig, DialPadValue, BackgroundValue, AnchorValue, PicturesValue } from 'dialkit/store';
   import { pictureAction } from '../../pictures';
   import { createHints } from '../hints.svelte.js';
+  import { startNumber } from '../../slider-start';
   import Slider from './Slider.svelte';
   import Toggle from './Toggle.svelte';
   import Folder from './Folder.svelte';
@@ -76,6 +77,7 @@
     shortcut={control.shortcut}
     shortcutActive={isShortcutActive}
     {resetCount}
+    resetTo={() => startNumber(panelId, control.path)}
   />
 {:else if control.type === 'toggle'}
   <Toggle

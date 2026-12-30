@@ -1,10 +1,12 @@
 import { SpringConfig, DialStore } from '../store/DialStore';
 import { Folder } from './Folder';
+import type { LockTarget } from './LockRow';
 import { Slider } from './Slider';
 import { SegmentedControl } from './SegmentedControl';
 import { SpringVisualization } from './SpringVisualization';
 import { useCallback, useRef, useSyncExternalStore } from 'react';
 import { HINTS } from '../hints';
+import { startNumber } from '../slider-start';
 
 interface SpringControlProps {
   panelId: string;
@@ -14,11 +16,13 @@ interface SpringControlProps {
   onChange: (spring: SpringConfig) => void;
   /** Shows a reset button in the header. See Folder.onReset. */
   onReset?: () => void;
+  /** See Folder.lock. */
+  lock?: LockTarget;
   changed?: boolean;
   hint?: string;
 }
 
-export function SpringControl({ panelId, path, label, spring, onChange, onReset, changed, hint }: SpringControlProps) {
+export function SpringControl({ panelId, path, label, spring, onChange, onReset, changed, lock, hint }: SpringControlProps) {
   const subscribe = useCallback(
     (callback: () => void) => DialStore.subscribe(panelId, callback),
     [panelId]
@@ -56,6 +60,8 @@ export function SpringControl({ panelId, path, label, spring, onChange, onReset,
     }
   };
 
+  const startOf = (key: keyof SpringConfig) => startNumber(panelId, path, key);
+
   const handleUpdate = (key: keyof SpringConfig, value: number) => {
     // When updating in simple mode, ensure physics props are removed
     if (isSimpleMode) {
@@ -69,8 +75,8 @@ export function SpringControl({ panelId, path, label, spring, onChange, onReset,
   };
 
   return (
-    <Folder title={label} defaultOpen={true} hint={hint} onReset={onReset} changed={changed}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <Folder title={label} defaultOpen={true} hint={hint} onReset={onReset} changed={changed} lock={lock}>
+      <div className="dialkit-transition-fields">
         <div className="dialkit-labeled-control dialkit-transition-type">
           <span className="dialkit-labeled-control-label">Type</span>
           <SegmentedControl
@@ -96,6 +102,7 @@ export function SpringControl({ panelId, path, label, spring, onChange, onReset,
               step={0.05}
               unit="s"
               hint={HINTS.springDuration}
+              resetTo={() => startOf('visualDuration')}
             />
             <Slider
               label="Bounce"
@@ -105,6 +112,7 @@ export function SpringControl({ panelId, path, label, spring, onChange, onReset,
               max={1}
               step={0.05}
               hint={HINTS.bounce}
+              resetTo={() => startOf('bounce')}
             />
           </>
         ) : (
@@ -117,6 +125,7 @@ export function SpringControl({ panelId, path, label, spring, onChange, onReset,
               max={1000}
               step={10}
               hint={HINTS.stiffness}
+              resetTo={() => startOf('stiffness')}
             />
             <Slider
               label="Damping"
@@ -126,6 +135,7 @@ export function SpringControl({ panelId, path, label, spring, onChange, onReset,
               max={100}
               step={1}
               hint={HINTS.damping}
+              resetTo={() => startOf('damping')}
             />
             <Slider
               label="Mass"
@@ -135,6 +145,7 @@ export function SpringControl({ panelId, path, label, spring, onChange, onReset,
               max={10}
               step={0.1}
               hint={HINTS.mass}
+              resetTo={() => startOf('mass')}
             />
           </>
         )}

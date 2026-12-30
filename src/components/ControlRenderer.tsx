@@ -4,6 +4,8 @@ import { DialStore, ControlMeta, DialValue, SpringConfig, TransitionConfig } fro
 import { mergeControls } from '../control-presence';
 import { ShortcutContext } from './ShortcutListener';
 import { Folder } from './Folder';
+import { LockRow, type LockTarget } from './LockRow';
+import { rollOf, type Dice } from '../randomize';
 import { Slider } from './Slider';
 import { Toggle } from './Toggle';
 import { SpringControl } from './SpringControl';
@@ -26,8 +28,9 @@ import type { AnchorValue } from '../anchor';
 import { layerAction, type LayersValue } from '../layers';
 import { pictureAction, type PicturesValue } from '../pictures';
 import { hasActionHints } from '../hints';
+import { startNumber } from '../slider-start';
 import { useHints } from '../hooks/useHints';
-import { useControlValue, useFolderChanged, usePanelValues } from '../hooks/usePanelValues';
+import { useControlValue, useFolderChanged, usePanelValues, useLockedPaths } from '../hooks/usePanelValues';
 import type { BackgroundValue } from '../background';
 
 interface ControlRendererProps {
@@ -56,7 +59,24 @@ interface ControlRendererProps {
   onOpenFolderChange?: (path: string | null) => void;
   /** Slide controls in and out as their visibility rules change. */
   animateControls?: boolean;
+  /** Shows the dice in each folder's header. See `Section`. */
+  dice?: Dice;
+  /** Shows a lock beside each control's label. See `Section`. */
+  locks?: boolean;
 }
+
+export const lockTarget = (panelId: string, control: ControlMeta): LockTarget => ({ panelId, paths: [control.path], label: control.label });
+
+/** A group's lock covers every number in it. */
+const groupLock = (panelId: string, control: ControlMeta): LockTarget => ({
+  panelId,
+  paths: (control.children ?? []).map((child) => child.path),
+  label: control.label,
+});
+
+/** Controls that draw a folder of their own have the lock in its header; actions and lists have none. */
+export const LOCK_IN_HEADER = ['spring', 'transition', 'background'];
+const NO_LOCK = ['action', 'layers', 'pictures'];
 
 // A control fades with its height, and collapsing it also closes the row gap below it.
 // It clips only while sliding, so a settled control's popovers and focus rings are not cut off.
@@ -112,10 +132,12 @@ interface RowProps {
 interface ControlRowProps extends RowProps, Pick<ControlRendererProps, 'transitionDuration' | 'physicsSettleCap'> {
   /** A transition drawn without its own folder header. */
   bare: boolean;
+  /** The lock for the folder a spring, a transition or a background draws. */
+  lock?: LockTarget;
 }
 
 /** One control. It reads its own value, so a write to another row leaves it as it is. */
-function ControlRow({ panelId, control, values, transitionDuration, physicsSettleCap, bare }: ControlRowProps) {
+function ControlRow({ panelId, control, values, transitionDuration, physicsSettleCap, bare, lock }: ControlRowProps) {
   const shortcutCtx = useContext(ShortcutContext);
   const stored = useControlValue(values ? undefined : panelId, control.path);
   const value = values ? values[control.path] : stored;
@@ -135,6 +157,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           min={control.min}
           max={control.max}
           step={control.step}
+          resetTo={() => startNumber(panelId, control.path)}
           unit={control.unit}
           shortcut={control.shortcut}
           shortcutActive={shortcutCtx.activePanelId === panelId && shortcutCtx.activePath === control.path}
@@ -164,6 +187,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           hint={control.hint}
           spring={value as SpringConfig}
           onChange={(v) => DialStore.updateValue(panelId, control.path, v, { source: 'user' })}
+          lock={lock}
           {...reset}
         />
       );
@@ -181,6 +205,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
           durationControl={transitionDuration}
           physicsSettleCap={physicsSettleCap}
           bare={bare}
+          lock={lock}
           {...reset}
         />
       );
@@ -306,7 +331,7 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
 
     case 'background':
       return (
-        <Folder key={control.path} title={control.label} defaultOpen={DialStore.isFolderOpen(panelId, control.path, true)} onOpenChange={(open) => DialStore.rememberFolder(panelId, control.path, open)} hint={control.hint} {...reset}>
+        <Folder key={control.path} title={control.label} defaultOpen={DialStore.isFolderOpen(panelId, control.path, true)} onOpenChange={(open) => DialStore.rememberFolder(panelId, control.path, open)} hint={control.hint} lock={lock} {...reset}>
           <BackgroundControl
             panelId={panelId}
             label={control.label}
@@ -338,10 +363,13 @@ function ControlRow({ panelId, control, values, transitionDuration, physicsSettl
 interface FieldsRowProps extends RowProps {
   /** What draws the numbers: a row of fields, or a trackball. */
   view?: typeof Trackball;
+  /** Gives each number a lock of its own. */
+  locks?: boolean;
 }
 
-function FieldsRow({ panelId, control, values, view: View = Fields }: FieldsRowProps) {
+function FieldsRow({ panelId, control, values, view: View = Fields, locks = false }: FieldsRowProps) {
   const stored = usePanelValues(values ? undefined : panelId);
+  const locked = useLockedPaths(panelId, locks ? (control.children ?? []).map((child) => child.path) : []);
   return (
     <View
       label={control.label}
@@ -352,6 +380,7 @@ function FieldsRow({ panelId, control, values, view: View = Fields }: FieldsRowP
       decimals={control.decimals}
       trim={control.trim}
       turns={control.turns}
+      locks={locks ? { paths: locked, onToggle: (path, on) => DialStore.setLocked(panelId, [path], on) } : undefined}
       onChange={(v) => DialStore.updateValues(panelId, v, { source: 'user' })}
     />
   );
@@ -360,23 +389,28 @@ function FieldsRow({ panelId, control, values, view: View = Fields }: FieldsRowP
 interface ControlFolderProps extends RowProps {
   /** The folder's lone transition, whose reset and copy menu sit in the folder's header. */
   only: ControlMeta | undefined;
+  dice: Dice;
+  locks: boolean;
   open: boolean | undefined;
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
 }
 
 /** A folder control. Its header reads what it shows, so the rows inside do not redraw with it. */
-function ControlFolder({ panelId, control, values, only, open, onOpenChange, children }: ControlFolderProps) {
+function ControlFolder({ panelId, control, values, only, dice, locks, open, onOpenChange, children }: ControlFolderProps) {
   const owner = control.reset || !only ? control : only;
   const changed = useFolderChanged(panelId, owner.reset ? owner.path : undefined);
   const stored = useControlValue(values ? undefined : panelId, only?.path);
   const onlyValue = only && values ? values[only.path] : stored;
+  const rows = [{ panelId, control }];
   return (
     <Folder
       title={control.label}
       defaultOpen={DialStore.isFolderOpen(panelId, control.path, control.defaultOpen ?? true)}
       hint={control.hint ?? only?.hint}
       {...(owner.reset ? { changed, onReset: () => DialStore.resetFolder(panelId, owner.path, { source: 'user' }) } : {})}
+      onRandomize={rollOf(dice, control.label, rows)}
+      lock={locks && only ? { ...lockTarget(panelId, only), label: control.label } : undefined}
       actions={only ? <TransitionCopyMenu panelId={panelId} path={only.path} value={onlyValue as TransitionConfig} /> : undefined}
       open={open}
       onOpenChange={onOpenChange}
@@ -388,7 +422,7 @@ function ControlFolder({ panelId, control, values, only, open, onOpenChange, chi
 
 // Renders a ControlMeta tree with the standard DialKit controls.
 // Shared by the panel and the timeline clip popover.
-export function ControlRenderer({ panelId, controls, values, transitionDuration, physicsSettleCap, openFolder, onOpenFolderChange, animateControls = false }: ControlRendererProps) {
+export function ControlRenderer({ panelId, controls, values, transitionDuration, physicsSettleCap, openFolder, onOpenFolderChange, animateControls = false, dice = false, locks = false }: ControlRendererProps) {
   // Hinted action buttons are the renderer's own rows; each control mounts its own.
   useHints(hasActionHints(controls));
 
@@ -399,7 +433,9 @@ export function ControlRenderer({ panelId, controls, values, transitionDuration,
 
   const renderControl = (control: ControlMeta, topLevel = false, bare = false): ReactNode => {
     if (control.type !== 'folder') {
-      return (
+      const target = locks && !NO_LOCK.includes(control.type) ? lockTarget(panelId, control) : undefined;
+      const inHeader = LOCK_IN_HEADER.includes(control.type);
+      const row = (
         <ControlRow
           key={control.path}
           panelId={panelId}
@@ -408,17 +444,22 @@ export function ControlRenderer({ panelId, controls, values, transitionDuration,
           transitionDuration={transitionDuration}
           physicsSettleCap={physicsSettleCap}
           bare={bare}
+          lock={inHeader ? target : undefined}
         />
       );
+      return target && !inHeader ? <LockRow key={control.path} target={target}>{row}</LockRow> : row;
     }
     if (control.fields) {
-      return <FieldsRow key={control.path} panelId={panelId} control={control} values={values} />;
+      const row = <FieldsRow key={control.path} panelId={panelId} control={control} values={values} />;
+      // The row stands as the fields it holds do, which end a run of joined rows.
+      return locks ? <LockRow key={control.path} target={groupLock(panelId, control)} className="dialkit-fields-host">{row}</LockRow> : row;
     }
     if (control.padGroup) {
-      return <PadGroup key={control.path} panelId={panelId} control={control} values={values} />;
+      const row = <PadGroup key={control.path} panelId={panelId} control={control} values={values} />;
+      return locks ? <LockRow key={control.path} target={groupLock(panelId, control)}>{row}</LockRow> : row;
     }
     if (control.trackball) {
-      return <FieldsRow key={control.path} panelId={panelId} control={control} values={values} view={Trackball} />;
+      return <FieldsRow key={control.path} panelId={panelId} control={control} values={values} view={Trackball} locks={locks} />;
     }
     // A row draws its two controls side by side. --dial-row-label-style
     // picks where the labels sit (theme.css): 1, a title above each
@@ -451,6 +492,8 @@ export function ControlRenderer({ panelId, controls, values, transitionDuration,
         control={control}
         values={values}
         only={only}
+        dice={dice}
+        locks={locks}
         open={accordion ? openFolder === control.path : undefined}
         onOpenChange={accordion ? (open) => onOpenFolderChange?.(open ? control.path : null) : (open) => DialStore.rememberFolder(panelId, control.path, open)}
       >

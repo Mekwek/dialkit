@@ -1,6 +1,7 @@
 import { DialStore } from '../../store/DialStore';
 import type { SpringConfig } from '../../store/DialStore';
 import { HINTS } from '../../hints';
+import { startNumber } from '../../slider-start';
 import { fromStore } from '../primitives';
 import { Folder } from './Folder';
 import { Slider } from './Slider';
@@ -52,6 +53,8 @@ export function SpringControl(props: SpringControlProps) {
     }
   };
 
+  const startOf = (key: keyof SpringConfig) => startNumber(props.panelId, props.path, key);
+
   const handleUpdate = (key: keyof SpringConfig, value: number) => {
     if (isSimpleMode()) {
       const { stiffness, damping, mass, ...rest } = props.spring;
@@ -64,7 +67,7 @@ export function SpringControl(props: SpringControlProps) {
 
   return (
     <Folder title={props.label} defaultOpen={true} hint={props.hint} onReset={props.onReset} changed={props.changed}>
-      <div style={{ display: 'flex', 'flex-direction': 'column', gap: '6px' }}>
+      <div class="dialkit-transition-fields">
         <div class="dialkit-labeled-control dialkit-transition-type">
           <span class="dialkit-labeled-control-label">Type</span>
           <SegmentedControl
@@ -90,6 +93,7 @@ export function SpringControl(props: SpringControlProps) {
               step={0.05}
               unit="s"
               hint={HINTS.springDuration}
+              resetTo={() => startOf('visualDuration')}
             />
             <Slider
               label="Bounce"
@@ -99,6 +103,7 @@ export function SpringControl(props: SpringControlProps) {
               max={1}
               step={0.05}
               hint={HINTS.bounce}
+              resetTo={() => startOf('bounce')}
             />
           </>
         ) : (
@@ -111,6 +116,7 @@ export function SpringControl(props: SpringControlProps) {
               max={1000}
               step={10}
               hint={HINTS.stiffness}
+              resetTo={() => startOf('stiffness')}
             />
             <Slider
               label="Damping"
@@ -120,6 +126,7 @@ export function SpringControl(props: SpringControlProps) {
               max={100}
               step={1}
               hint={HINTS.damping}
+              resetTo={() => startOf('damping')}
             />
             <Slider
               label="Mass"
@@ -129,6 +136,7 @@ export function SpringControl(props: SpringControlProps) {
               max={10}
               step={0.1}
               hint={HINTS.mass}
+              resetTo={() => startOf('mass')}
             />
           </>
         )}

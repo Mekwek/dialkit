@@ -6,6 +6,7 @@ import type { CopiedTransition, EasingConfig, SpringConfig, TransitionConfig } f
 import { TRANSITION_HINTS, transitionPresetName } from '../../transition-presets';
 import { mountTransitionCopy, mountTransitionPresets, type TransitionCopyProps, type TransitionPresetsProps } from '../../transition-presets-control';
 import { HINTS } from '../../hints';
+import { startNumber } from '../../slider-start';
 import { createHints, fromStore } from '../primitives';
 import { EasingVisualization } from './EasingVisualization';
 import { Folder } from './Folder';
@@ -89,6 +90,8 @@ export function TransitionControl(props: TransitionControlProps) {
     props.onChange(copied.value);
   };
 
+  const startOf = (key: keyof SpringConfig | 'duration') => startNumber(props.panelId, props.path, key);
+
   const handleSpringUpdate = (key: keyof SpringConfig, value: number) => {
     const current = spring();
     if (isSimple()) {
@@ -116,6 +119,7 @@ export function TransitionControl(props: TransitionControlProps) {
         step={external?.step ?? 0.05}
         unit="s"
         hint={isEasing() ? HINTS.easingDuration : HINTS.springDuration}
+        resetTo={() => external ? undefined : startOf(isEasing() ? 'duration' : 'visualDuration')}
       />
     );
   };
@@ -129,7 +133,7 @@ export function TransitionControl(props: TransitionControlProps) {
       changed={props.changed}
       actions={<TransitionCopy mode={mode()} value={isEasing() ? easing() : spring()} onPaste={handlePaste} />}
     >
-      <div style={{ display: 'flex', 'flex-direction': 'column', gap: 'var(--dial-row-gap)' }}>
+      <div class="dialkit-transition-fields">
         <div class="dialkit-labeled-control dialkit-transition-type" data-hint={HINTS.transitionType}>
           <span class="dialkit-labeled-control-label">Type</span>
           <SegmentedControl
@@ -162,12 +166,12 @@ export function TransitionControl(props: TransitionControlProps) {
         </Show>
 
         <Show when={isSimple()}>
-          <Slider label="Bounce" value={spring().bounce ?? 0.2} onChange={(value) => handleSpringUpdate('bounce', value)} min={0} max={1} step={0.05} hint={HINTS.bounce} />
+          <Slider label="Bounce" value={spring().bounce ?? 0.2} onChange={(value) => handleSpringUpdate('bounce', value)} min={0} max={1} step={0.05} hint={HINTS.bounce} resetTo={() => startOf('bounce')} />
         </Show>
         <Show when={!isEasing() && !isSimple()}>
-          <Slider label="Stiffness" value={spring().stiffness ?? 400} onChange={(value) => handleSpringUpdate('stiffness', value)} min={1} max={1000} step={10} hint={HINTS.stiffness} />
-          <Slider label="Damping" value={spring().damping ?? 17} onChange={(value) => handleSpringUpdate('damping', value)} min={1} max={100} step={1} hint={HINTS.damping} />
-          <Slider label="Mass" value={spring().mass ?? 1} onChange={(value) => handleSpringUpdate('mass', value)} min={0.1} max={10} step={0.1} hint={HINTS.mass} />
+          <Slider label="Stiffness" value={spring().stiffness ?? 400} onChange={(value) => handleSpringUpdate('stiffness', value)} min={1} max={1000} step={10} hint={HINTS.stiffness} resetTo={() => startOf('stiffness')} />
+          <Slider label="Damping" value={spring().damping ?? 17} onChange={(value) => handleSpringUpdate('damping', value)} min={1} max={100} step={1} hint={HINTS.damping} resetTo={() => startOf('damping')} />
+          <Slider label="Mass" value={spring().mass ?? 1} onChange={(value) => handleSpringUpdate('mass', value)} min={0.1} max={10} step={0.1} hint={HINTS.mass} resetTo={() => startOf('mass')} />
         </Show>
         {durationSlider()}
 

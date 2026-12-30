@@ -2,6 +2,7 @@ import { sliderKeyValue } from './control-keyboard';
 import { ICON_LINK, ICON_RESET } from './icons';
 import { decimalsForStep, roundValue } from './numeric';
 import { setHint } from './hints';
+import { mountLock, shakeLock } from './lock';
 import type { ControlMeta, DialValue } from './store/DialStore';
 
 export type FieldsProps = {
@@ -26,7 +27,15 @@ export type FieldsProps = {
   units?: boolean;
   /** How far one pixel of a label drag, or one arrow key press, moves a value. Defaults to its step. */
   nudge?: number;
+  /** Gives each number a lock of its own. Without it, no locks. */
+  locks?: FieldLocks;
 };
+
+export interface FieldLocks {
+  /** The paths that are locked now. */
+  paths: readonly string[];
+  onToggle: (path: string, locked: boolean) => void;
+}
 
 type FieldRange = { min: number; max: number; step: number };
 
@@ -165,6 +174,8 @@ export function mountFields(host: HTMLElement, initial: FieldsProps, captioned =
     value: HTMLButtonElement;
     /** The input while the value is typed in. */
     input?: HTMLInputElement;
+    /** The number's own lock. */
+    lock?: ReturnType<typeof mountLock>;
   }[] = [];
 
   const root = element('div', 'dialkit-fields');
@@ -351,11 +362,27 @@ export function mountFields(host: HTMLElement, initial: FieldsProps, captioned =
     signature = next;
     endScrub();
     fieldLock.reset();
-    fields.forEach(({ field }) => {
+    fields.forEach(({ field, lock: own }) => {
+      own?.destroy();
       setHint(field, undefined);
       field.remove();
     });
     fields = axes().map((_, index) => createField(index));
+  }
+
+  /** Adds, updates or removes the lock of field `index`. */
+  function renderLock(index: number, { path, label: name }: ControlMeta) {
+    const state = fields[index];
+    const { locks } = props;
+    state.field.classList.toggle('dialkit-lock-row', locks !== undefined);
+    if (!locks) {
+      state.lock?.destroy();
+      state.lock = undefined;
+      return;
+    }
+    const next = { label: name, locked: locks.paths.includes(path), onToggle: (on: boolean) => locks.onToggle(path, on) };
+    if (state.lock) state.lock.update(next);
+    else state.lock = mountLock(state.field, next);
   }
 
   function render() {
@@ -393,12 +420,20 @@ export function mountFields(host: HTMLElement, initial: FieldsProps, captioned =
         input.value = input.defaultValue = text;
         if (document.activeElement === input) input.select();
       }
+      renderLock(index, control);
     });
   }
 
   build();
   render();
   return {
+    /** Shakes the locks of the numbers at `paths`, after an edit they stopped. */
+    shake(paths: readonly string[]) {
+      axes().forEach(({ path }, index) => {
+        const own = fields[index].lock;
+        if (own && paths.includes(path)) shakeLock(own.button);
+      });
+    },
     update(next: FieldsProps) {
       props = next;
       values = next.values;
@@ -413,7 +448,10 @@ export function mountFields(host: HTMLElement, initial: FieldsProps, captioned =
     },
     destroy() {
       endScrub();
-      fields.forEach(({ field }) => setHint(field, undefined));
+      fields.forEach(({ field, lock: own }) => {
+        own?.destroy();
+        setHint(field, undefined);
+      });
       setHint(root, undefined);
       root.remove();
     },

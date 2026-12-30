@@ -26,7 +26,14 @@ type FieldsProps = {
     units?: boolean;
     /** How far one pixel of a label drag, or one arrow key press, moves a value. Defaults to its step. */
     nudge?: number;
+    /** Gives each number a lock of its own. Without it, no locks. */
+    locks?: FieldLocks;
 };
+interface FieldLocks {
+    /** The paths that are locked now. */
+    paths: readonly string[];
+    onToggle: (path: string, locked: boolean) => void;
+}
 type FieldRange = {
     min: number;
     max: number;
@@ -74,8 +81,10 @@ declare function resetFields(controls: ControlMeta[], values: Record<string, Dia
  * `captioned`, the label only names the group for screen readers.
  */
 declare function mountFields(host: HTMLElement, initial: FieldsProps, captioned?: boolean): {
+    /** Shakes the locks of the numbers at `paths`, after an edit they stopped. */
+    shake(paths: readonly string[]): void;
     update(next: FieldsProps): void;
     destroy(): void;
 };
 
-export { type FieldsProps, createFieldLock, fieldText, mountFields, resetFields, scaleFields };
+export { type FieldLocks, type FieldsProps, createFieldLock, fieldText, mountFields, resetFields, scaleFields };

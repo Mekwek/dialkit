@@ -4,6 +4,7 @@
   import { DialStore } from 'dialkit/store';
   import type { CopiedTransition, EasingConfig, SpringConfig, TransitionConfig } from 'dialkit/store';
   import { HINTS } from '../../hints';
+  import { startNumber } from '../../slider-start';
   import { createHints } from '../hints.svelte.js';
   import Folder from './Folder.svelte';
   import Slider from './Slider.svelte';
@@ -108,6 +109,8 @@
     onChange(copied.value);
   };
 
+  const startOf = (key: keyof SpringConfig | 'duration') => startNumber(panelId, path, key);
+
   const handleSpringUpdate = (key: keyof SpringConfig, val: number) => {
     if (isSimpleSpring) {
       const { stiffness, damping, mass, ...rest } = spring;
@@ -124,7 +127,7 @@
 {/snippet}
 
 <Folder title={label} defaultOpen={true} {hint} {onReset} {changed} actions={copyActions}>
-  <div style="display: flex; flex-direction: column; gap: var(--dial-row-gap);">
+  <div class="dialkit-transition-fields">
     <div class="dialkit-labeled-control dialkit-transition-type" data-hint={HINTS.transitionType}>
       <span class="dialkit-labeled-control-label">Type</span>
       <SegmentedControl
@@ -165,6 +168,7 @@
         max={1}
         step={0.05}
         hint={HINTS.bounce}
+        resetTo={() => startOf('bounce')}
       />
     {:else}
       <Slider
@@ -175,6 +179,7 @@
         max={1000}
         step={10}
         hint={HINTS.stiffness}
+        resetTo={() => startOf('stiffness')}
       />
       <Slider
         label="Damping"
@@ -184,6 +189,7 @@
         max={100}
         step={1}
         hint={HINTS.damping}
+        resetTo={() => startOf('damping')}
       />
       <Slider
         label="Mass"
@@ -193,6 +199,7 @@
         max={10}
         step={0.1}
         hint={HINTS.mass}
+        resetTo={() => startOf('mass')}
       />
     {/if}
 
@@ -209,6 +216,7 @@
         step={durationControl?.step ?? 0.05}
         unit="s"
         hint={isEasing ? HINTS.easingDuration : HINTS.springDuration}
+        resetTo={() => durationControl ? undefined : startOf(isEasing ? 'duration' : 'visualDuration')}
       />
     {/if}
 

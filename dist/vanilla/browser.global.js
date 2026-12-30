@@ -1181,6 +1181,10 @@ var DialKit = (() => {
     const keys = Object.keys(a);
     return keys.length === Object.keys(b).length && keys.every((key) => sameValue(a[key], b[key]));
   }
+  function holdsValue(value, part) {
+    if (!isRecord4(value) || !isRecord4(part)) return sameValue(value, part);
+    return Object.keys(part).every((key) => sameValue(value[key], part[key]));
+  }
   function hasType(value, type) {
     return typeof value === "object" && value !== null && "type" in value && value.type === type;
   }
@@ -1265,6 +1269,9 @@ ${JSON.stringify(shortcuts ?? {})}`;
        *  unmounts when its parent closes, so its state lives here. */
       this.folderOpenStates = /* @__PURE__ */ new Map();
       this.panels = /* @__PURE__ */ new Map();
+      this.lockedPaths = /* @__PURE__ */ new Map();
+      /** Per panel, what a double click puts back at each path a person edited. See getStartValue. */
+      this.startValues = /* @__PURE__ */ new Map();
       this.controlsByPanel = /* @__PURE__ */ new WeakMap();
       this.resetKeysByPanel = /* @__PURE__ */ new WeakMap();
       // Full control trees of panels with visibility rules; `panel.controls` holds the visible part.
@@ -1429,6 +1436,7 @@ ${JSON.stringify(shortcuts ?? {})}`;
         }
       }
       this.baseValues.set(id, nextBaseValues);
+      this.dropOldStarts(id, defaultValues, nextValues);
       this.defaultValues.set(id, { ...defaultValues });
       this.presets.set(id, this.reconcilePresets(this.presets.get(id) ?? [], defaultValues, controlsByPath));
       this.persistPanel(id);
@@ -1447,6 +1455,8 @@ ${JSON.stringify(shortcuts ?? {})}`;
       if (this.actionListeners.get(id)?.size === 0) this.actionListeners.delete(id);
       if (this.resetListeners.get(id)?.size === 0) this.resetListeners.delete(id);
       if (!this.retainedPanels.has(id)) {
+        this.lockedPaths.delete(id);
+        this.startValues.delete(id);
         this.panelOpenStates.delete(id);
         this.folderOpenStates.delete(id);
         this.snapshots.delete(id);
@@ -1514,7 +1524,8 @@ ${JSON.stringify(shortcuts ?? {})}`;
      * Writes values into a panel. A user write (`{ source: 'user' }`, what
      * every DialKit control passes) is also saved into the active preset, or
      * the base values, persisted, and heard by `subscribeUserChanges`. A host
-     * write, the default, only changes the panel and notifies.
+     * write, the default, only changes the panel and notifies. A user write
+     * leaves a locked control as it is (see `setLocked`).
      */
     updateValues(panelId, updates, options) {
       const panel = this.panels.get(panelId);
@@ -1532,8 +1543,10 @@ ${JSON.stringify(shortcuts ?? {})}`;
         if (control?.type === "action") {
           continue;
         }
+        if (user && this.isLocked(panelId, path)) continue;
         const next = control?.type === "pad" ? normalizePadValue(value, control.pad) : control?.type === "anchor" ? normalizeAnchorValue(value, control.anchor) : control?.type === "layers" ? normalizeLayersValue(value) : control?.type === "pictures" ? normalizePicturesValue(value) : control?.type === "background" ? normalizeBackgroundValue(value, panel.values[path]) : value;
         if (sameControlValue(panel.values[path], next, control) && (!target || sameControlValue(target[path], next, control))) continue;
+        this.trackStart(panelId, path, user);
         panel.values[path] = next;
         validUpdates[path] = next;
         if (control?.type === "transition") {
@@ -1628,7 +1641,7 @@ ${JSON.stringify(shortcuts ?? {})}`;
       const keys = panel && this.resetKeysByPanel.get(panel)?.get(path);
       const targets = this.resetTargets(panelId);
       if (!panel || !keys || !targets) return false;
-      return keys.some((key) => key in targets && !sameValue(panel.values[key], targets[key]));
+      return this.differs(panelId, keys, panel.values, targets);
     }
     /**
      * Put the given paths back to their reset values (see `setResetValues`),
@@ -1647,7 +1660,30 @@ ${JSON.stringify(shortcuts ?? {})}`;
       const panel = this.panels.get(panelId);
       const targets = this.resetTargets(panelId);
       if (!panel || !targets) return false;
-      return paths.some((path) => path in targets && !sameValue(panel.values[path], targets[path]));
+      return this.differs(panelId, paths, panel.values, targets);
+    }
+    /** True when a reset would change one of the paths. A locked one stays. */
+    differs(panelId, paths, values, targets) {
+      return paths.some((path) => path in targets && !this.isLocked(panelId, path) && !sameValue(values[path], targets[path]));
+    }
+    /**
+     * Locks or unlocks controls. A locked control keeps its value through every
+     * edit made in the panel, a reset and the dice. The host's own writes and a
+     * version switch still change it. Locks last while the panel is registered.
+     */
+    setLocked(panelId, paths, locked) {
+      const set = this.lockedPaths.get(panelId) ?? /* @__PURE__ */ new Set();
+      for (const path of paths) {
+        if (locked) set.add(path);
+        else set.delete(path);
+      }
+      this.lockedPaths.set(panelId, set);
+      this.notify(panelId);
+    }
+    /** Whether the control at `path` is locked. A transition's mode follows its value. */
+    isLocked(panelId, path) {
+      const locked = this.lockedPaths.get(panelId);
+      return !!locked?.size && locked.has(path.replace(/\.__mode$/, ""));
     }
     /**
      * The values a reset returns to, by path, when they are not the config's
@@ -1675,6 +1711,39 @@ ${JSON.stringify(shortcuts ?? {})}`;
       return this.resetTargets(panelId)?.[path];
     }
     /**
+     * The value a double click on a slider puts back: its reset value. A control
+     * with none (see `setResetValues`) goes back to its starting value, the last
+     * one that did not come from a person's edit. An app can pass its saved values
+     * as the config's defaults, so the default of an edited control is the one
+     * from before the edit.
+     */
+    getStartValue(panelId, path) {
+      const host = this.hostResetValues.get(panelId);
+      if (host && path in host) return host[path];
+      const starts = this.startValues.get(panelId);
+      if (starts && path in starts) return starts[path];
+      return (host ? this.panels.get(panelId)?.values : this.defaultValues.get(panelId))?.[path];
+    }
+    /** Called before a write: a person's first edit keeps the start, the app's own write makes a new one. */
+    trackStart(panelId, path, user) {
+      const starts = this.startValues.get(panelId) ?? {};
+      if (!user) delete starts[path];
+      else if (!(path in starts)) {
+        const start = this.getStartValue(panelId, path);
+        if (start !== void 0) starts[path] = start;
+      }
+      this.startValues.set(panelId, starts);
+    }
+    /** A default that changes to anything but the value shown is a new one, not a saved edit. It may leave out a field, as a timeline keeps a curve's length apart. */
+    dropOldStarts(panelId, defaults, values) {
+      const starts = this.startValues.get(panelId);
+      const previous = this.defaultValues.get(panelId);
+      if (!starts || !previous) return;
+      for (const path of Object.keys(starts)) {
+        if (!sameValue(defaults[path], previous[path]) && !holdsValue(values[path], defaults[path])) delete starts[path];
+      }
+    }
+    /**
      * Counts the resets so far. A value that changes right after a new count
      * came from a reset, so a control can animate it; other outside changes,
      * like timeline playback, keep following the value at once.
@@ -1695,7 +1764,7 @@ ${JSON.stringify(shortcuts ?? {})}`;
       this.lastResetAt = now();
       const updates = {};
       for (const path of paths) {
-        if (path in targets) updates[path] = targets[path];
+        if (path in targets && !this.isLocked(panelId, path)) updates[path] = targets[path];
       }
       this.updateValues(panelId, updates, options?.source ? { source: options.source } : void 0);
     }
@@ -1847,6 +1916,7 @@ ${JSON.stringify(shortcuts ?? {})}`;
       const presets = this.presets.get(panelId) ?? [];
       const preset = presets.find((p) => p.id === presetId);
       if (!preset) return;
+      if (this.activePreset.get(panelId) !== presetId) this.startValues.delete(panelId);
       panel.values = { ...preset.values };
       this.snapshots.set(panelId, { ...panel.values });
       this.updateVisibility(panel);
@@ -3181,6 +3251,8 @@ Apply these values as the new defaults in the ${hookName} call.`;
     panelClose: "Closes the panel.",
     copy: "Copies the panel's values as text, ready to paste into code.",
     sectionReset: "Sets every control in this section back to its default.",
+    lock: "Keeps this value as it is: no edit in the panel, no reset and no dice changes it.",
+    sectionRandomize: "Gives every control in this section a random value.",
     saveVersion: "Saves the current values as a new version, with a picture of the page.",
     version: "Switches to this version. Double-click its name to rename it.",
     deleteVersion: "Deletes this version.",
@@ -3222,7 +3294,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
     replay: "Plays the sequence again from the start.",
     loop: "Loops the sequence endlessly.",
     toggle: "Opens or closes the timeline's tracks.",
-    ruler: "Drag to move the playhead. Option-drag or Option-scroll to zoom. Shift-click resets the zoom.",
+    ruler: "Drag to move the playhead. Option-drag, Option-scroll or pinch to zoom. Shift-click resets the zoom.",
     playhead: "The current time. Drag to scrub.",
     copy: "Copies the sequence's values as text, ready to paste into code.",
     resize: "Drag to make the timeline taller or shorter.",
@@ -5338,6 +5410,24 @@ Apply these values as the new defaults in the ${hookName} call.`;
     const r2 = -zeta * w0 - wd;
     return 1 + (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r1 - r2);
   }
+  var SPRING_GRAPH = { width: 256, height: 140, inset: 9, seconds: 2, steps: 100 };
+  var SPRING_GRAPH_BOX = {
+    width: SPRING_GRAPH.width,
+    viewBox: `-${SPRING_GRAPH.inset} 0 ${SPRING_GRAPH.width + 2 * SPRING_GRAPH.inset} ${SPRING_GRAPH.height}`,
+    ticks: Array.from({ length: 21 }, (_, i) => `M${SPRING_GRAPH.width * i / 20} ${SPRING_GRAPH.height - 8}v-${i % 5 ? 5 : 11}`).join(" ")
+  };
+  function springGraph(spring, isSimpleMode) {
+    const { width, height, seconds, steps } = SPRING_GRAPH;
+    const params = springParams(isSimpleMode ? { type: "spring", visualDuration: spring.visualDuration ?? 0.3, bounce: spring.bounce ?? 0.2 } : { type: "spring", stiffness: spring.stiffness ?? 400, damping: spring.damping ?? 17, mass: spring.mass ?? 1 });
+    const values = Array.from({ length: steps + 1 }, (_, i) => springProgress(i / steps * seconds, params));
+    const min = Math.min(...values);
+    const range = Math.max(...values) - min || 1;
+    const y = (value) => height * (0.8 - (value - min) / range * 0.6);
+    return {
+      path: values.map((value, i) => `${i ? "L" : "M"} ${i / steps * width} ${y(value)}`).join(" "),
+      end: y(values[steps])
+    };
+  }
   function springSettleDuration(params) {
     const w0 = Math.sqrt(params.stiffness / params.mass);
     const zeta = params.damping / (2 * Math.sqrt(params.stiffness * params.mass));
@@ -6227,9 +6317,9 @@ Apply these values as the new defaults in the ${hookName} call.`;
   }
   function snapToDecile(rawValue, min, max) {
     const normalized = (rawValue - min) / (max - min);
-    const nearest = Math.round(normalized * 10) / 10;
-    if (Math.abs(normalized - nearest) <= 0.03125) {
-      return min + nearest * (max - min);
+    const nearest2 = Math.round(normalized * 10) / 10;
+    if (Math.abs(normalized - nearest2) <= 0.03125) {
+      return min + nearest2 * (max - min);
     }
     return rawValue;
   }
@@ -6533,6 +6623,32 @@ Apply these values as the new defaults in the ${hookName} call.`;
         }
       }
     };
+  }
+
+  // src/slider-start.ts
+  function createSliderStart(initial) {
+    let start = initial;
+    let shown = initial;
+    let edited = false;
+    return {
+      /** Tells the value the slider shows now. */
+      show(value) {
+        if (value === shown) return;
+        shown = value;
+        if (!edited) start = value;
+        edited = false;
+      },
+      /** Tells that the slider itself is about to send `value`. */
+      edit(value) {
+        edited = value !== shown;
+      },
+      value: () => start
+    };
+  }
+  function startNumber(panelId, path, key) {
+    const start = DialStore.getStartValue(panelId, path);
+    const value = key === void 0 ? start : start?.[key];
+    return typeof value === "number" ? value : void 0;
   }
 
   // src/vanilla/dom.ts
@@ -6841,6 +6957,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
   }
   function mountSlider(host, initial) {
     let props = initial;
+    const start = createSliderStart(initial.value);
     const wrapper = element6("div", "dialkit-slider-wrapper");
     const track = element6("div", "dialkit-slider");
     track.tabIndex = 0;
@@ -6913,6 +7030,8 @@ Apply these values as the new defaults in the ${hookName} call.`;
       }
     }
     const commit = (value) => {
+      start.edit(value);
+      start.show(value);
       props = { ...props, value };
       render();
       props.onChange(value);
@@ -7012,6 +7131,14 @@ Apply these values as the new defaults in the ${hookName} call.`;
       }
       endDrag();
     });
+    track.addEventListener("dblclick", () => {
+      if (editing)
+        return;
+      const { min, max } = range();
+      const from = props.value;
+      commit(Math.max(min, Math.min(max, props.resetTo?.() ?? start.value())));
+      springFrom(from);
+    });
     track.addEventListener("pointercancel", endDrag);
     track.addEventListener("lostpointercapture", endDrag);
     track.addEventListener("mouseenter", () => {
@@ -7058,6 +7185,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
       update(next) {
         const from = props.value;
         const isReset = (next.resetCount ?? 0) !== (props.resetCount ?? 0);
+        start.show(next.value);
         props = next;
         render();
         if (isReset && from !== props.value && !drag)
@@ -8340,6 +8468,115 @@ Apply these values as the new defaults in the ${hookName} call.`;
     };
   }
 
+  // src/lock.ts
+  var LABELS = [
+    ".dialkit-slider-label",
+    ".dialkit-labeled-control-label",
+    ".dialkit-color-label",
+    ".dialkit-text-label",
+    ".dialkit-select-label",
+    ".dialkit-image-label",
+    ".dialkit-anchor-label",
+    ".dialkit-pad-label",
+    ".dialkit-fields-label",
+    ".dialkit-folder-title",
+    ".dialkit-pad-field > span",
+    ".dialkit-fields-field > span"
+  ].join(",");
+  var LOCK = ".dialkit-lock";
+  var EVENTS = ["pointerdown", "mousedown", "click", "dblclick", "keydown", "beforeinput", "paste", "drop"];
+  var PASSING_KEYS = ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"];
+  var SHACKLE = "M5.375 7.625V5.25C5.375 3.65 6.4 2.625 8 2.625S10.625 3.65 10.625 5.25V7.625";
+  var BODY = "M6.125 7.625H9.875C12.313 7.625 12.875 8.187 12.875 10.625V10.875C12.875 13.313 12.313 13.875 9.875 13.875H6.125C3.687 13.875 3.125 13.313 3.125 10.875V10.625C3.125 8.187 3.687 7.625 6.125 7.625Z";
+  function trackLabelEnd(host, lock) {
+    const measure = () => {
+      const label = [...host.querySelectorAll(LABELS)].find((node) => node.offsetWidth > 0);
+      lock.hidden = !label;
+      if (!label) return;
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const box = host.getBoundingClientRect();
+      const text = range.getBoundingClientRect();
+      const scale = host.offsetWidth && box.width ? box.width / host.offsetWidth : 1;
+      const end = Math.min(text.right, label.getBoundingClientRect().right);
+      lock.style.setProperty("--dial-lock-left", `${(end - box.left) / scale}px`);
+      lock.style.setProperty("--dial-lock-top", `${(text.top + text.height / 2 - box.top) / scale}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    host.addEventListener("pointerenter", measure);
+    host.addEventListener("focusin", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      host.removeEventListener("pointerenter", measure);
+      host.removeEventListener("focusin", measure);
+    };
+  }
+  function shakeLock(lock) {
+    const svg2 = lock.querySelector("svg");
+    if (typeof svg2?.animate !== "function") return;
+    svg2.getAnimations().forEach((animation) => animation.cancel());
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    svg2.animate(
+      reduced ? { opacity: [1, 0.4, 1] } : { transform: ["none", "translateX(-2px) rotate(-10deg)", "translateX(2px) rotate(9deg)", "translateX(-1px) rotate(-6deg)", "translateX(1px) rotate(3deg)", "none"] },
+      { duration: 275, easing: "ease-out" }
+    );
+  }
+  function blockLocked(content, onTry) {
+    const block = (event) => {
+      if (event.target instanceof Element && event.target.closest(LOCK)) return;
+      if (event instanceof KeyboardEvent && PASSING_KEYS.includes(event.key)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.type === "pointerdown" || event instanceof KeyboardEvent && !event.repeat) onTry();
+    };
+    for (const name of EVENTS) content.addEventListener(name, block, true);
+    content.setAttribute("data-control-locked", "true");
+    return () => {
+      for (const name of EVENTS) content.removeEventListener(name, block, true);
+      content.removeAttribute("data-control-locked");
+    };
+  }
+  function mountLock(host, initial, content = host) {
+    let props = initial;
+    let unblock;
+    const button3 = document.createElement("button");
+    button3.type = "button";
+    button3.className = "dialkit-lock";
+    button3.dataset.hint = HINTS.lock;
+    button3.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+    button3.addEventListener("click", (event) => {
+      event.stopPropagation();
+      props.onToggle(!props.locked);
+    });
+    host.append(button3);
+    const untrack = trackLabelEnd(host, button3);
+    function render() {
+      button3.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
+      button3.setAttribute("aria-pressed", String(props.locked));
+      if (props.locked && content) {
+        unblock ?? (unblock = blockLocked(content, () => shakeLock(button3)));
+      } else {
+        unblock?.();
+        unblock = void 0;
+      }
+    }
+    render();
+    return {
+      button: button3,
+      update(next) {
+        props = next;
+        render();
+      },
+      destroy() {
+        unblock?.();
+        untrack();
+        button3.remove();
+      }
+    };
+  }
+
   // src/fields-control.ts
   function scaleFields(ranges, values, index, next) {
     const base = values.map((value, i) => Math.max(ranges[i].min, Math.min(ranges[i].max, value)));
@@ -8602,11 +8839,25 @@ Apply these values as the new defaults in the ${hookName} call.`;
       signature = next;
       endScrub();
       fieldLock.reset();
-      fields.forEach(({ field: field2 }) => {
+      fields.forEach(({ field: field2, lock: own }) => {
+        own?.destroy();
         setHint(field2, void 0);
         field2.remove();
       });
       fields = axes().map((_, index) => createField(index));
+    }
+    function renderLock(index, { path, label: name }) {
+      const state4 = fields[index];
+      const { locks } = props;
+      state4.field.classList.toggle("dialkit-lock-row", locks !== void 0);
+      if (!locks) {
+        state4.lock?.destroy();
+        state4.lock = void 0;
+        return;
+      }
+      const next = { label: name, locked: locks.paths.includes(path), onToggle: (on) => locks.onToggle(path, on) };
+      if (state4.lock) state4.lock.update(next);
+      else state4.lock = mountLock(state4.field, next);
     }
     function render() {
       root.setAttribute("aria-label", props.label);
@@ -8639,11 +8890,19 @@ Apply these values as the new defaults in the ${hookName} call.`;
           input.value = input.defaultValue = text;
           if (document.activeElement === input) input.select();
         }
+        renderLock(index, control);
       });
     }
     build();
     render();
     return {
+      /** Shakes the locks of the numbers at `paths`, after an edit they stopped. */
+      shake(paths) {
+        axes().forEach(({ path }, index) => {
+          const own = fields[index].lock;
+          if (own && paths.includes(path)) shakeLock(own.button);
+        });
+      },
       update(next) {
         props = next;
         values = next.values;
@@ -8656,7 +8915,10 @@ Apply these values as the new defaults in the ${hookName} call.`;
       },
       destroy() {
         endScrub();
-        fields.forEach(({ field: field2 }) => setHint(field2, void 0));
+        fields.forEach(({ field: field2, lock: own }) => {
+          own?.destroy();
+          setHint(field2, void 0);
+        });
         setHint(root, void 0);
         root.remove();
       }
@@ -8670,15 +8932,8 @@ Apply these values as the new defaults in the ${hookName} call.`;
     if (text) el.textContent = text;
     return el;
   }
-  var PILL_SPRING = springParams({ type: "spring", visualDuration: 0.3, bounce: 0 });
-  var PILL_OMEGA = Math.sqrt(PILL_SPRING.stiffness / PILL_SPRING.mass);
-  var PILL_DURATION = 0.55;
-  function slideAxis(from, velocity, to, t) {
-    const offset = from - to;
-    const b = velocity + PILL_OMEGA * offset;
-    const decay = Math.exp(-PILL_OMEGA * t);
-    return [to + (offset + b * t) * decay, (velocity - PILL_OMEGA * b * t) * decay];
-  }
+  var sameCell = (a, b) => a.x === b?.x && a.y === b.y;
+  var nearest = (options, ratio) => options[Math.min(options.length - 1, Math.max(0, Math.floor(ratio * options.length)))];
   var MIDDLE = { x: "center", y: "center" };
   function anchorKeyPick(value, key) {
     if (value) return anchorValueFromKey(value, key);
@@ -8688,13 +8943,12 @@ Apply these values as the new defaults in the ${hookName} call.`;
   function mountAnchorControl(host, initial) {
     let props = initial;
     let value = normalizeAnchorValue(props.value);
-    let at;
-    let slide;
-    const grid = element9("div", "dialkit-anchor");
+    let drag;
+    const row = element9("div", "dialkit-anchor");
+    const name = element9("span", "dialkit-anchor-label");
+    const grid = element9("div", "dialkit-anchor-grid");
     grid.setAttribute("role", "radiogroup");
-    const pill = element9("span", "dialkit-anchor-pill");
-    pill.setAttribute("aria-hidden", "true");
-    grid.append(pill);
+    row.append(name, grid);
     const cells = ANCHOR_ROWS.flatMap((y) => ANCHOR_COLUMNS.map((x) => {
       const cell = element9("button", "dialkit-anchor-cell");
       const option = { x, y };
@@ -8702,58 +8956,70 @@ Apply these values as the new defaults in the ${hookName} call.`;
       cell.setAttribute("role", "radio");
       cell.setAttribute("aria-label", anchorLabel(option));
       cell.append(element9("span", "dialkit-anchor-dot"));
-      cell.addEventListener("click", () => commit(option));
+      cell.addEventListener("click", (event) => {
+        if (event.detail === 0) commit(option);
+      });
       grid.append(cell);
       return { cell, option };
     }));
-    host.append(grid);
-    function move(to) {
-      const from = at;
-      at = to;
-      pill.style.translate = `${to[0] * 100}% ${to[1] * 100}%`;
-      if (!from || from[0] === to[0] && from[1] === to[1]) return;
-      if (typeof pill.animate !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      let start = from;
-      let velocity = [0, 0];
-      if (slide?.animation.playState === "running") {
-        const t = Number(slide.animation.currentTime ?? 0) / 1e3;
-        const { from: prev, velocity: v, to: target } = slide;
-        const [x, vx] = slideAxis(prev[0], v[0], target[0], t);
-        const [y, vy] = slideAxis(prev[1], v[1], target[1], t);
-        start = [x, y];
-        velocity = [vx, vy];
-      }
-      slide?.animation.cancel();
-      const count = Math.ceil(PILL_DURATION * 60);
-      const frames = Array.from({ length: count + 1 }, (_, index) => {
-        const t = index / count * PILL_DURATION;
-        const x = index === count ? to[0] : slideAxis(start[0], velocity[0], to[0], t)[0];
-        const y = index === count ? to[1] : slideAxis(start[1], velocity[1], to[1], t)[0];
-        return { translate: `${x * 100}% ${y * 100}%` };
-      });
-      slide = { from: start, velocity, to, animation: pill.animate(frames, { duration: PILL_DURATION * 1e3, easing: "linear" }) };
-    }
+    host.append(row);
     function render() {
-      setHint(grid, props.hint);
+      setHint(row, props.hint);
+      name.textContent = props.label;
       grid.setAttribute("aria-label", props.label);
-      grid.toggleAttribute("data-empty", !value);
-      if (value) move([ANCHOR_COLUMNS.indexOf(value.x), ANCHOR_ROWS.indexOf(value.y)]);
-      else {
-        slide?.animation.cancel();
-        at = void 0;
-      }
       const stop3 = value ?? MIDDLE;
       for (const { cell, option } of cells) {
-        const checked = !!value && option.x === value.x && option.y === value.y;
-        cell.setAttribute("aria-checked", String(checked));
-        cell.tabIndex = option.x === stop3.x && option.y === stop3.y ? 0 : -1;
+        cell.setAttribute("aria-checked", String(sameCell(option, value)));
+        cell.tabIndex = sameCell(option, stop3) ? 0 : -1;
       }
     }
     function commit(next) {
-      if (value && next.x === value.x && next.y === value.y) return;
+      if (sameCell(next, value)) return;
       value = next;
       render();
       props.onChange({ ...value });
+    }
+    const focusPick = () => cells.find(({ option }) => sameCell(option, value))?.cell.focus({ preventScroll: true });
+    function pickAt(event) {
+      const rect = grid.getBoundingClientRect();
+      commit({
+        x: nearest(ANCHOR_COLUMNS, (event.clientX - rect.left) / rect.width),
+        y: nearest(ANCHOR_ROWS, (event.clientY - rect.top) / rect.height)
+      });
+    }
+    function cancelDrag(event) {
+      if (event.key !== "Escape" || !drag) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const { from } = drag;
+      endDrag();
+      if (from) commit(from);
+    }
+    function endDrag() {
+      if (!drag) return;
+      const { pointerId } = drag;
+      drag = void 0;
+      window.removeEventListener("keydown", cancelDrag, true);
+      if (grid.hasPointerCapture(pointerId)) grid.releasePointerCapture(pointerId);
+    }
+    grid.addEventListener("pointerdown", (event) => {
+      if (drag || !event.isPrimary || event.button !== 0) return;
+      event.preventDefault();
+      drag = { pointerId: event.pointerId, from: value };
+      grid.setPointerCapture(event.pointerId);
+      window.addEventListener("keydown", cancelDrag, true);
+      pickAt(event);
+      focusPick();
+    });
+    grid.addEventListener("pointermove", (event) => {
+      if (event.pointerId === drag?.pointerId) pickAt(event);
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      grid.addEventListener(type, (event) => {
+        if (event.pointerId !== drag?.pointerId) return;
+        endDrag();
+        focusPick();
+      });
     }
     grid.addEventListener("keydown", (event) => {
       if (event.altKey || event.metaKey || event.ctrlKey) return;
@@ -8762,7 +9028,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
       event.preventDefault();
       event.stopPropagation();
       commit(next);
-      cells.find(({ option }) => option.x === next.x && option.y === next.y)?.cell.focus({ preventScroll: true });
+      focusPick();
     });
     render();
     return {
@@ -8772,9 +9038,9 @@ Apply these values as the new defaults in the ${hookName} call.`;
         render();
       },
       destroy() {
-        slide?.animation.cancel();
-        setHint(grid, void 0);
-        grid.remove();
+        endDrag();
+        setHint(row, void 0);
+        row.remove();
       }
     };
   }
@@ -9607,7 +9873,6 @@ Apply these values as the new defaults in the ${hookName} call.`;
       svg2.append(node);
       return node;
     };
-    const reference = shape("line", "dialkit-easing-reference");
     const tangents = [shape("line", "dialkit-easing-tangent"), shape("line", "dialkit-easing-tangent")];
     const path = shape("path", "dialkit-easing-curve");
     const endpoints = [shape("circle", "dialkit-easing-endpoint"), shape("circle", "dialkit-easing-endpoint")];
@@ -9675,7 +9940,6 @@ Apply these values as the new defaults in the ${hookName} call.`;
     function render() {
       const graph = fitEasingGraph(shown ?? value, width, height);
       svg2.setAttribute("viewBox", `0 0 ${width} ${height}`);
-      line(reference, graph.start, graph.end);
       [graph.start, graph.end].forEach((point, index) => {
         line(tangents[index], point, easingGuideEnd(point, graph.handles[index]));
         endpoints[index].setAttribute("cx", String(point.x));
@@ -10273,19 +10537,16 @@ Apply these values as the new defaults in the ${hookName} call.`;
 
   // src/vanilla/transitions.ts
   function mountSpringVisualization(host, initial) {
-    const root = svg("svg", { viewBox: "0 0 256 140", class: "dialkit-spring-viz", role: "img", "aria-label": "Spring response curve" });
-    for (let i = 1; i < 4; i++) {
-      root.append(svg("line", { x1: i * 64, y1: 0, x2: i * 64, y2: 140, stroke: "var(--dial-surface-active)" }), svg("line", { x1: 0, y1: i * 35, x2: 256, y2: i * 35, stroke: "var(--dial-surface-active)" }));
-    }
-    root.append(svg("line", { x1: 0, y1: 70, x2: 256, y2: 70, stroke: "var(--dial-border-hover)", "stroke-dasharray": "4,4" }));
-    const path = svg("path", { fill: "none", stroke: "var(--dial-text-label)", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" });
-    root.append(path);
+    const root = svg("svg", { viewBox: SPRING_GRAPH_BOX.viewBox, preserveAspectRatio: "none", class: "dialkit-spring-viz", role: "img", "aria-label": "Spring response curve" });
+    const guide = svg("line", { class: "dialkit-spring-guide", x1: 0, x2: SPRING_GRAPH_BOX.width });
+    const curve = svg("path", { class: "dialkit-spring-curve" });
+    root.append(guide, curve, svg("path", { class: "dialkit-spring-ticks", d: SPRING_GRAPH_BOX.ticks }));
     host.append(root);
     function update({ spring, isSimpleMode }) {
-      const params = springParams(isSimpleMode ? { type: "spring", visualDuration: spring.visualDuration ?? 0.3, bounce: spring.bounce ?? 0.2 } : { type: "spring", stiffness: spring.stiffness ?? 400, damping: spring.damping ?? 17, mass: spring.mass ?? 1 });
-      const values = Array.from({ length: 101 }, (_, i) => springProgress(i / 50, params));
-      const min = Math.min(...values), range = Math.max(...values) - min || 1;
-      path.setAttribute("d", values.map((v, i) => `${i ? "L" : "M"} ${i * 2.56} ${140 - ((v - min) / range * 84 + 28)}`).join(" "));
+      const { path, end } = springGraph(spring, isSimpleMode);
+      curve.setAttribute("d", path);
+      guide.setAttribute("y1", String(end));
+      guide.setAttribute("y2", String(end));
     }
     update(initial);
     return {
@@ -10299,8 +10560,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
     let props = initial;
     const folderProps = () => ({ title: props.label, hint: props.hint, onReset: props.onReset, changed: props.changed });
     const folder = mountFolder(host, { ...folderProps(), actions: !springOnly });
-    const body = element6("div");
-    Object.assign(body.style, { display: "flex", flexDirection: "column", gap: "var(--dial-row-gap)" });
+    const body = element6("div", "dialkit-transition-fields");
     folder.body.append(body);
     let mode;
     const current2 = () => cache[mode];
@@ -10390,6 +10650,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
             max: external?.max ?? max,
             step: external?.step ?? step,
             unit: duration ? "s" : void 0,
+            resetTo: () => external ? void 0 : startNumber(props.panelId, props.path, key),
             onChange: external?.onChange ?? ((v) => {
               const next = { ...cache[mode], [key]: v };
               if (mode === "simple") {
@@ -10680,7 +10941,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
           return folder.body;
         }
         case "slider":
-          mount(mountSlider, () => ({ label: control.label, hint: control.hint, value: value(), min: control.min, max: control.max, step: control.step, unit: control.unit, resetCount, onChange: change, ...shortcut() }));
+          mount(mountSlider, () => ({ label: control.label, hint: control.hint, value: value(), min: control.min, max: control.max, step: control.step, unit: control.unit, resetCount, resetTo: () => startNumber(props.panelId, control.path), onChange: change, ...shortcut() }));
           break;
         case "toggle":
           mount(mountToggle, () => ({ label: control.label, hint: control.hint, checked: value(), onChange: change, ...shortcut() }));
@@ -12607,6 +12868,7 @@ Apply these values as the new defaults in the ${hookName} call.`;
         at: [clipAt, 0, duration, CLIP_VALUE_STEP]
       };
       if (clip.hints) clipDial._hints = { ...clip.hints };
+      if (clip.labels) clipDial._labels = { ...clip.labels };
       if (!hasSteps && !hasProps) {
         clipDial.duration = [total, 0, duration, CLIP_VALUE_STEP];
       }

@@ -1059,6 +1059,10 @@ function sameValue(a, b) {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((key) => sameValue(a[key], b[key]));
 }
+function holdsValue(value, part) {
+  if (!isRecord4(value) || !isRecord4(part)) return sameValue(value, part);
+  return Object.keys(part).every((key) => sameValue(value[key], part[key]));
+}
 function hasType(value, type) {
   return typeof value === "object" && value !== null && "type" in value && value.type === type;
 }
@@ -1143,6 +1147,9 @@ var DialStoreClass = class {
      *  unmounts when its parent closes, so its state lives here. */
     this.folderOpenStates = /* @__PURE__ */ new Map();
     this.panels = /* @__PURE__ */ new Map();
+    this.lockedPaths = /* @__PURE__ */ new Map();
+    /** Per panel, what a double click puts back at each path a person edited. See getStartValue. */
+    this.startValues = /* @__PURE__ */ new Map();
     this.controlsByPanel = /* @__PURE__ */ new WeakMap();
     this.resetKeysByPanel = /* @__PURE__ */ new WeakMap();
     // Full control trees of panels with visibility rules; `panel.controls` holds the visible part.
@@ -1307,6 +1314,7 @@ var DialStoreClass = class {
       }
     }
     this.baseValues.set(id, nextBaseValues);
+    this.dropOldStarts(id, defaultValues, nextValues);
     this.defaultValues.set(id, { ...defaultValues });
     this.presets.set(id, this.reconcilePresets(this.presets.get(id) ?? [], defaultValues, controlsByPath));
     this.persistPanel(id);
@@ -1325,6 +1333,8 @@ var DialStoreClass = class {
     if (this.actionListeners.get(id)?.size === 0) this.actionListeners.delete(id);
     if (this.resetListeners.get(id)?.size === 0) this.resetListeners.delete(id);
     if (!this.retainedPanels.has(id)) {
+      this.lockedPaths.delete(id);
+      this.startValues.delete(id);
       this.panelOpenStates.delete(id);
       this.folderOpenStates.delete(id);
       this.snapshots.delete(id);
@@ -1392,7 +1402,8 @@ var DialStoreClass = class {
    * Writes values into a panel. A user write (`{ source: 'user' }`, what
    * every DialKit control passes) is also saved into the active preset, or
    * the base values, persisted, and heard by `subscribeUserChanges`. A host
-   * write, the default, only changes the panel and notifies.
+   * write, the default, only changes the panel and notifies. A user write
+   * leaves a locked control as it is (see `setLocked`).
    */
   updateValues(panelId, updates, options) {
     const panel = this.panels.get(panelId);
@@ -1410,8 +1421,10 @@ var DialStoreClass = class {
       if (control?.type === "action") {
         continue;
       }
+      if (user && this.isLocked(panelId, path)) continue;
       const next = control?.type === "pad" ? normalizePadValue(value, control.pad) : control?.type === "anchor" ? normalizeAnchorValue(value, control.anchor) : control?.type === "layers" ? normalizeLayersValue(value) : control?.type === "pictures" ? normalizePicturesValue(value) : control?.type === "background" ? normalizeBackgroundValue(value, panel.values[path]) : value;
       if (sameControlValue(panel.values[path], next, control) && (!target || sameControlValue(target[path], next, control))) continue;
+      this.trackStart(panelId, path, user);
       panel.values[path] = next;
       validUpdates[path] = next;
       if (control?.type === "transition") {
@@ -1506,7 +1519,7 @@ var DialStoreClass = class {
     const keys = panel && this.resetKeysByPanel.get(panel)?.get(path);
     const targets = this.resetTargets(panelId);
     if (!panel || !keys || !targets) return false;
-    return keys.some((key) => key in targets && !sameValue(panel.values[key], targets[key]));
+    return this.differs(panelId, keys, panel.values, targets);
   }
   /**
    * Put the given paths back to their reset values (see `setResetValues`),
@@ -1525,7 +1538,30 @@ var DialStoreClass = class {
     const panel = this.panels.get(panelId);
     const targets = this.resetTargets(panelId);
     if (!panel || !targets) return false;
-    return paths.some((path) => path in targets && !sameValue(panel.values[path], targets[path]));
+    return this.differs(panelId, paths, panel.values, targets);
+  }
+  /** True when a reset would change one of the paths. A locked one stays. */
+  differs(panelId, paths, values, targets) {
+    return paths.some((path) => path in targets && !this.isLocked(panelId, path) && !sameValue(values[path], targets[path]));
+  }
+  /**
+   * Locks or unlocks controls. A locked control keeps its value through every
+   * edit made in the panel, a reset and the dice. The host's own writes and a
+   * version switch still change it. Locks last while the panel is registered.
+   */
+  setLocked(panelId, paths, locked) {
+    const set = this.lockedPaths.get(panelId) ?? /* @__PURE__ */ new Set();
+    for (const path of paths) {
+      if (locked) set.add(path);
+      else set.delete(path);
+    }
+    this.lockedPaths.set(panelId, set);
+    this.notify(panelId);
+  }
+  /** Whether the control at `path` is locked. A transition's mode follows its value. */
+  isLocked(panelId, path) {
+    const locked = this.lockedPaths.get(panelId);
+    return !!locked?.size && locked.has(path.replace(/\.__mode$/, ""));
   }
   /**
    * The values a reset returns to, by path, when they are not the config's
@@ -1553,6 +1589,39 @@ var DialStoreClass = class {
     return this.resetTargets(panelId)?.[path];
   }
   /**
+   * The value a double click on a slider puts back: its reset value. A control
+   * with none (see `setResetValues`) goes back to its starting value, the last
+   * one that did not come from a person's edit. An app can pass its saved values
+   * as the config's defaults, so the default of an edited control is the one
+   * from before the edit.
+   */
+  getStartValue(panelId, path) {
+    const host = this.hostResetValues.get(panelId);
+    if (host && path in host) return host[path];
+    const starts = this.startValues.get(panelId);
+    if (starts && path in starts) return starts[path];
+    return (host ? this.panels.get(panelId)?.values : this.defaultValues.get(panelId))?.[path];
+  }
+  /** Called before a write: a person's first edit keeps the start, the app's own write makes a new one. */
+  trackStart(panelId, path, user) {
+    const starts = this.startValues.get(panelId) ?? {};
+    if (!user) delete starts[path];
+    else if (!(path in starts)) {
+      const start = this.getStartValue(panelId, path);
+      if (start !== void 0) starts[path] = start;
+    }
+    this.startValues.set(panelId, starts);
+  }
+  /** A default that changes to anything but the value shown is a new one, not a saved edit. It may leave out a field, as a timeline keeps a curve's length apart. */
+  dropOldStarts(panelId, defaults, values) {
+    const starts = this.startValues.get(panelId);
+    const previous = this.defaultValues.get(panelId);
+    if (!starts || !previous) return;
+    for (const path of Object.keys(starts)) {
+      if (!sameValue(defaults[path], previous[path]) && !holdsValue(values[path], defaults[path])) delete starts[path];
+    }
+  }
+  /**
    * Counts the resets so far. A value that changes right after a new count
    * came from a reset, so a control can animate it; other outside changes,
    * like timeline playback, keep following the value at once.
@@ -1573,7 +1642,7 @@ var DialStoreClass = class {
     this.lastResetAt = now();
     const updates = {};
     for (const path of paths) {
-      if (path in targets) updates[path] = targets[path];
+      if (path in targets && !this.isLocked(panelId, path)) updates[path] = targets[path];
     }
     this.updateValues(panelId, updates, options?.source ? { source: options.source } : void 0);
   }
@@ -1725,6 +1794,7 @@ var DialStoreClass = class {
     const presets = this.presets.get(panelId) ?? [];
     const preset = presets.find((p) => p.id === presetId);
     if (!preset) return;
+    if (this.activePreset.get(panelId) !== presetId) this.startValues.delete(panelId);
     panel.values = { ...preset.values };
     this.snapshots.set(panelId, { ...panel.values });
     this.updateVisibility(panel);
@@ -2818,6 +2888,24 @@ function springProgress(t, { stiffness, damping, mass }) {
   const r2 = -zeta * w0 - wd;
   return 1 + (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r1 - r2);
 }
+var SPRING_GRAPH = { width: 256, height: 140, inset: 9, seconds: 2, steps: 100 };
+var SPRING_GRAPH_BOX = {
+  width: SPRING_GRAPH.width,
+  viewBox: `-${SPRING_GRAPH.inset} 0 ${SPRING_GRAPH.width + 2 * SPRING_GRAPH.inset} ${SPRING_GRAPH.height}`,
+  ticks: Array.from({ length: 21 }, (_, i) => `M${SPRING_GRAPH.width * i / 20} ${SPRING_GRAPH.height - 8}v-${i % 5 ? 5 : 11}`).join(" ")
+};
+function springGraph(spring, isSimpleMode) {
+  const { width, height, seconds, steps } = SPRING_GRAPH;
+  const params = springParams(isSimpleMode ? { type: "spring", visualDuration: spring.visualDuration ?? 0.3, bounce: spring.bounce ?? 0.2 } : { type: "spring", stiffness: spring.stiffness ?? 400, damping: spring.damping ?? 17, mass: spring.mass ?? 1 });
+  const values = Array.from({ length: steps + 1 }, (_, i) => springProgress(i / steps * seconds, params));
+  const min = Math.min(...values);
+  const range = Math.max(...values) - min || 1;
+  const y = (value) => height * (0.8 - (value - min) / range * 0.6);
+  return {
+    path: values.map((value, i) => `${i ? "L" : "M"} ${i / steps * width} ${y(value)}`).join(" "),
+    end: y(values[steps])
+  };
+}
 function springSettleDuration(params) {
   const w0 = Math.sqrt(params.stiffness / params.mass);
   const zeta = params.damping / (2 * Math.sqrt(params.stiffness * params.mass));
@@ -3064,6 +3152,7 @@ function parseTimelineConfig(config) {
       at: [clipAt, 0, duration, CLIP_VALUE_STEP]
     };
     if (clip.hints) clipDial._hints = { ...clip.hints };
+    if (clip.labels) clipDial._labels = { ...clip.labels };
     if (!hasSteps && !hasProps) {
       clipDial.duration = [total, 0, duration, CLIP_VALUE_STEP];
     }
@@ -4003,7 +4092,7 @@ import { memo as _$memo11 } from "solid-js/web";
 import { style as _$style2 } from "solid-js/web";
 import { setAttribute as _$setAttribute14 } from "solid-js/web";
 import { effect as _$effect14 } from "solid-js/web";
-import { insert as _$insert15 } from "solid-js/web";
+import { insert as _$insert14 } from "solid-js/web";
 import { use as _$use20 } from "solid-js/web";
 import { createComponent as _$createComponent14 } from "solid-js/web";
 import { createSignal as createSignal12, createEffect as createEffect22, onMount as onMount21, onCleanup as onCleanup24, Show as Show10, For as For6 } from "solid-js";
@@ -4041,6 +4130,8 @@ var HINTS = {
   panelClose: "Closes the panel.",
   copy: "Copies the panel's values as text, ready to paste into code.",
   sectionReset: "Sets every control in this section back to its default.",
+  lock: "Keeps this value as it is: no edit in the panel, no reset and no dice changes it.",
+  sectionRandomize: "Gives every control in this section a random value.",
   saveVersion: "Saves the current values as a new version, with a picture of the page.",
   version: "Switches to this version. Double-click its name to rename it.",
   deleteVersion: "Deletes this version.",
@@ -4082,7 +4173,7 @@ var TIMELINE_HINTS = {
   replay: "Plays the sequence again from the start.",
   loop: "Loops the sequence endlessly.",
   toggle: "Opens or closes the timeline's tracks.",
-  ruler: "Drag to move the playhead. Option-drag or Option-scroll to zoom. Shift-click resets the zoom.",
+  ruler: "Drag to move the playhead. Option-drag, Option-scroll or pinch to zoom. Shift-click resets the zoom.",
   playhead: "The current time. Drag to scrub.",
   copy: "Copies the sequence's values as text, ready to paste into code.",
   resize: "Drag to make the timeline taller or shorter.",
@@ -4606,9 +4697,9 @@ function applySliderDelta(panelId, path, control, effectiveStep, direction) {
 }
 function snapToDecile(rawValue, min, max) {
   const normalized = (rawValue - min) / (max - min);
-  const nearest = Math.round(normalized * 10) / 10;
-  if (Math.abs(normalized - nearest) <= 0.03125) {
-    return min + nearest * (max - min);
+  const nearest2 = Math.round(normalized * 10) / 10;
+  if (Math.abs(normalized - nearest2) <= 0.03125) {
+    return min + nearest2 * (max - min);
   }
   return rawValue;
 }
@@ -5431,7 +5522,7 @@ import { template as _$template22 } from "solid-js/web";
 import { delegateEvents as _$delegateEvents9 } from "solid-js/web";
 import { createComponent as _$createComponent12 } from "solid-js/web";
 import { effect as _$effect12 } from "solid-js/web";
-import { insert as _$insert13 } from "solid-js/web";
+import { insert as _$insert12 } from "solid-js/web";
 import { setAttribute as _$setAttribute12 } from "solid-js/web";
 import { use as _$use19 } from "solid-js/web";
 import { memo as _$memo10 } from "solid-js/web";
@@ -5678,10 +5769,10 @@ import { setAttribute as _$setAttribute10 } from "solid-js/web";
 import { effect as _$effect10 } from "solid-js/web";
 import { mergeProps as _$mergeProps } from "solid-js/web";
 import { memo as _$memo8 } from "solid-js/web";
-import { insert as _$insert11 } from "solid-js/web";
+import { insert as _$insert10 } from "solid-js/web";
 import { use as _$use16 } from "solid-js/web";
 import { createComponent as _$createComponent10 } from "solid-js/web";
-import { For as For3, batch, createEffect as createEffect18, createMemo as createMemo3, createSignal as createSignal9, on as on5, onCleanup as onCleanup20, onMount as onMount17, untrack as untrack3 } from "solid-js";
+import { For as For3, batch, createEffect as createEffect18, createMemo as createMemo4, createSignal as createSignal9, on as on5, onCleanup as onCleanup20, onMount as onMount17, untrack as untrack3 } from "solid-js";
 import { animate as animate5 } from "motion";
 
 // src/solid/components/ColorControl.tsx
@@ -7369,15 +7460,8 @@ function element5(tag, className, text) {
   if (text) el.textContent = text;
   return el;
 }
-var PILL_SPRING = springParams({ type: "spring", visualDuration: 0.3, bounce: 0 });
-var PILL_OMEGA = Math.sqrt(PILL_SPRING.stiffness / PILL_SPRING.mass);
-var PILL_DURATION = 0.55;
-function slideAxis(from2, velocity, to, t) {
-  const offset = from2 - to;
-  const b = velocity + PILL_OMEGA * offset;
-  const decay = Math.exp(-PILL_OMEGA * t);
-  return [to + (offset + b * t) * decay, (velocity - PILL_OMEGA * b * t) * decay];
-}
+var sameCell = (a, b) => a.x === b?.x && a.y === b.y;
+var nearest = (options, ratio) => options[Math.min(options.length - 1, Math.max(0, Math.floor(ratio * options.length)))];
 var MIDDLE = { x: "center", y: "center" };
 function anchorKeyPick(value, key) {
   if (value) return anchorValueFromKey(value, key);
@@ -7387,13 +7471,12 @@ function anchorKeyPick(value, key) {
 function mountAnchorControl(host, initial) {
   let props = initial;
   let value = normalizeAnchorValue(props.value);
-  let at;
-  let slide;
-  const grid = element5("div", "dialkit-anchor");
+  let drag;
+  const row = element5("div", "dialkit-anchor");
+  const name = element5("span", "dialkit-anchor-label");
+  const grid = element5("div", "dialkit-anchor-grid");
   grid.setAttribute("role", "radiogroup");
-  const pill = element5("span", "dialkit-anchor-pill");
-  pill.setAttribute("aria-hidden", "true");
-  grid.append(pill);
+  row.append(name, grid);
   const cells = ANCHOR_ROWS.flatMap((y) => ANCHOR_COLUMNS.map((x) => {
     const cell = element5("button", "dialkit-anchor-cell");
     const option = { x, y };
@@ -7401,58 +7484,70 @@ function mountAnchorControl(host, initial) {
     cell.setAttribute("role", "radio");
     cell.setAttribute("aria-label", anchorLabel(option));
     cell.append(element5("span", "dialkit-anchor-dot"));
-    cell.addEventListener("click", () => commit(option));
+    cell.addEventListener("click", (event) => {
+      if (event.detail === 0) commit(option);
+    });
     grid.append(cell);
     return { cell, option };
   }));
-  host.append(grid);
-  function move(to) {
-    const from2 = at;
-    at = to;
-    pill.style.translate = `${to[0] * 100}% ${to[1] * 100}%`;
-    if (!from2 || from2[0] === to[0] && from2[1] === to[1]) return;
-    if (typeof pill.animate !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let start = from2;
-    let velocity = [0, 0];
-    if (slide?.animation.playState === "running") {
-      const t = Number(slide.animation.currentTime ?? 0) / 1e3;
-      const { from: prev, velocity: v, to: target } = slide;
-      const [x, vx] = slideAxis(prev[0], v[0], target[0], t);
-      const [y, vy] = slideAxis(prev[1], v[1], target[1], t);
-      start = [x, y];
-      velocity = [vx, vy];
-    }
-    slide?.animation.cancel();
-    const count = Math.ceil(PILL_DURATION * 60);
-    const frames = Array.from({ length: count + 1 }, (_, index) => {
-      const t = index / count * PILL_DURATION;
-      const x = index === count ? to[0] : slideAxis(start[0], velocity[0], to[0], t)[0];
-      const y = index === count ? to[1] : slideAxis(start[1], velocity[1], to[1], t)[0];
-      return { translate: `${x * 100}% ${y * 100}%` };
-    });
-    slide = { from: start, velocity, to, animation: pill.animate(frames, { duration: PILL_DURATION * 1e3, easing: "linear" }) };
-  }
+  host.append(row);
   function render() {
-    setHint(grid, props.hint);
+    setHint(row, props.hint);
+    name.textContent = props.label;
     grid.setAttribute("aria-label", props.label);
-    grid.toggleAttribute("data-empty", !value);
-    if (value) move([ANCHOR_COLUMNS.indexOf(value.x), ANCHOR_ROWS.indexOf(value.y)]);
-    else {
-      slide?.animation.cancel();
-      at = void 0;
-    }
     const stop2 = value ?? MIDDLE;
     for (const { cell, option } of cells) {
-      const checked = !!value && option.x === value.x && option.y === value.y;
-      cell.setAttribute("aria-checked", String(checked));
-      cell.tabIndex = option.x === stop2.x && option.y === stop2.y ? 0 : -1;
+      cell.setAttribute("aria-checked", String(sameCell(option, value)));
+      cell.tabIndex = sameCell(option, stop2) ? 0 : -1;
     }
   }
   function commit(next) {
-    if (value && next.x === value.x && next.y === value.y) return;
+    if (sameCell(next, value)) return;
     value = next;
     render();
     props.onChange({ ...value });
+  }
+  const focusPick = () => cells.find(({ option }) => sameCell(option, value))?.cell.focus({ preventScroll: true });
+  function pickAt(event) {
+    const rect = grid.getBoundingClientRect();
+    commit({
+      x: nearest(ANCHOR_COLUMNS, (event.clientX - rect.left) / rect.width),
+      y: nearest(ANCHOR_ROWS, (event.clientY - rect.top) / rect.height)
+    });
+  }
+  function cancelDrag(event) {
+    if (event.key !== "Escape" || !drag) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { from: from2 } = drag;
+    endDrag();
+    if (from2) commit(from2);
+  }
+  function endDrag() {
+    if (!drag) return;
+    const { pointerId } = drag;
+    drag = void 0;
+    window.removeEventListener("keydown", cancelDrag, true);
+    if (grid.hasPointerCapture(pointerId)) grid.releasePointerCapture(pointerId);
+  }
+  grid.addEventListener("pointerdown", (event) => {
+    if (drag || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    drag = { pointerId: event.pointerId, from: value };
+    grid.setPointerCapture(event.pointerId);
+    window.addEventListener("keydown", cancelDrag, true);
+    pickAt(event);
+    focusPick();
+  });
+  grid.addEventListener("pointermove", (event) => {
+    if (event.pointerId === drag?.pointerId) pickAt(event);
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    grid.addEventListener(type, (event) => {
+      if (event.pointerId !== drag?.pointerId) return;
+      endDrag();
+      focusPick();
+    });
   }
   grid.addEventListener("keydown", (event) => {
     if (event.altKey || event.metaKey || event.ctrlKey) return;
@@ -7461,7 +7556,7 @@ function mountAnchorControl(host, initial) {
     event.preventDefault();
     event.stopPropagation();
     commit(next);
-    cells.find(({ option }) => option.x === next.x && option.y === next.y)?.cell.focus({ preventScroll: true });
+    focusPick();
   });
   render();
   return {
@@ -7471,9 +7566,9 @@ function mountAnchorControl(host, initial) {
       render();
     },
     destroy() {
-      slide?.animation.cancel();
-      setHint(grid, void 0);
-      grid.remove();
+      endDrag();
+      setHint(row, void 0);
+      row.remove();
     }
   };
 }
@@ -7892,6 +7987,115 @@ import { template as _$template8 } from "solid-js/web";
 import { use as _$use8 } from "solid-js/web";
 import { createEffect as createEffect10, onCleanup as onCleanup12, onMount as onMount9 } from "solid-js";
 
+// src/lock.ts
+var LABELS = [
+  ".dialkit-slider-label",
+  ".dialkit-labeled-control-label",
+  ".dialkit-color-label",
+  ".dialkit-text-label",
+  ".dialkit-select-label",
+  ".dialkit-image-label",
+  ".dialkit-anchor-label",
+  ".dialkit-pad-label",
+  ".dialkit-fields-label",
+  ".dialkit-folder-title",
+  ".dialkit-pad-field > span",
+  ".dialkit-fields-field > span"
+].join(",");
+var LOCK = ".dialkit-lock";
+var EVENTS = ["pointerdown", "mousedown", "click", "dblclick", "keydown", "beforeinput", "paste", "drop"];
+var PASSING_KEYS = ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"];
+var SHACKLE = "M5.375 7.625V5.25C5.375 3.65 6.4 2.625 8 2.625S10.625 3.65 10.625 5.25V7.625";
+var BODY = "M6.125 7.625H9.875C12.313 7.625 12.875 8.187 12.875 10.625V10.875C12.875 13.313 12.313 13.875 9.875 13.875H6.125C3.687 13.875 3.125 13.313 3.125 10.875V10.625C3.125 8.187 3.687 7.625 6.125 7.625Z";
+function trackLabelEnd(host, lock) {
+  const measure = () => {
+    const label = [...host.querySelectorAll(LABELS)].find((node) => node.offsetWidth > 0);
+    lock.hidden = !label;
+    if (!label) return;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const box = host.getBoundingClientRect();
+    const text = range.getBoundingClientRect();
+    const scale = host.offsetWidth && box.width ? box.width / host.offsetWidth : 1;
+    const end = Math.min(text.right, label.getBoundingClientRect().right);
+    lock.style.setProperty("--dial-lock-left", `${(end - box.left) / scale}px`);
+    lock.style.setProperty("--dial-lock-top", `${(text.top + text.height / 2 - box.top) / scale}px`);
+  };
+  const observer = new ResizeObserver(measure);
+  observer.observe(host);
+  host.addEventListener("pointerenter", measure);
+  host.addEventListener("focusin", measure);
+  measure();
+  return () => {
+    observer.disconnect();
+    host.removeEventListener("pointerenter", measure);
+    host.removeEventListener("focusin", measure);
+  };
+}
+function shakeLock(lock) {
+  const svg2 = lock.querySelector("svg");
+  if (typeof svg2?.animate !== "function") return;
+  svg2.getAnimations().forEach((animation) => animation.cancel());
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  svg2.animate(
+    reduced ? { opacity: [1, 0.4, 1] } : { transform: ["none", "translateX(-2px) rotate(-10deg)", "translateX(2px) rotate(9deg)", "translateX(-1px) rotate(-6deg)", "translateX(1px) rotate(3deg)", "none"] },
+    { duration: 275, easing: "ease-out" }
+  );
+}
+function blockLocked(content, onTry) {
+  const block = (event) => {
+    if (event.target instanceof Element && event.target.closest(LOCK)) return;
+    if (event instanceof KeyboardEvent && PASSING_KEYS.includes(event.key)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "pointerdown" || event instanceof KeyboardEvent && !event.repeat) onTry();
+  };
+  for (const name of EVENTS) content.addEventListener(name, block, true);
+  content.setAttribute("data-control-locked", "true");
+  return () => {
+    for (const name of EVENTS) content.removeEventListener(name, block, true);
+    content.removeAttribute("data-control-locked");
+  };
+}
+function mountLock(host, initial, content = host) {
+  let props = initial;
+  let unblock;
+  const button2 = document.createElement("button");
+  button2.type = "button";
+  button2.className = "dialkit-lock";
+  button2.dataset.hint = HINTS.lock;
+  button2.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+  button2.addEventListener("click", (event) => {
+    event.stopPropagation();
+    props.onToggle(!props.locked);
+  });
+  host.append(button2);
+  const untrack4 = trackLabelEnd(host, button2);
+  function render() {
+    button2.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
+    button2.setAttribute("aria-pressed", String(props.locked));
+    if (props.locked && content) {
+      unblock ?? (unblock = blockLocked(content, () => shakeLock(button2)));
+    } else {
+      unblock?.();
+      unblock = void 0;
+    }
+  }
+  render();
+  return {
+    button: button2,
+    update(next) {
+      props = next;
+      render();
+    },
+    destroy() {
+      unblock?.();
+      untrack4();
+      button2.remove();
+    }
+  };
+}
+
 // src/fields-control.ts
 function scaleFields(ranges, values, index, next) {
   const base = values.map((value, i) => Math.max(ranges[i].min, Math.min(ranges[i].max, value)));
@@ -8154,11 +8358,25 @@ function mountFields(host, initial, captioned = true) {
     signature = next;
     endScrub();
     fieldLock.reset();
-    fields.forEach(({ field: field2 }) => {
+    fields.forEach(({ field: field2, lock: own }) => {
+      own?.destroy();
       setHint(field2, void 0);
       field2.remove();
     });
     fields = axes().map((_, index) => createField(index));
+  }
+  function renderLock(index, { path, label: name }) {
+    const state4 = fields[index];
+    const { locks } = props;
+    state4.field.classList.toggle("dialkit-lock-row", locks !== void 0);
+    if (!locks) {
+      state4.lock?.destroy();
+      state4.lock = void 0;
+      return;
+    }
+    const next = { label: name, locked: locks.paths.includes(path), onToggle: (on8) => locks.onToggle(path, on8) };
+    if (state4.lock) state4.lock.update(next);
+    else state4.lock = mountLock(state4.field, next);
   }
   function render() {
     root.setAttribute("aria-label", props.label);
@@ -8191,11 +8409,19 @@ function mountFields(host, initial, captioned = true) {
         input.value = input.defaultValue = text;
         if (document.activeElement === input) input.select();
       }
+      renderLock(index, control);
     });
   }
   build();
   render();
   return {
+    /** Shakes the locks of the numbers at `paths`, after an edit they stopped. */
+    shake(paths) {
+      axes().forEach(({ path }, index) => {
+        const own = fields[index].lock;
+        if (own && paths.includes(path)) shakeLock(own.button);
+      });
+    },
     update(next) {
       props = next;
       values = next.values;
@@ -8208,7 +8434,10 @@ function mountFields(host, initial, captioned = true) {
     },
     destroy() {
       endScrub();
-      fields.forEach(({ field: field2 }) => setHint(field2, void 0));
+      fields.forEach(({ field: field2, lock: own }) => {
+        own?.destroy();
+        setHint(field2, void 0);
+      });
       setHint(root, void 0);
       root.remove();
     }
@@ -9115,6 +9344,32 @@ function observeTextSize(input) {
   };
 }
 
+// src/slider-start.ts
+function createSliderStart(initial) {
+  let start = initial;
+  let shown = initial;
+  let edited = false;
+  return {
+    /** Tells the value the slider shows now. */
+    show(value) {
+      if (value === shown) return;
+      shown = value;
+      if (!edited) start = value;
+      edited = false;
+    },
+    /** Tells that the slider itself is about to send `value`. */
+    edit(value) {
+      edited = value !== shown;
+    },
+    value: () => start
+  };
+}
+function startNumber(panelId, path, key) {
+  const start = DialStore.getStartValue(panelId, path);
+  const value = key === void 0 ? start : start?.[key];
+  return typeof value === "number" ? value : void 0;
+}
+
 // src/vanilla/controls.ts
 function appendShortcut(label, shortcut, active = false, toggle = false) {
   if (!shortcut)
@@ -9123,6 +9378,7 @@ function appendShortcut(label, shortcut, active = false, toggle = false) {
 }
 function mountSlider(host, initial) {
   let props = initial;
+  const start = createSliderStart(initial.value);
   const wrapper = element6("div", "dialkit-slider-wrapper");
   const track = element6("div", "dialkit-slider");
   track.tabIndex = 0;
@@ -9195,6 +9451,8 @@ function mountSlider(host, initial) {
     }
   }
   const commit = (value) => {
+    start.edit(value);
+    start.show(value);
     props = { ...props, value };
     render();
     props.onChange(value);
@@ -9294,6 +9552,14 @@ function mountSlider(host, initial) {
     }
     endDrag();
   });
+  track.addEventListener("dblclick", () => {
+    if (editing)
+      return;
+    const { min, max } = range();
+    const from2 = props.value;
+    commit(Math.max(min, Math.min(max, props.resetTo?.() ?? start.value())));
+    springFrom(from2);
+  });
   track.addEventListener("pointercancel", endDrag);
   track.addEventListener("lostpointercapture", endDrag);
   track.addEventListener("mouseenter", () => {
@@ -9340,6 +9606,7 @@ function mountSlider(host, initial) {
     update(next) {
       const from2 = props.value;
       const isReset = (next.resetCount ?? 0) !== (props.resetCount ?? 0);
+      start.show(next.value);
       props = next;
       render();
       if (isReset && from2 !== props.value && !drag)
@@ -11020,6 +11287,12 @@ function Slider(props) {
   const min = () => props.min ?? 0;
   const max = () => props.max ?? 1;
   const step = () => props.step ?? 0.01;
+  const start = createSliderStart(props.value);
+  createEffect14(() => start.show(props.value));
+  const change = (next) => {
+    start.edit(next);
+    props.onChange(next);
+  };
   let wrapperRef;
   let trackRef;
   let fillRef;
@@ -11149,7 +11422,7 @@ function Slider(props) {
         snapAnim = null;
       }
       fillPercent.jump(newPct);
-      props.onChange(roundValue(newValue, step(), min(), max()));
+      change(roundValue(newValue, step(), min(), max()));
     }
   };
   const handlePointerUp = (e) => {
@@ -11166,7 +11439,7 @@ function Slider(props) {
           snapAnim = null;
         }
       });
-      props.onChange(roundValue(snappedValue, step(), min(), max()));
+      change(roundValue(snappedValue, step(), min(), max()));
     }
     if (rubberStretchPx.get() !== 0) {
       if (rubberAnim) rubberAnim.stop();
@@ -11179,6 +11452,18 @@ function Slider(props) {
     setIsInteracting(false);
     setIsDragging(false);
     pointerDownPos = null;
+  };
+  const handleDoubleClick = () => {
+    if (showInput()) return;
+    const next = Math.max(min(), Math.min(max(), props.resetTo?.() ?? start.value()));
+    snapAnim?.stop();
+    snapAnim = animate4(fillPercent, percentFromValue(next), {
+      ...SNAP_SPRING,
+      onComplete: () => {
+        snapAnim = null;
+      }
+    });
+    change(next);
   };
   const handlePointerCancel = () => {
     cancelInteraction();
@@ -11236,7 +11521,7 @@ function Slider(props) {
     const parsed = parseFloat(inputValue());
     if (!isNaN(parsed)) {
       const clamped = Math.max(min(), Math.min(max(), parsed));
-      props.onChange(roundValue(clamped, step(), min(), max()));
+      change(roundValue(clamped, step(), min(), max()));
     }
     setShowInput(false);
     setIsValueHovered(false);
@@ -11343,6 +11628,7 @@ function Slider(props) {
     typeof _ref$ === "function" ? _$use12(_ref$, _el$3) : wrapperRef = _el$3;
     _el$4.addEventListener("mouseleave", () => setIsHovered(false));
     _el$4.addEventListener("mouseenter", () => setIsHovered(true));
+    _el$4.$$dblclick = handleDoubleClick;
     _el$4.addEventListener("pointercancel", handlePointerCancel);
     _el$4.$$pointerup = handlePointerUp;
     _el$4.$$pointermove = handlePointerMove;
@@ -11351,7 +11637,7 @@ function Slider(props) {
       snapAnim?.stop();
       snapAnim = null;
       fillPercent.jump(percentFromValue(next));
-      props.onChange(next);
+      change(next);
     }, () => {
       editingEnded = false;
       setInputValue(props.value.toFixed(decimalsForStep(step(), min(), max())));
@@ -11454,101 +11740,47 @@ function Slider(props) {
     return _el$3;
   })();
 }
-_$delegateEvents5(["keydown", "pointerdown", "pointermove", "pointerup", "input", "click", "mousedown"]);
+_$delegateEvents5(["keydown", "pointerdown", "pointermove", "pointerup", "dblclick", "input", "click", "mousedown"]);
 
 // src/solid/components/SpringControl.tsx
 import { template as _$template14 } from "solid-js/web";
 import { memo as _$memo5 } from "solid-js/web";
-import { insert as _$insert7 } from "solid-js/web";
+import { insert as _$insert6 } from "solid-js/web";
 import { createComponent as _$createComponent7 } from "solid-js/web";
 
 // src/solid/components/SpringVisualization.tsx
 import { template as _$template13 } from "solid-js/web";
-import { effect as _$effect6 } from "solid-js/web";
-import { insert as _$insert6 } from "solid-js/web";
 import { setAttribute as _$setAttribute6 } from "solid-js/web";
-var _tmpl$21 = /* @__PURE__ */ _$template13(`<svg><line stroke="rgba(255, 255, 255, 0.08)"stroke-width=1></svg>`, false, true, false);
-var _tmpl$26 = /* @__PURE__ */ _$template13(`<svg viewBox="0 0 256 140"class=dialkit-spring-viz><line x1=0 y1=70 x2=256 y2=70 stroke="rgba(255, 255, 255, 0.15)"stroke-width=1 stroke-dasharray=4,4></line><path fill=none stroke="rgba(255, 255, 255, 0.6)"stroke-width=2 stroke-linecap=round stroke-linejoin=round>`);
-function generateSpringCurve(stiffness, damping, mass, duration) {
-  const points = [];
-  const steps = 100;
-  const dt = duration / steps;
-  let position = 0;
-  let velocity = 0;
-  const target = 1;
-  for (let i = 0; i <= steps; i++) {
-    const time = i * dt;
-    points.push([time, position]);
-    const springForce = -stiffness * (position - target);
-    const dampingForce = -damping * velocity;
-    const acceleration = (springForce + dampingForce) / mass;
-    velocity += acceleration * dt;
-    position += velocity * dt;
-  }
-  return points;
-}
+import { effect as _$effect6 } from "solid-js/web";
+import { createMemo as createMemo3 } from "solid-js";
+var _tmpl$21 = /* @__PURE__ */ _$template13(`<svg preserveAspectRatio=none class=dialkit-spring-viz role=img aria-label="Spring response curve"><line class=dialkit-spring-guide x1=0></line><path class=dialkit-spring-curve></path><path class=dialkit-spring-ticks>`);
 function SpringVisualization(props) {
-  const width = 256;
-  const height = 140;
-  const params = () => {
-    let stiffness;
-    let damping;
-    let mass;
-    if (props.isSimpleMode) {
-      const visualDuration = props.spring.visualDuration ?? 0.3;
-      const bounce = props.spring.bounce ?? 0.2;
-      mass = 1;
-      stiffness = Math.pow(2 * Math.PI / visualDuration, 2);
-      const dampingRatio = 1 - bounce;
-      damping = 2 * dampingRatio * Math.sqrt(stiffness * mass);
-    } else {
-      stiffness = props.spring.stiffness ?? 400;
-      damping = props.spring.damping ?? 17;
-      mass = props.spring.mass ?? 1;
-    }
-    const duration = 2;
-    const points = generateSpringCurve(stiffness, damping, mass, duration);
-    const values = points.map(([, value]) => value);
-    const minValue = Math.min(...values);
-    const maxValue = Math.max(...values);
-    const valueRange = maxValue - minValue;
-    const pathData = points.map(([time, value], i) => {
-      const x = time / duration * width;
-      const normalizedValue = (value - minValue) / (valueRange || 1);
-      const y = height - (normalizedValue * height * 0.6 + height * 0.2);
-      return `${i === 0 ? "M" : "L"} ${x} ${y}`;
-    }).join(" ");
-    return pathData;
-  };
-  const gridLines = () => {
-    const lines = [];
-    for (let i = 1; i < 4; i++) {
-      const x = width / 4 * i;
-      const y = height / 4 * i;
-      lines.push(createLine(x, 0, x, height), createLine(0, y, width, y));
-    }
-    return lines;
-  };
-  function createLine(x1, y1, x2, y2) {
-    return (() => {
-      var _el$ = _tmpl$21();
-      _$setAttribute6(_el$, "x1", x1);
-      _$setAttribute6(_el$, "y1", y1);
-      _$setAttribute6(_el$, "x2", x2);
-      _$setAttribute6(_el$, "y2", y2);
-      return _el$;
-    })();
-  }
+  const graph = createMemo3(() => springGraph(props.spring, props.isSimpleMode));
   return (() => {
-    var _el$2 = _tmpl$26(), _el$3 = _el$2.firstChild, _el$4 = _el$3.nextSibling;
-    _$insert6(_el$2, gridLines, _el$3);
-    _$effect6(() => _$setAttribute6(_el$4, "d", params()));
-    return _el$2;
+    var _el$ = _tmpl$21(), _el$2 = _el$.firstChild, _el$3 = _el$2.nextSibling, _el$4 = _el$3.nextSibling;
+    _$effect6((_p$) => {
+      var _v$ = SPRING_GRAPH_BOX.viewBox, _v$2 = SPRING_GRAPH_BOX.width, _v$3 = graph().end, _v$4 = graph().end, _v$5 = graph().path, _v$6 = SPRING_GRAPH_BOX.ticks;
+      _v$ !== _p$.e && _$setAttribute6(_el$, "viewBox", _p$.e = _v$);
+      _v$2 !== _p$.t && _$setAttribute6(_el$2, "x2", _p$.t = _v$2);
+      _v$3 !== _p$.a && _$setAttribute6(_el$2, "y1", _p$.a = _v$3);
+      _v$4 !== _p$.o && _$setAttribute6(_el$2, "y2", _p$.o = _v$4);
+      _v$5 !== _p$.i && _$setAttribute6(_el$3, "d", _p$.i = _v$5);
+      _v$6 !== _p$.n && _$setAttribute6(_el$4, "d", _p$.n = _v$6);
+      return _p$;
+    }, {
+      e: void 0,
+      t: void 0,
+      a: void 0,
+      o: void 0,
+      i: void 0,
+      n: void 0
+    });
+    return _el$;
   })();
 }
 
 // src/solid/components/SpringControl.tsx
-var _tmpl$27 = /* @__PURE__ */ _$template14(`<div style=display:flex;flex-direction:column;gap:6px><div class="dialkit-labeled-control dialkit-transition-type"><span class=dialkit-labeled-control-label>Type`);
+var _tmpl$26 = /* @__PURE__ */ _$template14(`<div class=dialkit-transition-fields><div class="dialkit-labeled-control dialkit-transition-type"><span class=dialkit-labeled-control-label>Type`);
 function SpringControl(props) {
   const mode = fromStore(() => DialStore.getSpringMode(props.panelId, props.path), (notify3) => DialStore.subscribe(props.panelId, notify3));
   const isSimpleMode = () => mode() === "simple";
@@ -11578,6 +11810,7 @@ function SpringControl(props) {
       props.onChange(cache.advanced);
     }
   };
+  const startOf = (key) => startNumber(props.panelId, props.path, key);
   const handleUpdate = (key, value) => {
     if (isSimpleMode()) {
       const {
@@ -11617,8 +11850,8 @@ function SpringControl(props) {
       return props.changed;
     },
     get children() {
-      var _el$ = _tmpl$27(), _el$2 = _el$.firstChild, _el$3 = _el$2.firstChild;
-      _$insert7(_el$2, _$createComponent7(SegmentedControl, {
+      var _el$ = _tmpl$26(), _el$2 = _el$.firstChild, _el$3 = _el$2.firstChild;
+      _$insert6(_el$2, _$createComponent7(SegmentedControl, {
         options: [{
           value: "simple",
           label: "Time"
@@ -11631,7 +11864,7 @@ function SpringControl(props) {
         },
         onChange: handleModeChange
       }), null);
-      _$insert7(_el$, _$createComponent7(SpringVisualization, {
+      _$insert6(_el$, _$createComponent7(SpringVisualization, {
         get spring() {
           return props.spring;
         },
@@ -11639,7 +11872,7 @@ function SpringControl(props) {
           return isSimpleMode();
         }
       }), null);
-      _$insert7(_el$, (() => {
+      _$insert6(_el$, (() => {
         var _c$ = _$memo5(() => !!isSimpleMode());
         return () => _c$() ? [_$createComponent7(Slider, {
           label: "Duration",
@@ -11653,7 +11886,8 @@ function SpringControl(props) {
           unit: "s",
           get hint() {
             return HINTS.springDuration;
-          }
+          },
+          resetTo: () => startOf("visualDuration")
         }), _$createComponent7(Slider, {
           label: "Bounce",
           get value() {
@@ -11665,7 +11899,8 @@ function SpringControl(props) {
           step: 0.05,
           get hint() {
             return HINTS.bounce;
-          }
+          },
+          resetTo: () => startOf("bounce")
         })] : [_$createComponent7(Slider, {
           label: "Stiffness",
           get value() {
@@ -11677,7 +11912,8 @@ function SpringControl(props) {
           step: 10,
           get hint() {
             return HINTS.stiffness;
-          }
+          },
+          resetTo: () => startOf("stiffness")
         }), _$createComponent7(Slider, {
           label: "Damping",
           get value() {
@@ -11689,7 +11925,8 @@ function SpringControl(props) {
           step: 1,
           get hint() {
             return HINTS.damping;
-          }
+          },
+          resetTo: () => startOf("damping")
         }), _$createComponent7(Slider, {
           label: "Mass",
           get value() {
@@ -11701,7 +11938,8 @@ function SpringControl(props) {
           step: 0.1,
           get hint() {
             return HINTS.mass;
-          }
+          },
+          resetTo: () => startOf("mass")
         })];
       })(), null);
       return _el$;
@@ -11714,10 +11952,10 @@ import { template as _$template15 } from "solid-js/web";
 import { delegateEvents as _$delegateEvents6 } from "solid-js/web";
 import { effect as _$effect7 } from "solid-js/web";
 import { use as _$use13 } from "solid-js/web";
-import { insert as _$insert8 } from "solid-js/web";
+import { insert as _$insert7 } from "solid-js/web";
 import { setAttribute as _$setAttribute7 } from "solid-js/web";
 import { createEffect as createEffect15, createUniqueId as createUniqueId3, onCleanup as onCleanup17, onMount as onMount14 } from "solid-js";
-var _tmpl$28 = /* @__PURE__ */ _$template15(`<div class=dialkit-text-control><label class=dialkit-text-label></label><textarea rows=1 class=dialkit-text-input>`);
+var _tmpl$27 = /* @__PURE__ */ _$template15(`<div class=dialkit-text-control><label class=dialkit-text-label></label><textarea rows=1 class=dialkit-text-input>`);
 function TextControl(props) {
   createHints(() => !!props.hint);
   const inputId = createUniqueId3();
@@ -11733,9 +11971,9 @@ function TextControl(props) {
     size?.update();
   });
   return (() => {
-    var _el$ = _tmpl$28(), _el$2 = _el$.firstChild, _el$3 = _el$2.nextSibling;
+    var _el$ = _tmpl$27(), _el$2 = _el$.firstChild, _el$3 = _el$2.nextSibling;
     _$setAttribute7(_el$2, "for", inputId);
-    _$insert8(_el$2, () => props.label);
+    _$insert7(_el$2, () => props.label);
     _el$3.$$input = (e) => props.onChange(e.currentTarget.value);
     var _ref$ = inputRef;
     typeof _ref$ === "function" ? _$use13(_ref$, _el$3) : inputRef = _el$3;
@@ -11762,27 +12000,27 @@ import { memo as _$memo6 } from "solid-js/web";
 import { createComponent as _$createComponent8 } from "solid-js/web";
 import { className as _$className3 } from "solid-js/web";
 import { effect as _$effect8 } from "solid-js/web";
-import { insert as _$insert9 } from "solid-js/web";
+import { insert as _$insert8 } from "solid-js/web";
 import { Show as Show6 } from "solid-js";
-var _tmpl$29 = /* @__PURE__ */ _$template16(`<span>`);
-var _tmpl$210 = /* @__PURE__ */ _$template16(`<div class=dialkit-labeled-control><span class=dialkit-labeled-control-label>`);
+var _tmpl$28 = /* @__PURE__ */ _$template16(`<span>`);
+var _tmpl$29 = /* @__PURE__ */ _$template16(`<div class=dialkit-labeled-control><span class=dialkit-labeled-control-label>`);
 function Toggle(props) {
   createHints(() => !!props.hint);
   return (() => {
-    var _el$ = _tmpl$210(), _el$2 = _el$.firstChild;
-    _$insert9(_el$2, () => props.label, null);
-    _$insert9(_el$2, _$createComponent8(Show6, {
+    var _el$ = _tmpl$29(), _el$2 = _el$.firstChild;
+    _$insert8(_el$2, () => props.label, null);
+    _$insert8(_el$2, _$createComponent8(Show6, {
       get when() {
         return props.shortcut;
       },
       get children() {
-        var _el$3 = _tmpl$29();
-        _$insert9(_el$3, () => formatToggleShortcut(props.shortcut));
+        var _el$3 = _tmpl$28();
+        _$insert8(_el$3, () => formatToggleShortcut(props.shortcut));
         _$effect8(() => _$className3(_el$3, `dialkit-shortcut-pill${props.shortcutActive ? " dialkit-shortcut-pill-active" : ""}`));
         return _el$3;
       }
     }), null);
-    _$insert9(_el$, _$createComponent8(SegmentedControl, {
+    _$insert8(_el$, _$createComponent8(SegmentedControl, {
       options: [{
         value: "off",
         label: "Off"
@@ -11805,7 +12043,7 @@ import { template as _$template18 } from "solid-js/web";
 import { use as _$use15 } from "solid-js/web";
 import { setAttribute as _$setAttribute9 } from "solid-js/web";
 import { effect as _$effect9 } from "solid-js/web";
-import { insert as _$insert10 } from "solid-js/web";
+import { insert as _$insert9 } from "solid-js/web";
 import { createComponent as _$createComponent9 } from "solid-js/web";
 import { memo as _$memo7 } from "solid-js/web";
 
@@ -11832,7 +12070,6 @@ function mountEasingVisualization(host, initial) {
     svg2.append(node);
     return node;
   };
-  const reference = shape("line", "dialkit-easing-reference");
   const tangents = [shape("line", "dialkit-easing-tangent"), shape("line", "dialkit-easing-tangent")];
   const path = shape("path", "dialkit-easing-curve");
   const endpoints = [shape("circle", "dialkit-easing-endpoint"), shape("circle", "dialkit-easing-endpoint")];
@@ -11900,7 +12137,6 @@ function mountEasingVisualization(host, initial) {
   function render() {
     const graph = fitEasingGraph(shown ?? value, width, height);
     svg2.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    line(reference, graph.start, graph.end);
     [graph.start, graph.end].forEach((point, index) => {
       line(tangents[index], point, easingGuideEnd(point, graph.handles[index]));
       endpoints[index].setAttribute("cx", String(point.x));
@@ -12526,8 +12762,8 @@ function EasingVisualization(props) {
 }
 
 // src/solid/components/TransitionControl.tsx
-var _tmpl$31 = /* @__PURE__ */ _$template18(`<div style=display:flex;flex-direction:column;gap:var(--dial-row-gap)><div class="dialkit-labeled-control dialkit-transition-type"><span class=dialkit-labeled-control-label>Type`);
-var _tmpl$211 = /* @__PURE__ */ _$template18(`<div>`);
+var _tmpl$31 = /* @__PURE__ */ _$template18(`<div class=dialkit-transition-fields><div class="dialkit-labeled-control dialkit-transition-type"><span class=dialkit-labeled-control-label>Type`);
+var _tmpl$210 = /* @__PURE__ */ _$template18(`<div>`);
 function TransitionControl(props) {
   const mode = fromStore(() => DialStore.getTransitionMode(props.panelId, props.path), (notify3) => DialStore.subscribe(props.panelId, notify3));
   createHints(() => true);
@@ -12576,6 +12812,7 @@ function TransitionControl(props) {
     DialStore.updateTransitionMode(props.panelId, props.path, copied.mode);
     props.onChange(copied.value);
   };
+  const startOf = (key) => startNumber(props.panelId, props.path, key);
   const handleSpringUpdate = (key, value) => {
     const current2 = spring();
     if (isSimple()) {
@@ -12630,7 +12867,8 @@ function TransitionControl(props) {
       unit: "s",
       get hint() {
         return _$memo7(() => !!isEasing())() ? HINTS.easingDuration : HINTS.springDuration;
-      }
+      },
+      resetTo: () => external ? void 0 : startOf(isEasing() ? "duration" : "visualDuration")
     });
   };
   return _$createComponent9(Folder, {
@@ -12660,7 +12898,7 @@ function TransitionControl(props) {
     },
     get children() {
       var _el$ = _tmpl$31(), _el$2 = _el$.firstChild, _el$3 = _el$2.firstChild;
-      _$insert10(_el$2, _$createComponent9(SegmentedControl, {
+      _$insert9(_el$2, _$createComponent9(SegmentedControl, {
         options: [{
           value: "easing",
           label: "Easing"
@@ -12676,7 +12914,7 @@ function TransitionControl(props) {
         },
         onChange: handleModeChange
       }), null);
-      _$insert10(_el$, _$createComponent9(Show7, {
+      _$insert9(_el$, _$createComponent9(Show7, {
         get when() {
           return isEasing();
         },
@@ -12702,7 +12940,7 @@ function TransitionControl(props) {
           });
         }
       }), null);
-      _$insert10(_el$, _$createComponent9(Show7, {
+      _$insert9(_el$, _$createComponent9(Show7, {
         get when() {
           return isEasing();
         },
@@ -12734,7 +12972,7 @@ function TransitionControl(props) {
           })];
         }
       }), null);
-      _$insert10(_el$, _$createComponent9(Show7, {
+      _$insert9(_el$, _$createComponent9(Show7, {
         get when() {
           return isSimple();
         },
@@ -12750,11 +12988,12 @@ function TransitionControl(props) {
             step: 0.05,
             get hint() {
               return HINTS.bounce;
-            }
+            },
+            resetTo: () => startOf("bounce")
           });
         }
       }), null);
-      _$insert10(_el$, _$createComponent9(Show7, {
+      _$insert9(_el$, _$createComponent9(Show7, {
         get when() {
           return _$memo7(() => !!!isEasing())() && !isSimple();
         },
@@ -12770,7 +13009,8 @@ function TransitionControl(props) {
             step: 10,
             get hint() {
               return HINTS.stiffness;
-            }
+            },
+            resetTo: () => startOf("stiffness")
           }), _$createComponent9(Slider, {
             label: "Damping",
             get value() {
@@ -12782,7 +13022,8 @@ function TransitionControl(props) {
             step: 1,
             get hint() {
               return HINTS.damping;
-            }
+            },
+            resetTo: () => startOf("damping")
           }), _$createComponent9(Slider, {
             label: "Mass",
             get value() {
@@ -12794,12 +13035,13 @@ function TransitionControl(props) {
             step: 0.1,
             get hint() {
               return HINTS.mass;
-            }
+            },
+            resetTo: () => startOf("mass")
           })];
         }
       }), null);
-      _$insert10(_el$, durationSlider, null);
-      _$insert10(_el$, _$createComponent9(Folder, {
+      _$insert9(_el$, durationSlider, null);
+      _$insert9(_el$, _$createComponent9(Folder, {
         title: "Presets",
         defaultOpen: false,
         get hint() {
@@ -12841,7 +13083,7 @@ function EaseFields(props) {
   });
   onCleanup19(() => control?.destroy());
   return (() => {
-    var _el$4 = _tmpl$211();
+    var _el$4 = _tmpl$210();
     var _ref$ = host;
     typeof _ref$ === "function" ? _$use15(_ref$, _el$4) : host = _el$4;
     return _el$4;
@@ -12862,7 +13104,7 @@ function TransitionPresets(props) {
   });
   onCleanup19(() => control?.destroy());
   return (() => {
-    var _el$5 = _tmpl$211();
+    var _el$5 = _tmpl$210();
     var _ref$2 = host;
     typeof _ref$2 === "function" ? _$use15(_ref$2, _el$5) : host = _el$5;
     return _el$5;
@@ -12883,7 +13125,7 @@ function TransitionCopy(props) {
   });
   onCleanup19(() => control?.destroy());
   return (() => {
-    var _el$6 = _tmpl$211();
+    var _el$6 = _tmpl$210();
     var _ref$3 = host;
     typeof _ref$3 === "function" ? _$use15(_ref$3, _el$6) : host = _el$6;
     return _el$6;
@@ -12906,7 +13148,7 @@ function mergeControls(rendered, controls) {
 
 // src/solid/components/ControlRenderer.tsx
 var _tmpl$36 = /* @__PURE__ */ _$template19(`<div class=dialkit-control-wrapper>`);
-var _tmpl$212 = /* @__PURE__ */ _$template19(`<button class=dialkit-button>`);
+var _tmpl$211 = /* @__PURE__ */ _$template19(`<button class=dialkit-button>`);
 var hiddenControl = {
   opacity: 0,
   height: 0,
@@ -12924,7 +13166,7 @@ var controlTransition = {
 };
 function AnimatedControls(props) {
   const [rows2, setRows] = createSignal9(props.controls);
-  const present = createMemo3(() => new Set(props.controls.map((control) => control.path)));
+  const present = createMemo4(() => new Set(props.controls.map((control) => control.path)));
   createEffect18(on5(() => props.controls, (controls) => setRows((rendered) => mergeControls(rendered, controls)), {
     defer: true
   }));
@@ -12971,7 +13213,7 @@ function AnimatedControls(props) {
           el.style.marginBottom = hiddenControl.marginBottom;
           slide(true);
         }, _el$);
-        _$insert11(_el$, content);
+        _$insert10(_el$, content);
         return _el$;
       })();
     }
@@ -12982,7 +13224,7 @@ function ControlRenderer(props) {
   const [resetCount, setResetCount] = createSignal9(0);
   const resetProps = (control) => {
     if (!control.reset) return {};
-    const changed = createMemo3(on5(() => props.values, () => DialStore.isFolderChanged(props.panelId, control.path)));
+    const changed = createMemo4(on5(() => props.values, () => DialStore.isFolderChanged(props.panelId, control.path)));
     return {
       get changed() {
         return changed();
@@ -13046,7 +13288,8 @@ function ControlRenderer(props) {
           },
           get resetCount() {
             return resetCount();
-          }
+          },
+          resetTo: () => startNumber(props.panelId, control.path)
         });
       case "toggle":
         return _$createComponent10(Toggle, {
@@ -13331,9 +13574,9 @@ function ControlRenderer(props) {
         }));
       case "action":
         return (() => {
-          var _el$2 = _tmpl$212();
+          var _el$2 = _tmpl$211();
           _el$2.$$click = () => DialStore.triggerAction(props.panelId, control.path);
-          _$insert11(_el$2, () => control.label);
+          _$insert10(_el$2, () => control.label);
           _$effect10(() => _$setAttribute10(_el$2, "data-hint", control.hint));
           return _el$2;
         })();
@@ -13352,7 +13595,7 @@ import { setStyleProperty as _$setStyleProperty5 } from "solid-js/web";
 import { use as _$use17 } from "solid-js/web";
 import { setAttribute as _$setAttribute11 } from "solid-js/web";
 import { effect as _$effect11 } from "solid-js/web";
-import { insert as _$insert12 } from "solid-js/web";
+import { insert as _$insert11 } from "solid-js/web";
 import { createComponent as _$createComponent11 } from "solid-js/web";
 import { memo as _$memo9 } from "solid-js/web";
 
@@ -13520,7 +13763,7 @@ import { createSignal as createSignal10, createEffect as createEffect19, on as o
 import { Portal as Portal2 } from "solid-js/web";
 import { animate as animate6 } from "motion";
 var _tmpl$37 = /* @__PURE__ */ _$template20(`<button type=button class=dialkit-preset-lock>`);
-var _tmpl$213 = /* @__PURE__ */ _$template20(`<svg><path></svg>`, false, true, false);
+var _tmpl$212 = /* @__PURE__ */ _$template20(`<svg><path></svg>`, false, true, false);
 var _tmpl$38 = /* @__PURE__ */ _$template20(`<div class="dialkit-root dialkit-preset-dropdown"style=position:fixed><div class=dialkit-preset-item><svg class=dialkit-preset-check viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round aria-hidden=true></svg><button type=button class=dialkit-preset-name></button></div><div class=dialkit-preset-divider role=separator></div><button type=button class=dialkit-preset-create><svg class=dialkit-preset-check viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.5 stroke-linecap=round aria-hidden=true><path></path></svg>New `);
 var _tmpl$46 = /* @__PURE__ */ _$template20(`<div class=dialkit-preset-manager><button class=dialkit-preset-trigger type=button aria-haspopup=menu aria-label=Versions><span class=dialkit-preset-label></span><svg class=dialkit-select-chevron viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.5 stroke-linecap=round stroke-linejoin=round style=opacity:0.6><path>`);
 var _tmpl$56 = /* @__PURE__ */ _$template20(`<input class=dialkit-preset-input aria-label="Version name">`);
@@ -13613,7 +13856,7 @@ function PresetManager(props) {
   const lockButton = (preset) => (() => {
     var _el$ = _tmpl$37();
     _el$.$$click = () => DialStore.setPresetLocked(props.panelId, preset.id, !preset.locked);
-    _$insert12(_el$, _$createComponent11(Icon, {
+    _$insert11(_el$, _$createComponent11(Icon, {
       get paths() {
         return preset.locked ? ICON_LOCK : ICON_LOCK_OPEN;
       }
@@ -13627,14 +13870,14 @@ function PresetManager(props) {
     _el$3.$$click = toggle;
     var _ref$ = triggerRef;
     typeof _ref$ === "function" ? _$use17(_ref$, _el$3) : triggerRef = _el$3;
-    _$insert12(_el$4, (() => {
+    _$insert11(_el$4, (() => {
       var _c$ = _$memo9(() => !!activePreset());
       return () => _c$() ? activePreset().name : DialStore.getBaseName(props.panelId);
     })());
     var _ref$2 = chevronRef;
     typeof _ref$2 === "function" ? _$use17(_ref$2, _el$5) : chevronRef = _el$5;
     _$setAttribute11(_el$6, "d", ICON_CHEVRON);
-    _$insert12(_el$2, _$createComponent11(Show8, {
+    _$insert11(_el$2, _$createComponent11(Show8, {
       get when() {
         return !!portalTarget();
       },
@@ -13664,18 +13907,18 @@ function PresetManager(props) {
                   });
                 }, _el$7);
                 _el$8.$$click = () => handleSelect(null);
-                _$insert12(_el$9, _$createComponent11(Show8, {
+                _$insert11(_el$9, _$createComponent11(Show8, {
                   get when() {
                     return !props.activePresetId;
                   },
                   get children() {
-                    var _el$0 = _tmpl$213();
+                    var _el$0 = _tmpl$212();
                     _$setAttribute11(_el$0, "d", ICON_CHECK);
                     return _el$0;
                   }
                 }));
-                _$insert12(_el$1, () => DialStore.getBaseName(props.panelId));
-                _$insert12(_el$7, _$createComponent11(For4, {
+                _$insert11(_el$1, () => DialStore.getBaseName(props.panelId));
+                _$insert11(_el$7, _$createComponent11(For4, {
                   get each() {
                     return props.presets;
                   },
@@ -13684,28 +13927,28 @@ function PresetManager(props) {
                     _el$15.$$click = (e) => {
                       if (!e.target.closest("input, .dialkit-preset-actions")) handleSelect(preset.id);
                     };
-                    _$insert12(_el$16, _$createComponent11(Show8, {
+                    _$insert11(_el$16, _$createComponent11(Show8, {
                       get when() {
                         return preset.id === props.activePresetId;
                       },
                       get children() {
-                        var _el$17 = _tmpl$213();
+                        var _el$17 = _tmpl$212();
                         _$setAttribute11(_el$17, "d", ICON_CHECK);
                         return _el$17;
                       }
                     }));
-                    _$insert12(_el$15, _$createComponent11(Show8, {
+                    _$insert11(_el$15, _$createComponent11(Show8, {
                       get when() {
                         return editingId() === preset.id;
                       },
                       get fallback() {
                         return [(() => {
                           var _el$19 = _tmpl$74();
-                          _$insert12(_el$19, () => preset.name);
+                          _$insert11(_el$19, () => preset.name);
                           return _el$19;
                         })(), (() => {
                           var _el$20 = _tmpl$02(), _el$22 = _el$20.firstChild;
-                          _$insert12(_el$20, _$createComponent11(Show8, {
+                          _$insert11(_el$20, _$createComponent11(Show8, {
                             get when() {
                               return !preset.locked;
                             },
@@ -13714,7 +13957,7 @@ function PresetManager(props) {
                             },
                             get children() {
                               var _el$21 = _tmpl$82();
-                              _$insert12(_el$21, _$createComponent11(Icon, {
+                              _$insert11(_el$21, _$createComponent11(Icon, {
                                 paths: ICON_MORE
                               }));
                               _$effect11((_p$) => {
@@ -13730,10 +13973,10 @@ function PresetManager(props) {
                             }
                           }), _el$22);
                           _el$22.$$click = () => setEditingId(preset.id);
-                          _$insert12(_el$22, _$createComponent11(Icon, {
+                          _$insert11(_el$22, _$createComponent11(Icon, {
                             paths: ICON_PENCIL
                           }));
-                          _$insert12(_el$20, _$createComponent11(Show8, {
+                          _$insert11(_el$20, _$createComponent11(Show8, {
                             get when() {
                               return !preset.locked;
                             },
@@ -13741,7 +13984,7 @@ function PresetManager(props) {
                               return [_$memo9(() => lockButton(preset)), (() => {
                                 var _el$23 = _tmpl$92();
                                 _el$23.$$click = () => DialStore.deletePreset(props.panelId, preset.id);
-                                _$insert12(_el$23, _$createComponent11(Icon, {
+                                _$insert11(_el$23, _$createComponent11(Icon, {
                                   paths: ICON_TRASH
                                 }));
                                 _$effect11(() => _$setAttribute11(_el$23, "aria-label", `Delete ${preset.name}`));
@@ -13790,7 +14033,7 @@ function PresetManager(props) {
                   dropdown.close();
                   triggerRef.focus();
                 };
-                _$insert12(_el$11, () => props.noun ?? "version", null);
+                _$insert11(_el$11, () => props.noun ?? "version", null);
                 _$effect11((_p$) => {
                   var _v$ = `${pos().top}px`, _v$2 = `${pos().left}px`, _v$3 = `${pos().width}px`, _v$4 = String(!props.activePresetId), _v$5 = ICON_PLUS[0];
                   _v$ !== _p$.e && _$setStyleProperty5(_el$7, "top", _p$.e = _v$);
@@ -13832,12 +14075,12 @@ function PresetManager(props) {
 function Icon(props) {
   return (() => {
     var _el$24 = _tmpl$1();
-    _$insert12(_el$24, _$createComponent11(For4, {
+    _$insert11(_el$24, _$createComponent11(For4, {
       get each() {
         return props.paths;
       },
       children: (d) => (() => {
-        var _el$25 = _tmpl$213();
+        var _el$25 = _tmpl$212();
         _$setAttribute11(_el$25, "d", d);
         return _el$25;
       })()
@@ -15164,7 +15407,7 @@ function VersionGallery(props) {
 
 // src/solid/components/Panel.tsx
 var _tmpl$40 = /* @__PURE__ */ _$template22(`<button class="dialkit-toolbar-add dialkit-toolbar-primary"aria-label="Copy parameters"><span class=dialkit-toolbar-copy-icon-wrap><span class=dialkit-toolbar-copy-icon style="opacity:1;transform:scale(1);filter:blur(0px);transform-origin:50% 50%"><svg viewBox="0 0 24 24"fill=none width=16 height=16><path stroke=currentColor stroke-width=2 stroke-linejoin=round></path><path stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round></path></svg></span><span class=dialkit-toolbar-copy-icon style="opacity:0;transform:scale(0.5);filter:blur(4px);transform-origin:50% 50%"><svg viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round width=16 height=16><path>`);
-var _tmpl$214 = /* @__PURE__ */ _$template22(`<span>`);
+var _tmpl$213 = /* @__PURE__ */ _$template22(`<span>`);
 var _tmpl$310 = /* @__PURE__ */ _$template22(`<p class=dialkit-hint-tip>Hold <kbd class=dialkit-hint-tip-key>H</kbd> over a control to see what it does.`);
 var _tmpl$47 = /* @__PURE__ */ _$template22(`<div class=dialkit-panel-wrapper>`);
 function Panel(props) {
@@ -15284,11 +15527,11 @@ function Panel(props) {
     var _ref$3 = copyCheckIconRef;
     typeof _ref$3 === "function" ? _$use19(_ref$3, _el$7) : copyCheckIconRef = _el$7;
     _$setAttribute12(_el$9, "d", ICON_CHECK);
-    _$insert13(_el$, (() => {
+    _$insert12(_el$, (() => {
       var _c$ = _$memo10(() => versions() !== "menu");
       return () => _c$() && (() => {
-        var _el$0 = _tmpl$214();
-        _$insert13(_el$0, () => copied() ? "Copied" : "Copy parameters");
+        var _el$0 = _tmpl$213();
+        _$insert12(_el$0, () => copied() ? "Copied" : "Copy parameters");
         return _el$0;
       })();
     })(), null);
@@ -15357,7 +15600,7 @@ function Panel(props) {
   }
   return (() => {
     var _el$10 = _tmpl$47();
-    _$insert13(_el$10, _$createComponent12(RootPanel, {
+    _$insert12(_el$10, _$createComponent12(RootPanel, {
       get title() {
         return props.panel.name;
       },
@@ -15383,21 +15626,21 @@ import { template as _$template23 } from "solid-js/web";
 import { delegateEvents as _$delegateEvents10 } from "solid-js/web";
 import { setAttribute as _$setAttribute13 } from "solid-js/web";
 import { effect as _$effect13 } from "solid-js/web";
-import { insert as _$insert14 } from "solid-js/web";
+import { insert as _$insert13 } from "solid-js/web";
 import { createComponent as _$createComponent13 } from "solid-js/web";
 import { For as For5 } from "solid-js";
 var _tmpl$41 = /* @__PURE__ */ _$template23(`<button class="dialkit-toolbar-add dialkit-timeline-toolbar-toggle"><svg viewBox="0 0 24 24"fill=none aria-hidden=true>`);
-var _tmpl$215 = /* @__PURE__ */ _$template23(`<svg><path fill=currentColor></svg>`, false, true, false);
+var _tmpl$214 = /* @__PURE__ */ _$template23(`<svg><path fill=currentColor></svg>`, false, true, false);
 function TimelineToggleButton() {
   const visible = fromStore(() => TimelineUiStore.getVisible(), (notify3) => TimelineUiStore.subscribe(notify3));
   const label = () => visible() ? "Hide timeline" : "Show timeline";
   return (() => {
     var _el$ = _tmpl$41(), _el$2 = _el$.firstChild;
     _el$.$$click = () => TimelineUiStore.toggle();
-    _$insert14(_el$2, _$createComponent13(For5, {
+    _$insert13(_el$2, _$createComponent13(For5, {
       each: ICON_TIMELINE,
       children: (path) => (() => {
-        var _el$3 = _tmpl$215();
+        var _el$3 = _tmpl$214();
         _$setAttribute13(_el$3, "d", path);
         return _el$3;
       })()
@@ -15567,7 +15810,7 @@ function releasePanelPointer(handle, pointerId) {
 
 // src/solid/components/DialRoot.tsx
 var _tmpl$48 = /* @__PURE__ */ _$template24(`<div class=dialkit-panel-wrapper>`);
-var _tmpl$216 = /* @__PURE__ */ _$template24(`<div class=dialkit-root><div class=dialkit-panel>`);
+var _tmpl$215 = /* @__PURE__ */ _$template24(`<div class=dialkit-root><div class=dialkit-panel>`);
 var _tmpl$311 = /* @__PURE__ */ _$template24(`<div class=dialkit-timeline-toolkit-only>Timeline`);
 var isDevDefault2 = typeof process !== "undefined" && process?.env?.NODE_ENV ? process.env.NODE_ENV !== "production" : typeof import.meta !== "undefined" && import.meta.env?.MODE ? import.meta.env.MODE !== "production" : true;
 function DialRoot(props) {
@@ -15716,21 +15959,21 @@ function DialRootInner(props) {
   });
   const content = () => _$createComponent14(ShortcutListener, {
     get children() {
-      var _el$ = _tmpl$216(), _el$2 = _el$.firstChild;
+      var _el$ = _tmpl$215(), _el$2 = _el$.firstChild;
       _el$2.addEventListener("pointercancel", handlePointerUp);
       _el$2.$$pointerup = handlePointerUp;
       _el$2.$$pointermove = handlePointerMove;
       _el$2.$$pointerdown = handlePointerDown;
       var _ref$ = panelRef;
       typeof _ref$ === "function" ? _$use20(_ref$, _el$2) : panelRef = _el$2;
-      _$insert15(_el$2, _$createComponent14(Show10, {
+      _$insert14(_el$2, _$createComponent14(Show10, {
         get when() {
           return panels().length > 0;
         },
         get fallback() {
           return (() => {
             var _el$4 = _tmpl$48();
-            _$insert15(_el$4, _$createComponent14(RootPanel, {
+            _$insert14(_el$4, _$createComponent14(RootPanel, {
               title: "DialKit",
               get open() {
                 return shellOpen();
@@ -15792,7 +16035,7 @@ function DialRootInner(props) {
             },
             get children() {
               var _el$3 = _tmpl$48();
-              _$insert15(_el$3, _$createComponent14(RootPanel, {
+              _$insert14(_el$3, _$createComponent14(RootPanel, {
                 title: "DialKit",
                 get open() {
                   return shellOpen();
@@ -15900,14 +16143,14 @@ import { style as _$style3 } from "solid-js/web";
 import { setStyleProperty as _$setStyleProperty6 } from "solid-js/web";
 import { setAttribute as _$setAttribute15 } from "solid-js/web";
 import { effect as _$effect15 } from "solid-js/web";
-import { insert as _$insert16 } from "solid-js/web";
+import { insert as _$insert15 } from "solid-js/web";
 import { use as _$use21 } from "solid-js/web";
 import { memo as _$memo12 } from "solid-js/web";
 import { createComponent as _$createComponent15 } from "solid-js/web";
-import { For as For7, Show as Show11, createEffect as createEffect23, createMemo as createMemo4, createSignal as createSignal13, onCleanup as onCleanup25, onMount as onMount22 } from "solid-js";
+import { For as For7, Show as Show11, createEffect as createEffect23, createMemo as createMemo5, createSignal as createSignal13, onCleanup as onCleanup25, onMount as onMount22 } from "solid-js";
 import { Portal as Portal4 } from "solid-js/web";
 var _tmpl$49 = /* @__PURE__ */ _$template25(`<div class="dialkit-root dialkit-timeline"><div class=dialkit-timeline-resize-handle role=separator aria-label="Resize timeline height"aria-orientation=horizontal></div><div class=dialkit-timeline-dock>`);
-var _tmpl$217 = /* @__PURE__ */ _$template25(`<svg viewBox="0 0 24 24"fill=none aria-hidden=true>`);
+var _tmpl$216 = /* @__PURE__ */ _$template25(`<svg viewBox="0 0 24 24"fill=none aria-hidden=true>`);
 var _tmpl$312 = /* @__PURE__ */ _$template25(`<button class=dialkit-toolbar-add><span style=position:relative;width:16px;height:16px>`);
 var _tmpl$410 = /* @__PURE__ */ _$template25(`<svg viewBox="0 0 24 24"fill=none aria-hidden=true><path fill=currentColor>`);
 var _tmpl$57 = /* @__PURE__ */ _$template25(`<svg><path fill=currentColor></svg>`, false, true, false);
@@ -15928,7 +16171,7 @@ var _tmpl$172 = /* @__PURE__ */ _$template25(`<div class=dialkit-timeline-sectio
 var _tmpl$182 = /* @__PURE__ */ _$template25(`<svg viewBox="0 0 24 24"fill=none aria-hidden=true><path stroke=currentColor stroke-width=2 stroke-linejoin=round></path><path stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round>`);
 var _tmpl$192 = /* @__PURE__ */ _$template25(`<div class="dialkit-timeline-tick dialkit-timeline-tick-fine">`);
 var _tmpl$202 = /* @__PURE__ */ _$template25(`<div class="dialkit-timeline-tick dialkit-timeline-tick-medium">`);
-var _tmpl$218 = /* @__PURE__ */ _$template25(`<div class=dialkit-timeline-tick><span class=dialkit-timeline-tick-label>`);
+var _tmpl$217 = /* @__PURE__ */ _$template25(`<div class=dialkit-timeline-tick><span class=dialkit-timeline-tick-label>`);
 var _tmpl$222 = /* @__PURE__ */ _$template25(`<svg viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2.5 stroke-linecap=round stroke-linejoin=round><path>`);
 var _tmpl$232 = /* @__PURE__ */ _$template25(`<div class=dialkit-root><div class=dialkit-timeline-popover role=dialog><div class=dialkit-timeline-popover-header><span class=dialkit-timeline-popover-title></span><button class=dialkit-timeline-popover-close aria-label="Close editor"><svg viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d="M6 6L18 18M18 6L6 18"></path></svg></button></div><div class=dialkit-timeline-popover-body>`);
 var _tmpl$242 = /* @__PURE__ */ _$template25(`<div class=dialkit-timeline-clip-handle data-edge=start>`);
@@ -16029,7 +16272,7 @@ function DialTimelineDock(props) {
           _el$2.$$pointerdown = handleResizePointerDown;
           var _ref$ = dockRef;
           typeof _ref$ === "function" ? _$use21(_ref$, _el$3) : dockRef = _el$3;
-          _$insert16(_el$3, _$createComponent15(For7, {
+          _$insert15(_el$3, _$createComponent15(For7, {
             get each() {
               return timelines().map((timeline) => timeline.id);
             },
@@ -16073,7 +16316,7 @@ function PlayPauseButton(props) {
   return (() => {
     var _el$4 = _tmpl$312(), _el$5 = _el$4.firstChild;
     _el$4.$$click = () => playing() ? TimelineStore.pause(props.id) : TimelineStore.play(props.id);
-    _$insert16(_el$5, _$createComponent15(Show11, {
+    _$insert15(_el$5, _$createComponent15(Show11, {
       get when() {
         return playing();
       },
@@ -16086,8 +16329,8 @@ function PlayPauseButton(props) {
         })();
       },
       get children() {
-        var _el$6 = _tmpl$217();
-        _$insert16(_el$6, _$createComponent15(For7, {
+        var _el$6 = _tmpl$216();
+        _$insert15(_el$6, _$createComponent15(For7, {
           each: ICON_PAUSE,
           children: (path) => (() => {
             var _el$9 = _tmpl$57();
@@ -16115,7 +16358,7 @@ function ReplayButton(props) {
   return (() => {
     var _el$0 = _tmpl$65(), _el$1 = _el$0.firstChild;
     _$addEventListener2(_el$0, "click", props.onReplay, true);
-    _$insert16(_el$1, _$createComponent15(For7, {
+    _$insert15(_el$1, _$createComponent15(For7, {
       each: ICON_REPLAY,
       children: (path) => (() => {
         var _el$10 = _tmpl$57();
@@ -16131,7 +16374,7 @@ function LoopButton(props) {
   return (() => {
     var _el$11 = _tmpl$75(), _el$12 = _el$11.firstChild;
     _el$11.$$click = () => TimelineStore.setLoop(props.id, !props.loop);
-    _$insert16(_el$12, _$createComponent15(For7, {
+    _$insert15(_el$12, _$createComponent15(For7, {
       each: ICON_LOOP,
       children: (path) => (() => {
         var _el$13 = _tmpl$83();
@@ -16272,7 +16515,7 @@ function TimelinePlayheadFlag(props) {
         window.addEventListener("pointercancel", finish);
         cleanup = finish;
       };
-      _$insert16(_el$22, () => time().toFixed(2));
+      _$insert15(_el$22, () => time().toFixed(2));
       _$effect15((_p$) => {
         var _v$14 = edge(), _v$15 = `calc(var(--dial-timeline-label-w) + ${x()}px)`, _v$16 = `${flagOffset()}px`, _v$17 = TIMELINE_HINTS.playhead, _v$18 = props.duration, _v$19 = time();
         _v$14 !== _p$.e && _$setAttribute15(_el$19, "data-edge", _p$.e = _v$14);
@@ -16503,7 +16746,7 @@ function TimelineSection(props) {
       playhead: transport.playing ? void 0 : transport.time
     });
   };
-  const ticks = createMemo4(() => {
+  const ticks = createMemo5(() => {
     const rawStep = pxPerSecond() > 0 ? MAJOR_TICK_TARGET_PX / pxPerSecond() : 1;
     const adaptive = SECOND_TICK_STEPS.find((step) => step >= rawStep) ?? SECOND_TICK_STEPS[SECOND_TICK_STEPS.length - 1];
     const majorStep = zoom() < 1.5 && props.meta.duration >= 1 ? Math.max(1, adaptive) : adaptive;
@@ -16535,7 +16778,7 @@ function TimelineSection(props) {
     const groupCollapsed = () => clip.group !== void 0 && collapsedGroups().has(clip.group);
     const isProps = Boolean(clip.tracks?.length);
     const tracksOpen = () => isProps && expandedTracks().has(clip.key);
-    const stat = createMemo4(() => computeClipStaticFromValues(values(), clip, props.meta.duration));
+    const stat = createMemo5(() => computeClipStaticFromValues(values(), clip, props.meta.duration));
     const selected = () => popover()?.clip.key === clip.key;
     return [_$createComponent15(Show11, {
       get when() {
@@ -16544,8 +16787,8 @@ function TimelineSection(props) {
       get children() {
         var _el$23 = _tmpl$102(), _el$24 = _el$23.firstChild, _el$25 = _el$24.firstChild, _el$26 = _el$25.nextSibling;
         _el$25.$$click = () => toggleGroup(clip.group);
-        _$insert16(_el$25, _$createComponent15(ChevronIcon, {}));
-        _$insert16(_el$26, () => formatLabel(clip.group));
+        _$insert15(_el$25, _$createComponent15(ChevronIcon, {}));
+        _$insert15(_el$26, () => formatLabel(clip.group));
         _$effect15((_p$) => {
           var _v$20 = !groupCollapsed(), _v$21 = groupCollapsed() ? "Expand layer" : "Collapse layer";
           _v$20 !== _p$.e && _$setAttribute15(_el$25, "data-open", _p$.e = _v$20);
@@ -16564,7 +16807,7 @@ function TimelineSection(props) {
       get children() {
         return [(() => {
           var _el$27 = _tmpl$122(), _el$28 = _el$27.firstChild, _el$30 = _el$28.nextSibling;
-          _$insert16(_el$28, _$createComponent15(Show11, {
+          _$insert15(_el$28, _$createComponent15(Show11, {
             when: isProps,
             get children() {
               var _el$29 = _tmpl$112();
@@ -16572,7 +16815,7 @@ function TimelineSection(props) {
                 event.stopPropagation();
                 toggleTracks(clip.key);
               };
-              _$insert16(_el$29, _$createComponent15(ChevronIcon, {}));
+              _$insert15(_el$29, _$createComponent15(ChevronIcon, {}));
               _$effect15((_p$) => {
                 var _v$22 = tracksOpen(), _v$23 = tracksOpen() ? "Collapse properties" : "Expand properties";
                 _v$22 !== _p$.e && _$setAttribute15(_el$29, "data-open", _p$.e = _v$22);
@@ -16585,8 +16828,8 @@ function TimelineSection(props) {
               return _el$29;
             }
           }), null);
-          _$insert16(_el$28, () => clip.label, null);
-          _$insert16(_el$30, _$createComponent15(TimelineClip, {
+          _$insert15(_el$28, () => clip.label, null);
+          _$insert15(_el$30, _$createComponent15(TimelineClip, {
             get timelineId() {
               return props.meta.id;
             },
@@ -16655,8 +16898,8 @@ function TimelineSection(props) {
                   },
                   children: (track2) => (() => {
                     var _el$31 = _tmpl$132(), _el$32 = _el$31.firstChild, _el$33 = _el$32.nextSibling;
-                    _$insert16(_el$32, () => formatLabel(trackRef.prop));
-                    _$insert16(_el$33, _$createComponent15(TimelineClip, {
+                    _$insert15(_el$32, () => formatLabel(trackRef.prop));
+                    _$insert15(_el$33, _$createComponent15(TimelineClip, {
                       get timelineId() {
                         return props.meta.id;
                       },
@@ -16712,15 +16955,15 @@ function TimelineSection(props) {
   };
   return (() => {
     var _el$34 = _tmpl$172(), _el$35 = _el$34.firstChild, _el$36 = _el$35.firstChild, _el$37 = _el$36.nextSibling, _el$38 = _el$37.firstChild, _el$39 = _el$38.firstChild, _el$42 = _el$38.nextSibling;
-    _$insert16(_el$36, _$createComponent15(PlayPauseButton, {
+    _$insert15(_el$36, _$createComponent15(PlayPauseButton, {
       get id() {
         return props.meta.id;
       }
     }), null);
-    _$insert16(_el$36, _$createComponent15(ReplayButton, {
+    _$insert15(_el$36, _$createComponent15(ReplayButton, {
       onReplay: handleReplay
     }), null);
-    _$insert16(_el$36, _$createComponent15(LoopButton, {
+    _$insert15(_el$36, _$createComponent15(LoopButton, {
       get id() {
         return props.meta.id;
       },
@@ -16728,7 +16971,7 @@ function TimelineSection(props) {
         return props.meta.loop;
       }
     }), null);
-    _$insert16(_el$35, _$createComponent15(Show11, {
+    _$insert15(_el$35, _$createComponent15(Show11, {
       get when() {
         return !open();
       },
@@ -16750,7 +16993,7 @@ function TimelineSection(props) {
         });
       }
     }), _el$37);
-    _$insert16(_el$37, _$createComponent15(PresetManager, {
+    _$insert15(_el$37, _$createComponent15(PresetManager, {
       get panelId() {
         return props.meta.id;
       },
@@ -16763,7 +17006,7 @@ function TimelineSection(props) {
       noun: "sequence"
     }), _el$38);
     _el$38.$$click = handleCopy;
-    _$insert16(_el$39, _$createComponent15(Show11, {
+    _$insert15(_el$39, _$createComponent15(Show11, {
       get when() {
         return copied();
       },
@@ -16792,8 +17035,8 @@ function TimelineSection(props) {
       }
     }));
     _el$42.$$click = () => setOpen((current2) => !current2);
-    _$insert16(_el$42, _$createComponent15(ChevronIcon, {}));
-    _$insert16(_el$34, _$createComponent15(Show11, {
+    _$insert15(_el$42, _$createComponent15(ChevronIcon, {}));
+    _$insert15(_el$34, _$createComponent15(Show11, {
       get when() {
         return open();
       },
@@ -16812,7 +17055,7 @@ function TimelineSection(props) {
         _el$47.$$pointerdown = handleRulerPointerDown;
         var _ref$2 = laneAreaRef;
         typeof _ref$2 === "function" ? _$use21(_ref$2, _el$47) : laneAreaRef = _el$47;
-        _$insert16(_el$47, _$createComponent15(For7, {
+        _$insert15(_el$47, _$createComponent15(For7, {
           get each() {
             return ticks().fine;
           },
@@ -16822,7 +17065,7 @@ function TimelineSection(props) {
             return _el$58;
           })()
         }), null);
-        _$insert16(_el$47, _$createComponent15(For7, {
+        _$insert15(_el$47, _$createComponent15(For7, {
           get each() {
             return ticks().medium;
           },
@@ -16832,29 +17075,29 @@ function TimelineSection(props) {
             return _el$59;
           })()
         }), null);
-        _$insert16(_el$47, _$createComponent15(For7, {
+        _$insert15(_el$47, _$createComponent15(For7, {
           get each() {
             return ticks().major;
           },
           children: (time) => (() => {
-            var _el$60 = _tmpl$218(), _el$61 = _el$60.firstChild;
-            _$insert16(_el$61, () => formatRulerSeconds(time, ticks().majorStep));
+            var _el$60 = _tmpl$217(), _el$61 = _el$60.firstChild;
+            _$insert15(_el$61, () => formatRulerSeconds(time, ticks().majorStep));
             _$effect15((_$p) => _$setStyleProperty6(_el$60, "left", `${(time - safeViewStart()) * pxPerSecond()}px`));
             return _el$60;
           })()
         }), null);
-        _$insert16(_el$44, _$createComponent15(Show11, {
+        _$insert15(_el$44, _$createComponent15(Show11, {
           get when() {
             return singleTrack();
           },
           get children() {
             var _el$48 = _tmpl$122(), _el$49 = _el$48.firstChild, _el$50 = _el$49.nextSibling;
-            _$insert16(_el$50, _$createComponent15(For7, {
+            _$insert15(_el$50, _$createComponent15(For7, {
               get each() {
                 return props.meta.clips;
               },
               children: (clip) => {
-                const stat = createMemo4(() => computeClipStaticFromValues(values(), clip, props.meta.duration));
+                const stat = createMemo5(() => computeClipStaticFromValues(values(), clip, props.meta.duration));
                 return _$createComponent15(TimelineClip, {
                   get timelineId() {
                     return props.meta.id;
@@ -16895,7 +17138,7 @@ function TimelineSection(props) {
             return _el$48;
           }
         }), null);
-        _$insert16(_el$44, _$createComponent15(Show11, {
+        _$insert15(_el$44, _$createComponent15(Show11, {
           get when() {
             return !singleTrack();
           },
@@ -16908,7 +17151,7 @@ function TimelineSection(props) {
             });
           }
         }), null);
-        _$insert16(_el$44, _$createComponent15(Show11, {
+        _$insert15(_el$44, _$createComponent15(Show11, {
           get when() {
             return pxPerSecond() > 0;
           },
@@ -16937,7 +17180,7 @@ function TimelineSection(props) {
             });
           }
         }), null);
-        _$insert16(_el$43, _$createComponent15(Show11, {
+        _$insert15(_el$43, _$createComponent15(Show11, {
           get when() {
             return zoom() > 1;
           },
@@ -16954,7 +17197,7 @@ function TimelineSection(props) {
         return _el$43;
       }
     }), null);
-    _$insert16(_el$34, _$createComponent15(Show11, {
+    _$insert15(_el$34, _$createComponent15(Show11, {
       get when() {
         return popover();
       },
@@ -17042,7 +17285,7 @@ function ClipPopover(props) {
       document.removeEventListener("keydown", keydown);
     });
   });
-  const presentation = createMemo4(() => {
+  const presentation = createMemo5(() => {
     const {
       clip,
       stepKey
@@ -17086,7 +17329,7 @@ function ClipPopover(props) {
       displayValues: timelinePopoverDisplayValues(props.values, clip.key, clip.stepKeys, stepKey)
     };
   });
-  const position = createMemo4(() => {
+  const position = createMemo5(() => {
     const current2 = viewport();
     const right = current2.offsetLeft + current2.width;
     const bottom = current2.offsetTop + current2.height;
@@ -17119,9 +17362,9 @@ function ClipPopover(props) {
           var _el$64 = _tmpl$232(), _el$65 = _el$64.firstChild, _el$66 = _el$65.firstChild, _el$67 = _el$66.firstChild, _el$68 = _el$67.nextSibling, _el$69 = _el$66.nextSibling;
           var _ref$4 = ref;
           typeof _ref$4 === "function" ? _$use21(_ref$4, _el$65) : ref = _el$65;
-          _$insert16(_el$67, () => presentation().title);
+          _$insert15(_el$67, () => presentation().title);
           _$addEventListener2(_el$68, "click", props.onClose, true);
-          _$insert16(_el$69, _$createComponent15(ControlRenderer, {
+          _$insert15(_el$69, _$createComponent15(ControlRenderer, {
             get panelId() {
               return props.panelId;
             },
@@ -17283,7 +17526,7 @@ function TimelineClip(props) {
       props.onClick(props.clip, anchor.getBoundingClientRect(), previous.clickEl?.dataset.step);
     }
   };
-  const ghostCycles = createMemo4(() => {
+  const ghostCycles = createMemo5(() => {
     const cycles = [];
     if (props.loop !== "repeat" || props.duration <= 0) return cycles;
     const first = Math.max(1, Math.floor((props.viewStart - props.at) / props.duration));
@@ -17299,7 +17542,7 @@ function TimelineClip(props) {
     }
     return cycles;
   });
-  const boundaries = createMemo4(() => {
+  const boundaries = createMemo5(() => {
     let total = 0;
     return props.steps?.map((step) => total += step.duration) ?? [];
   });
@@ -17313,7 +17556,7 @@ function TimelineClip(props) {
     },
     children: (cycle) => (() => {
       var _el$73 = _tmpl$272();
-      _$insert16(_el$73, _$createComponent15(For7, {
+      _$insert15(_el$73, _$createComponent15(For7, {
         get each() {
           return props.steps;
         },
@@ -17345,7 +17588,7 @@ function TimelineClip(props) {
     _el$70.$$pointerup = (event) => finish(event);
     _el$70.$$pointermove = handlePointerMove;
     _el$70.$$pointerdown = handlePointerDown;
-    _$insert16(_el$70, _$createComponent15(Show11, {
+    _$insert15(_el$70, _$createComponent15(Show11, {
       get when() {
         return !props.composite;
       },
@@ -17356,7 +17599,7 @@ function TimelineClip(props) {
           },
           get children() {
             var _el$75 = _tmpl$292();
-            _$insert16(_el$75, durationText);
+            _$insert15(_el$75, durationText);
             return _el$75;
           }
         });
@@ -17397,7 +17640,7 @@ function TimelineClip(props) {
               },
               get children() {
                 var _el$77 = _tmpl$302();
-                _$insert16(_el$77, () => props.clip.label);
+                _$insert15(_el$77, () => props.clip.label);
                 return _el$77;
               }
             }), _$createComponent15(Show11, {
@@ -17406,7 +17649,7 @@ function TimelineClip(props) {
               },
               get children() {
                 var _el$78 = _tmpl$292();
-                _$insert16(_el$78, durationText);
+                _$insert15(_el$78, durationText);
                 return _el$78;
               }
             }), _$createComponent15(Show11, {
@@ -17427,13 +17670,13 @@ function TimelineClip(props) {
                 const segmentWidth = () => step.duration * props.pxPerSecond;
                 return (() => {
                   var _el$80 = _tmpl$322();
-                  _$insert16(_el$80, _$createComponent15(Show11, {
+                  _$insert15(_el$80, _$createComponent15(Show11, {
                     get when() {
                       return segmentWidth() > 52;
                     },
                     get children() {
                       var _el$81 = _tmpl$292();
-                      _$insert16(_el$81, () => formatSeconds(step.duration));
+                      _$insert15(_el$81, () => formatSeconds(step.duration));
                       return _el$81;
                     }
                   }));
@@ -17520,22 +17763,22 @@ _$delegateEvents12(["pointerdown", "click", "pointermove", "pointerup"]);
 import { template as _$template26 } from "solid-js/web";
 import { delegateEvents as _$delegateEvents13 } from "solid-js/web";
 import { addEventListener as _$addEventListener3 } from "solid-js/web";
-import { insert as _$insert17 } from "solid-js/web";
+import { insert as _$insert16 } from "solid-js/web";
 import { createComponent as _$createComponent16 } from "solid-js/web";
 import { For as For8 } from "solid-js";
 var _tmpl$50 = /* @__PURE__ */ _$template26(`<div class=dialkit-button-group>`);
-var _tmpl$219 = /* @__PURE__ */ _$template26(`<button class=dialkit-button>`);
+var _tmpl$218 = /* @__PURE__ */ _$template26(`<button class=dialkit-button>`);
 function ButtonGroup(props) {
   return (() => {
     var _el$ = _tmpl$50();
-    _$insert17(_el$, _$createComponent16(For8, {
+    _$insert16(_el$, _$createComponent16(For8, {
       get each() {
         return props.buttons;
       },
       children: (button2) => (() => {
-        var _el$2 = _tmpl$219();
+        var _el$2 = _tmpl$218();
         _$addEventListener3(_el$2, "click", button2.onClick, true);
-        _$insert17(_el$2, () => button2.label);
+        _$insert16(_el$2, () => button2.label);
         return _el$2;
       })()
     }));
@@ -17565,7 +17808,7 @@ function paintBackgroundPreview(canvas, value) {
 import { template as _$template27 } from "solid-js/web";
 import { delegateEvents as _$delegateEvents14 } from "solid-js/web";
 import { setStyleProperty as _$setStyleProperty7 } from "solid-js/web";
-import { insert as _$insert18 } from "solid-js/web";
+import { insert as _$insert17 } from "solid-js/web";
 import { createComponent as _$createComponent17 } from "solid-js/web";
 import { setAttribute as _$setAttribute16 } from "solid-js/web";
 import { effect as _$effect16 } from "solid-js/web";
@@ -17574,7 +17817,7 @@ import { createSignal as createSignal14, createEffect as createEffect24, onClean
 import { Portal as Portal5 } from "solid-js/web";
 import { animate as animate8 } from "motion";
 var _tmpl$51 = /* @__PURE__ */ _$template27(`<button class=dialkit-shortcuts-trigger aria-label="Keyboard shortcuts"type=button aria-haspopup=dialog><svg viewBox="0 0 24 24"fill=none stroke=currentColor stroke-width=2 stroke-linecap=round stroke-linejoin=round><rect x=2 y=6 width=20 height=12 rx=2></rect><path d="M6 10H6.01"></path><path d="M10 10H10.01"></path><path d="M14 10H14.01"></path><path d="M18 10H18.01"></path><path d="M8 14H16">`);
-var _tmpl$220 = /* @__PURE__ */ _$template27(`<div class="dialkit-root dialkit-shortcuts-dropdown"style=position:fixed><div class=dialkit-shortcuts-title>Keyboard Shortcuts</div><div class=dialkit-shortcuts-list></div><div class=dialkit-shortcuts-hint>See pill badges on controls for keys`);
+var _tmpl$219 = /* @__PURE__ */ _$template27(`<div class="dialkit-root dialkit-shortcuts-dropdown"style=position:fixed><div class=dialkit-shortcuts-title>Keyboard Shortcuts</div><div class=dialkit-shortcuts-list></div><div class=dialkit-shortcuts-hint>See pill badges on controls for keys`);
 var _tmpl$314 = /* @__PURE__ */ _$template27(`<div class=dialkit-shortcuts-row><span class=dialkit-shortcuts-row-key></span><span class=dialkit-shortcuts-row-label></span><span class=dialkit-shortcuts-row-mode>`);
 function formatShortcutKey(sc) {
   if (!sc.key) return "\u2014";
@@ -17686,7 +17929,7 @@ function ShortcutsMenu(props) {
           return document.body;
         },
         get children() {
-          var _el$2 = _tmpl$220(), _el$3 = _el$2.firstChild, _el$4 = _el$3.nextSibling;
+          var _el$2 = _tmpl$219(), _el$3 = _el$2.firstChild, _el$4 = _el$3.nextSibling;
           _$use22((el) => {
             dropdownRef = el;
             dropdown.setRef(el);
@@ -17700,15 +17943,15 @@ function ShortcutsMenu(props) {
               bounce: 0
             });
           }, _el$2);
-          _$insert18(_el$4, _$createComponent17(For9, {
+          _$insert17(_el$4, _$createComponent17(For9, {
             get each() {
               return rows2();
             },
             children: (row) => (() => {
               var _el$5 = _tmpl$314(), _el$6 = _el$5.firstChild, _el$7 = _el$6.nextSibling, _el$8 = _el$7.nextSibling;
-              _$insert18(_el$6, () => formatShortcutKey(row.shortcut));
-              _$insert18(_el$7, () => row.label);
-              _$insert18(_el$8, () => formatInteraction(row.shortcut));
+              _$insert17(_el$6, () => formatShortcutKey(row.shortcut));
+              _$insert17(_el$7, () => row.label);
+              _$insert17(_el$8, () => formatInteraction(row.shortcut));
               return _el$5;
             })()
           }));

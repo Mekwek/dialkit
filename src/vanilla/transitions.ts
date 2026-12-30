@@ -1,30 +1,28 @@
 import { DialStore, type SpringConfig, type EasingConfig, type TransitionConfig } from '../store/DialStore';
 import { mountEaseFields, mountEasingVisualization } from '../easing-control';
 import { createEaseIntensity } from '../easing-geometry';
-import { springParams, springProgress } from '../transition-math';
+import { SPRING_GRAPH_BOX, springGraph } from '../transition-math';
 import { TRANSITION_HINTS, transitionPresetName } from '../transition-presets';
 import { mountTransitionCopy, mountTransitionPresets, type TransitionCopyProps, type TransitionPresetsProps } from '../transition-presets-control';
 import { mountFolder, mountSegmentedControl, mountSlider, type SliderProps } from './controls';
 import { element, svg, type Mounted } from './dom';
 import { HINTS, setHint } from '../hints';
+import { startNumber } from '../slider-start';
 export interface SpringVisualizationProps {
   spring: SpringConfig;
   isSimpleMode: boolean;
 }
 export function mountSpringVisualization(host: HTMLElement, initial: SpringVisualizationProps): Mounted<SpringVisualizationProps> {
-  const root = svg('svg', { viewBox: '0 0 256 140', class: 'dialkit-spring-viz', role: 'img', 'aria-label': 'Spring response curve' });
-  for (let i = 1; i < 4; i++) {
-    root.append(svg('line', { x1: i * 64, y1: 0, x2: i * 64, y2: 140, stroke: 'var(--dial-surface-active)' }), svg('line', { x1: 0, y1: i * 35, x2: 256, y2: i * 35, stroke: 'var(--dial-surface-active)' }));
-  }
-  root.append(svg('line', { x1: 0, y1: 70, x2: 256, y2: 70, stroke: 'var(--dial-border-hover)', 'stroke-dasharray': '4,4' }));
-  const path = svg('path', { fill: 'none', stroke: 'var(--dial-text-label)', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-  root.append(path);
+  const root = svg('svg', { viewBox: SPRING_GRAPH_BOX.viewBox, preserveAspectRatio: 'none', class: 'dialkit-spring-viz', role: 'img', 'aria-label': 'Spring response curve' });
+  const guide = svg('line', { class: 'dialkit-spring-guide', x1: 0, x2: SPRING_GRAPH_BOX.width });
+  const curve = svg('path', { class: 'dialkit-spring-curve' });
+  root.append(guide, curve, svg('path', { class: 'dialkit-spring-ticks', d: SPRING_GRAPH_BOX.ticks }));
   host.append(root);
   function update({ spring, isSimpleMode }: SpringVisualizationProps) {
-    const params = springParams(isSimpleMode ? { type: 'spring', visualDuration: spring.visualDuration ?? 0.3, bounce: spring.bounce ?? 0.2 } : { type: 'spring', stiffness: spring.stiffness ?? 400, damping: spring.damping ?? 17, mass: spring.mass ?? 1 });
-    const values = Array.from({ length: 101 }, (_, i) => springProgress(i / 50, params));
-    const min = Math.min(...values), range = Math.max(...values) - min || 1;
-    path.setAttribute('d', values.map((v, i) => `${i ? 'L' : 'M'} ${i * 2.56} ${140 - ((v - min) / range * 84 + 28)}`).join(' '));
+    const { path, end } = springGraph(spring, isSimpleMode);
+    curve.setAttribute('d', path);
+    guide.setAttribute('y1', String(end));
+    guide.setAttribute('y2', String(end));
   }
   update(initial);
   return {
@@ -56,8 +54,7 @@ export function mountTransitionControl(host: HTMLElement, initial: TransitionCon
   let props = initial;
   const folderProps = () => ({ title: props.label, hint: props.hint, onReset: props.onReset, changed: props.changed });
   const folder = mountFolder(host, { ...folderProps(), actions: !springOnly });
-  const body = element('div');
-  Object.assign(body.style, { display: 'flex', flexDirection: 'column', gap: 'var(--dial-row-gap)' });
+  const body = element('div', 'dialkit-transition-fields');
   folder.body.append(body);
   type Mode = 'easing' | 'simple' | 'advanced';
   let mode: Mode;
@@ -148,6 +145,7 @@ export function mountTransitionControl(host: HTMLElement, initial: TransitionCon
         const external = duration ? props.durationControl : undefined;
         return {
           label, hint, value: external?.value ?? value[key] ?? fallback, min: external?.min ?? min, max: external?.max ?? max, step: external?.step ?? step, unit: duration ? 's' : undefined,
+          resetTo: () => external ? undefined : startNumber(props.panelId, props.path, key),
           onChange: external?.onChange ?? (v => {
             const next = { ...cache[mode], [key]: v };
             if (mode === 'simple') {

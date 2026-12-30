@@ -19,6 +19,7 @@ import type { DialPadValue } from '../../dial-pad';
 import type { AnchorValue } from '../../anchor';
 import { pictureAction, type PicturesValue } from '../../pictures';
 import { hasActionHints } from '../../hints';
+import { startNumber } from '../../slider-start';
 import { createHints } from '../primitives';
 import type { BackgroundValue } from '../../background';
 import { Folder } from './Folder';
@@ -145,6 +146,7 @@ export function ControlRenderer(props: ControlRendererProps) {
             shortcut={control.shortcut}
             shortcutActive={shortcut().activePanelId === props.panelId && shortcut().activePath === control.path}
             resetCount={resetCount()}
+            resetTo={() => startNumber(props.panelId, control.path)}
           />
         );
       case 'toggle':

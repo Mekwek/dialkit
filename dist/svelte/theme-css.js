@@ -8,31 +8,31 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   position: relative;
 
   /* Surfaces */
-  --dial-surface: rgba(255, 255, 255, 0.03);
-  --dial-surface-hover: rgba(255, 255, 255, 0.06);
-  --dial-surface-active: rgba(255, 255, 255, 0.08);
-  --dial-surface-subtle: rgba(255, 255, 255, 0.04);
+  --dial-surface: rgba(255, 255, 255, 0.055);
+  --dial-surface-hover: rgba(255, 255, 255, 0.1);
+  --dial-surface-active: rgba(255, 255, 255, 0.11);
+  --dial-surface-subtle: rgba(255, 255, 255, 0.06);
 
-  /* Dividers - under the panel header and between folders */
+  /* Divider - under the panel header */
   --dial-divider: rgba(255, 255, 255, 0.06);
-  /* Folders inside folders get dashed dividers, so the depth reads at a glance */
-  --dial-nested-line-dash: 8px;
-  --dial-nested-line-gap: 4px;
-  --dial-nested-line-image: repeating-linear-gradient(90deg, var(--dial-divider) 0 var(--dial-nested-line-dash), transparent 0 calc(var(--dial-nested-line-dash) + var(--dial-nested-line-gap))) 1;
 
   /* Text hierarchy - 3 levels */
   --dial-text-root: #FFFFFF;   /* Root title */
   --dial-text-section: rgba(255, 255, 255, 0.7); /* Section titles + carets */
-  --dial-text-label: rgba(255, 255, 255, 0.6);   /* Input labels */
+  --dial-text-label: rgba(255, 255, 255, 0.7);   /* Input labels */
   --dial-text-focus: #ffffff;
 
   /* Legacy aliases */
-  --dial-text-primary: rgba(255, 255, 255, 0.95);
-  --dial-text-secondary: rgba(255, 255, 255, 0.6);
+  --dial-text-primary: #f7f7f7;
+  --dial-text-secondary: #aaa9ac;
   --dial-text-tertiary: rgba(255, 255, 255, 0.4);
 
+  /* Chevrons: a select's, and a folder's */
+  --dial-icon: #d9d9d9;
+  --dial-folder-icon: #aaa9ac;
+
   /* Borders */
-  --dial-border: rgba(255, 255, 255, 0.1);
+  --dial-border: rgba(255, 255, 255, 0.105);
   --dial-border-hover: rgba(255, 255, 255, 0.15);
   /* Trackball: the dots' width, the lines' width, and how strong the lines behind the ball show. */
   --dial-trackball-dot: 8px;
@@ -46,11 +46,20 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
   /* Glassmorphic panel */
   --dial-glass-bg: #0d0d0d;
-  --dial-dropdown-bg: #1a1a1a;
+  --dial-dropdown-bg: #202021;
+  --dial-popover-bg: #202021; /* Selects, pickers and the clip popover */
   --dial-backdrop-blur: 20px;
   --dial-radius: 8px;
   --dial-row-height: 36px;
-  --dial-row-gap: 6px;
+  /* Rows sit close together. A run of rows keeps the big corners outside and
+     the small ones between its rows. */
+  --dial-row-gap: 2px;
+  --dial-row-radius: 4px;
+  --dial-row-inset: 10px;
+  /* Between a run of rows and a folder, and between two folders. */
+  --dial-folder-gap: 5px;
+  /* Between the parts of a picker: color, image, background. */
+  --dial-picker-gap: 6px;
   --dial-preset-list-height: 156px; /* Four rows of a transition's presets; a longer list scrolls */
   /* A row of two controls (\`_row\`): the space between its two columns, and
      between each label and its control. */
@@ -387,7 +396,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 .dialkit-folder-title {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 550;
   color: var(--dial-text-section);
   letter-spacing: -0.01em;
   transform: translateY(-0.5px);
@@ -406,6 +415,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   align-items: center;
   gap: 6px;
   flex: 1;
+  padding-left: 2px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -434,18 +444,16 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   padding: 2px;
   box-sizing: border-box;
   flex-shrink: 0;
-  color: var(--dial-text-label);
-  opacity: 0.6;
+  color: var(--dial-folder-icon);
 }
 
-/* A folder's reset button (\`_reset\` folders, springs, transitions) follows
-   the title, outside the header's toggle. The header becomes a grid, and
-   its toggle spans every column. */
+/* A folder's reset button (\`_reset\` folders, springs, transitions) sits
+   beside the chevron, outside the header's toggle. The header becomes a
+   grid, and its toggle spans every column. */
 .dialkit-folder-header:has(> .dialkit-folder-reset) {
   display: grid;
-  grid-template-columns: minmax(0, max-content) auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  column-gap: 4px;
 }
 
 .dialkit-folder-header:has(> .dialkit-folder-reset) > .dialkit-folder-header-top {
@@ -474,14 +482,6 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   color: var(--dial-text-tertiary);
   grid-area: 1 / 2;
   cursor: pointer;
-  /* An icon beside a title centres on its lowercase letters, where a word
-     looks centred, not on its capitals: half a cap height minus half an x
-     height lower, in the title's font, not the header's own. It also
-     follows the title's 0.5px lift. */
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  translate: 0 calc(0.5cap - 0.5ex - 0.54px);
   /* Motion's spring (visualDuration 0.2, bounce 0.35), written as a CSS curve. */
   --dial-folder-reset-spring: 453ms linear(0.0000, 0.0473, 0.1532, 0.2693, 0.4153, 0.5580, 0.6874, 0.7979, 0.8756, 0.9467, 0.9980, 1.0323, 1.0526, 1.0612, 1.0635, 1.0601, 1.0531, 1.0443, 1.0363, 1.0273, 1.0192, 1.0123, 1.0067, 1.0031, 0.9999, 0.9978, 0.9966, 0.9960, 0.9960, 0.9962, 0.9967, 0.9972, 0.9978, 0.9983, 0.9988, 0.9993, 0.9996, 0.9999, 1.0000, 1.0001, 1.0000);
   transition: color 0.15s, background 0.15s, opacity 140ms ease-out, scale var(--dial-folder-reset-spring), rotate var(--dial-folder-reset-spring), visibility 0s;
@@ -507,6 +507,79 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 .dialkit-folder-reset[data-changed="true"] {
   animation: dialkit-folder-reset-in var(--dial-folder-reset-spring);
+}
+
+/* The dice shows beside the chevron while the pointer or the focus is in its
+   folder. The reset button has that place while the dice is hidden, and stands
+   before the dice while it shows. */
+.dialkit-folder-header:has(> .dialkit-folder-dice) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+  align-items: center;
+}
+
+.dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-header-top {
+  grid-area: 1 / 1 / 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-reset {
+  grid-area: 1 / 3;
+}
+
+.dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-actions {
+  grid-area: 1 / 4;
+}
+
+.dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-header-top > .dialkit-folder-icon {
+  grid-column: 5;
+  justify-self: end;
+}
+
+.dialkit-folder-dice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  box-sizing: border-box;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--dial-text-tertiary);
+  grid-area: 1 / 3;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: color 0.15s, background 0.15s, opacity 130ms;
+}
+
+/* The reset button takes the place at once, so the dice does not fade under it. */
+.dialkit-folder-header:has(> .dialkit-folder-reset[data-changed="true"]) > .dialkit-folder-dice {
+  transition-duration: 0.15s, 0.15s, 0s;
+}
+
+.dialkit-folder:is(:hover, :has(:focus-visible)) > .dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-reset {
+  grid-column: 2;
+}
+
+.dialkit-folder:is(:hover, :has(:focus-visible)) > .dialkit-folder-header > .dialkit-folder-dice {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dialkit-folder-dice:hover,
+.dialkit-folder-dice:focus-visible {
+  color: var(--dial-text-focus);
+  background: var(--dial-surface-hover);
+}
+
+.dialkit-folder-dice svg {
+  width: 100%;
+  height: 100%;
 }
 
 @keyframes dialkit-folder-reset-in {
@@ -547,7 +620,157 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   display: flex;
   flex-direction: column;
   gap: var(--dial-row-gap);
-  padding-bottom: 10px;
+}
+
+/* ── The lock ──
+   It sits right after a row's label, or a folder's title, and shows while
+   the pointer or the focus is in the row. On, it stays shown. */
+.dialkit-lock-row {
+  position: relative;
+  min-width: 0;
+}
+
+.dialkit-folder-header:has(> .dialkit-lock) {
+  position: relative;
+}
+
+.dialkit-lock {
+  position: absolute;
+  top: var(--dial-lock-top);
+  left: calc(var(--dial-lock-left) + 2px);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  box-sizing: border-box;
+  translate: 0 -50%;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--dial-text-focus);
+  cursor: pointer;
+  transition: background 0.15s, opacity 130ms;
+}
+
+/* A row of numbers shows its own reset beside the label; the lock follows it. */
+.dialkit-lock-row:has(.dialkit-fields-reset[data-changed]) > .dialkit-lock {
+  margin-left: 22px;
+}
+
+.dialkit-lock[hidden] {
+  display: none;
+}
+
+.dialkit-lock:hover,
+.dialkit-lock:focus-visible {
+  background: var(--dial-surface-hover);
+}
+
+/* The body's line and fill overlap, so the icon fades as one picture: a
+   see-through color would draw the overlap darker. */
+.dialkit-lock svg {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.65;
+  transition: opacity 0.15s;
+}
+
+.dialkit-lock:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+
+.dialkit-lock path:first-child {
+  transform-origin: 5.375px 7.625px;
+}
+
+.dialkit-lock path:last-child {
+  fill: currentColor;
+  fill-opacity: 0;
+}
+
+.dialkit-lock[aria-pressed="false"] path:first-child {
+  transform: rotate(-29deg);
+}
+
+.dialkit-lock[aria-pressed="true"] path:last-child {
+  fill-opacity: 1;
+}
+
+@media (hover: hover) {
+  :is(.dialkit-lock-row, .dialkit-folder-header):not(:hover, :has(:focus-visible)) > .dialkit-lock[aria-pressed="false"] {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialkit-lock path:first-child { transition: transform 230ms cubic-bezier(0.3, 1.55, 0.45, 1); }
+  .dialkit-lock[aria-pressed="true"] path:first-child { transition: transform 170ms cubic-bezier(0.35, 0, 0.15, 1.22); }
+  .dialkit-lock path:last-child { transition: fill-opacity 95ms ease-out; }
+}
+
+[data-control-locked] :not(.dialkit-lock) {
+  cursor: not-allowed !important;
+}
+
+/* ── The corners of a run of rows ──
+   A row draws its corners from --dial-row-corners. The first row of a run
+   has the big corners at the top, the last row at the bottom, and every
+   corner between two rows is small. A folder, or a row of fields under its
+   own caption, ends a run. A row outside a run has big corners all round. */
+:is(.dialkit-folder-inner, .dialkit-transition-fields, .dialkit-transition-presets, .dialkit-timeline-popover-body, .dialkit-layers-list, .dialkit-pictures, .dialkit-select-rows) > * {
+  --dial-row-top: var(--dial-row-radius);
+  --dial-row-bottom: var(--dial-row-radius);
+  --dial-row-corners: var(--dial-row-top) var(--dial-row-top) var(--dial-row-bottom) var(--dial-row-bottom);
+}
+
+:is(.dialkit-folder-inner, .dialkit-transition-fields, .dialkit-transition-presets, .dialkit-timeline-popover-body, .dialkit-layers-list, .dialkit-pictures) > :is(:first-child, .dialkit-folder + *, .dialkit-fields-host + *, .dialkit-control-wrapper:has(> :is(.dialkit-folder, .dialkit-fields-host)) + *) {
+  --dial-row-top: var(--dial-radius);
+}
+
+:is(.dialkit-folder-inner, .dialkit-transition-fields, .dialkit-transition-presets, .dialkit-timeline-popover-body, .dialkit-layers-list, .dialkit-pictures) > :is(:nth-last-child(1 of :not(.dialkit-hint-tip, [hidden])), :has(+ :is(.dialkit-folder, .dialkit-fields-host)), :has(+ .dialkit-control-wrapper > :is(.dialkit-folder, .dialkit-fields-host))) {
+  --dial-row-bottom: var(--dial-radius);
+}
+
+/* Rows drawn by one control continue the run the control stands in. */
+.dialkit-select-rows > :first-child { --dial-row-top: inherit; }
+.dialkit-select-rows > :last-child { --dial-row-bottom: inherit; }
+
+/* Boxes side by side: only the outer corners of the first and last box can be big. */
+:is(.dialkit-row-group, .dialkit-ease-fields, .dialkit-pad-fields, .dialkit-fields-row, .dialkit-color-fields-row) > * {
+  --dial-row-corners: var(--dial-row-radius);
+}
+
+:is(.dialkit-row-group, .dialkit-ease-fields, .dialkit-pad-fields, .dialkit-fields-row, .dialkit-color-fields-row) > :first-child {
+  --dial-row-corners: var(--dial-row-top) var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-bottom);
+}
+
+:is(.dialkit-row-group, .dialkit-ease-fields, .dialkit-pad-fields, .dialkit-fields-row, .dialkit-color-fields-row) > :last-child {
+  --dial-row-corners: var(--dial-row-radius) var(--dial-row-top) var(--dial-row-bottom) var(--dial-row-radius);
+}
+
+/* The color picker's rows are one run: the formats, the field, the two
+   strips, then the channels. The save button and the swatches follow it. */
+.dialkit-color-popover > *, .dialkit-color-tracks > * {
+  --dial-row-top: var(--dial-row-radius);
+  --dial-row-bottom: var(--dial-row-radius);
+  --dial-row-corners: var(--dial-row-top) var(--dial-row-top) var(--dial-row-bottom) var(--dial-row-bottom);
+}
+
+.dialkit-color-format-row { --dial-row-top: var(--dial-radius); }
+.dialkit-color-fields-row { --dial-row-bottom: var(--dial-radius); }
+.dialkit-color-popover > .dialkit-saved-save { margin-top: 4px; --dial-row-corners: var(--dial-radius); }
+
+/* The other pickers keep their own spacing and corners. */
+:is(.dialkit-image-popover, .dialkit-background-popover) {
+  --dial-row-top: var(--dial-radius);
+  --dial-row-bottom: var(--dial-radius);
+  --dial-row-gap: var(--dial-picker-gap);
+  --dial-row-corners: var(--dial-radius);
 }
 
 /* Panels wrap each control so it can slide in and out; the wrapper lays out
@@ -562,37 +785,29 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   flex-shrink: 0;
 }
 
-/* Non-root folders - top & bottom HR dividers */
+/* Folders inside a panel stand apart by space alone. */
 .dialkit-folder:not(.dialkit-folder-root) {
-  border-top: 1px solid var(--dial-divider);
-  border-bottom: 1px solid var(--dial-divider);
-  margin-top: 4px;
-  margin-bottom: 4px;
+  --dial-folder-space: calc(var(--dial-folder-gap) - var(--dial-row-gap));
+  margin: var(--dial-folder-space) 0;
+  border: 0;
   padding-bottom: 0;
 }
 
-/* Folders inside folders - dashed dividers. A panel section's own folders keep
-   solid ones. Same specificity as above, so the rules below still remove
-   shared and trailing dividers. */
-:where(.dialkit-folder:not(.dialkit-folder-root):not(.dialkit-folder-section)) .dialkit-folder:not(.dialkit-folder-root) {
-  border-top-style: dashed;
-  border-bottom-style: dashed;
-  border-image: var(--dial-nested-line-image);
+.dialkit-folder:not(.dialkit-folder-root):first-child:not(.dialkit-control-wrapper + .dialkit-control-wrapper > *) {
+  margin-top: 0;
 }
 
 /* The hint tip (.dialkit-hint-tip) can follow a panel's last folder or row.
    It draws its own divider, so what comes before it still counts as last. */
 .dialkit-folder:not(.dialkit-folder-root):nth-last-child(1 of :not(.dialkit-hint-tip)):not(.dialkit-control-wrapper > *),
 .dialkit-control-wrapper:nth-last-child(1 of :not(.dialkit-hint-tip)) > .dialkit-folder {
-  border-bottom: none;
   margin-bottom: 0;
 }
 
-/* Adjacent non-root folders collapse gap and share a single divider */
+/* Adjacent folders share one space. */
 .dialkit-folder:not(.dialkit-folder-root) + .dialkit-folder:not(.dialkit-folder-root),
 .dialkit-control-wrapper:has(> .dialkit-folder) + .dialkit-control-wrapper > .dialkit-folder {
-  margin-top: -10px;
-  border-top: none;
+  margin-top: 0;
 }
 
 /* Non-root folder header - match row height */
@@ -612,17 +827,6 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 /* Root folder inner needs no extra bottom padding */
 .dialkit-folder-root > .dialkit-folder-content > .dialkit-folder-inner {
-  padding-bottom: 0;
-}
-
-/* The last folder of a panel ends on the panel's own bottom padding. */
-.dialkit-folder-root > .dialkit-folder-content > .dialkit-folder-inner > .dialkit-folder:nth-last-child(1 of :not(.dialkit-hint-tip)) > .dialkit-folder-content > .dialkit-folder-inner,
-.dialkit-folder-root > .dialkit-folder-content > .dialkit-folder-inner > .dialkit-control-wrapper:nth-last-child(1 of :not(.dialkit-hint-tip)) > .dialkit-folder > .dialkit-folder-content > .dialkit-folder-inner {
-  padding-bottom: 0;
-}
-
-/* A folder that ends with a folder ends on that folder's own spacing. */
-.dialkit-folder:not(.dialkit-folder-root) > .dialkit-folder-content > .dialkit-folder-inner:has(> .dialkit-folder:nth-last-child(1 of :not(.dialkit-hint-tip)), > .dialkit-control-wrapper:nth-last-child(1 of :not(.dialkit-hint-tip)) > .dialkit-folder) {
   padding-bottom: 0;
 }
 
@@ -665,7 +869,6 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   margin: 0;
   padding-bottom: 0;
   border-top: 1px solid var(--dial-divider);
-  border-bottom: none;
 }
 
 :is(.dialkit-panel[data-multiple="true"], .dialkit-panel-wrapper[data-merged]) .dialkit-folder-root > .dialkit-folder-content > .dialkit-folder-inner > .dialkit-folder > .dialkit-folder-header .dialkit-folder-title {
@@ -700,14 +903,14 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 /* Every folder header pins below the headers above it and leaves with its
    folder. Each folder hands its content the height of the stack so far,
-   with a row for the divider under its header. The first headers tuck under
+   under its header. The first headers tuck under
    the panel title's bottom row, so the title's border is the line above them. */
 .dialkit-folder-root {
   --dial-folder-stack-height: max(0px, calc(var(--dial-panel-header-height, 0px) - 1px));
 }
 
 .dialkit-folder:not(.dialkit-folder-root) {
-  --dial-folder-stack-height: calc(var(--dial-folder-header-top) + var(--dial-row-height) + 1px);
+  --dial-folder-stack-height: calc(var(--dial-folder-header-top) + var(--dial-row-height));
 }
 
 .dialkit-folder.dialkit-folder-section {
@@ -731,30 +934,6 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 .dialkit-folder-section {
   --dial-section-header-height: calc(44px + var(--dial-row-height) + 10px);
-}
-
-/* A pinned header keeps its folder's divider, which scrolls away with the
-   folder's border: the line sits 1px above the header, on that border at rest
-   and in the row between it and the header above once pinned. Its shadow
-   also paints the row above in the panel's colour: when the folder follows
-   a pinned header, that row holds the header's own divider, which this line
-   replaces instead of doubling. */
-.dialkit-panel .dialkit-folder:not(.dialkit-folder-root, .dialkit-folder-section) > .dialkit-folder-header::after {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: 0;
-  right: 0;
-  border-top: 1px solid var(--dial-divider);
-  background: var(--dial-glass-bg);
-  box-shadow: 0 -1px var(--dial-glass-bg), -12px 0 var(--dial-glass-bg), 12px 0 var(--dial-glass-bg);
-  pointer-events: none;
-}
-
-/* A nested folder's line is dashed, like its border. */
-.dialkit-panel :where(.dialkit-folder:not(.dialkit-folder-root):not(.dialkit-folder-section)) .dialkit-folder:not(.dialkit-folder-root) > .dialkit-folder-header::after {
-  border-top-style: dashed;
-  border-image: var(--dial-nested-line-image);
 }
 
 /* Keyboard navigation must reveal controls below both pinned header rows. */
@@ -806,13 +985,6 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   left: 0;
   right: 0;
   border-top: 1px solid var(--dial-divider);
-}
-
-/* Under a pinned header the line is dashed, like a nested divider: the
-   rows passing under it belong to the folder it heads. */
-.dialkit-panel .dialkit-folder:not(.dialkit-folder-root) > .dialkit-folder-header > .dialkit-folder-header-top::before {
-  border-top-style: dashed;
-  border-image: var(--dial-nested-line-image);
 }
 
 /* The panel title keeps its own border and fades below it. */
@@ -905,7 +1077,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   user-select: none;
   overflow: hidden;
   background: var(--dial-surface);
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   touch-action: none;
 }
 
@@ -960,7 +1132,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 .dialkit-slider-label {
   position: absolute;
-  left: 10px;
+  left: var(--dial-row-inset);
   top: 50%;
   transform: translateY(calc(-50% - 0.5px));
   font-size: 13px;
@@ -974,10 +1146,10 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 .dialkit-slider-value {
   position: absolute;
-  right: 12px;
+  right: var(--dial-row-inset);
   top: 50%;
   transform: translateY(calc(-50% + 0.5px));
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   font-family: var(--dial-font-mono, 'Geist Mono'), monospace;
   color: var(--dial-text-label);
@@ -996,7 +1168,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 }
 
 /* A value ready for typing, and its input, take a box 4px inside the row,
-   with the text 8px from its right edge, where the value sits at rest. The
+   with the text where the value sits at rest. The
    input fits what is typed in it (pointer-focus.ts sets its width). */
 .dialkit-slider-value-editable,
 .dialkit-slider-input {
@@ -1007,7 +1179,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  padding: 0 8px 1px;
+  padding: 0 calc(var(--dial-row-inset) - 4px) 1px;
   border-bottom: 0 solid transparent;
   border-radius: max(0px, calc(var(--dial-radius) - 4px));
 }
@@ -1018,7 +1190,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   height: calc(100% - 9px);
   width: 4ch;
   min-width: 1ch;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   font-family: var(--dial-font-mono, 'Geist Mono'), monospace;
   color: var(--dial-text-label);
@@ -1032,8 +1204,11 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   color: var(--dial-text-focus);
 }
 
-/* Segmented Control */
+/* Segmented Control: the pill stays 2px inside its row on every side, and
+   its corners are 2px less round than the corners of that row. */
 .dialkit-segmented {
+  --dial-pill-top: max(0px, calc(var(--dial-row-top, var(--dial-radius)) - 2px));
+  --dial-pill-bottom: max(0px, calc(var(--dial-row-bottom, var(--dial-radius)) - 2px));
   position: relative;
   display: flex;
   padding: 2px;
@@ -1046,13 +1221,17 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   top: 2px;
   bottom: 2px;
   background: var(--dial-surface-active);
-  /* 4px inside the row on every side, so 4px less round than the row. */
-  border-radius: max(0px, calc(var(--dial-radius) - 4px));
+  border-radius:
+    var(--dial-pill-top) var(--dial-pill-top)
+    var(--dial-pill-bottom) var(--dial-pill-bottom);
   z-index: 0;
   pointer-events: none;
 }
 
 .dialkit-segmented-button {
+  border-radius:
+    var(--dial-pill-top) var(--dial-pill-top)
+    var(--dial-pill-bottom) var(--dial-pill-bottom);
   position: relative;
   z-index: 1;
   flex: 0 0 auto;
@@ -1086,7 +1265,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   justify-content: space-between;
   padding: 10px 16px;
   background: var(--dial-surface);
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   cursor: pointer;
   user-select: none;
   transition: background 0.15s;
@@ -1133,19 +1312,22 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-button-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--dial-row-gap);
 }
 
 .dialkit-button {
   flex: 1;
-  padding: 10px 16px;
+  box-sizing: border-box;
+  min-height: var(--dial-row-height);
+  padding: 0 var(--dial-row-inset);
   font-family: inherit;
   font-size: 13px;
-  font-weight: 500;
-  color: var(--dial-text-secondary);
+  font-weight: 550;
+  text-align: center;
+  color: var(--dial-text-primary);
   background: var(--dial-surface);
   border: none;
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
@@ -1165,10 +1347,11 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  box-sizing: border-box;
   height: var(--dial-row-height);
-  padding: 2px 10px 2px 12px;
+  padding: 0 var(--dial-row-inset);
   background: var(--dial-surface);
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
 }
 
 .dialkit-labeled-control-label {
@@ -1183,15 +1366,14 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 .dialkit-labeled-control .dialkit-segmented {
   flex-shrink: 0;
-  /* The track fills the row's height and ends 2px from its right edge, so
-     the pill keeps the same 4px inset on every side. */
+  /* The track fills the row's height and reaches its right edge. */
   align-self: stretch;
-  margin-right: -8px;
+  margin-right: calc(-1 * var(--dial-row-inset));
 }
 
 /* Without a row label, equal segments fill the row. */
 .dialkit-labeled-control[data-hide-label="true"] {
-  padding: 2px;
+  padding: 0;
 }
 
 .dialkit-labeled-control[data-hide-label="true"] .dialkit-segmented {
@@ -1225,7 +1407,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   color: var(--dial-text-secondary);
   background: var(--dial-surface);
   border: none;
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
 }
@@ -1250,23 +1432,46 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   width: 160px;
 }
 
-/* Spring Visualization */
-.dialkit-spring-viz {
-  /* A block, so the column under it starts at its edge, not a line's descent below. */
+/* Transition previews */
+.dialkit-spring-viz,
+.dialkit-easing-viz {
   display: block;
   width: 100%;
-  border-radius: var(--dial-radius);
-  background: var(--dial-surface);
-  overflow: visible;
+  overflow: hidden;
+  border-radius: var(--dial-row-corners, var(--dial-radius));
+  background-color: var(--dial-surface);
 }
 
+.dialkit-spring-viz { height: 72px; }
+
+:is(.dialkit-spring-viz, .dialkit-easing-viz) :is(line, path) { vector-effect: non-scaling-stroke; }
+
+.dialkit-spring-curve,
+.dialkit-easing-curve {
+  fill: none;
+  stroke: var(--dial-text-primary);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dialkit-spring-ticks {
+  fill: none;
+  stroke: var(--dial-text-secondary);
+  opacity: 0.6;
+}
+
+.dialkit-spring-guide {
+  stroke: var(--dial-border);
+  stroke-dasharray: 3 4;
+}
+
+/* A field of dots, one every 5% across and 10% down. */
 .dialkit-easing-viz {
   position: relative;
-  width: 100%;
-  aspect-ratio: 256 / 180;
-  border-radius: var(--dial-radius);
-  background: var(--dial-surface);
-  overflow: hidden;
+  height: 148px;
+  background-image: radial-gradient(circle, var(--dial-border-hover) 0.75px, transparent 1px);
+  background-size: 5% 10%;
   isolation: isolate;
 }
 
@@ -1278,28 +1483,15 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   pointer-events: none;
 }
 
-.dialkit-easing-reference {
-  stroke: var(--dial-text-tertiary);
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
-  opacity: 0.4;
-}
+.dialkit-easing-curve { stroke-width: 2; }
 
 .dialkit-easing-tangent {
-  stroke: var(--dial-text-tertiary);
-  stroke-width: 1;
-}
-
-.dialkit-easing-curve {
-  fill: none;
-  stroke: var(--dial-text-primary);
-  stroke-width: 2;
+  stroke: var(--dial-text-secondary);
+  stroke-width: 1.5;
   stroke-linecap: round;
 }
 
-.dialkit-easing-endpoint {
-  fill: var(--dial-text-secondary);
-}
+.dialkit-easing-endpoint { fill: var(--dial-text-primary); }
 
 .dialkit-easing-handle {
   position: absolute;
@@ -1320,19 +1512,14 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 .dialkit-easing-handle::after {
   content: '';
-  width: 10px;
-  height: 10px;
-  box-sizing: border-box;
-  border: 1.5px solid var(--dial-text-secondary);
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
-  background: var(--dial-surface);
+  background: var(--dial-text-primary);
 }
 
-.dialkit-easing-handle:hover::after,
-.dialkit-easing-handle:focus-visible::after,
-.dialkit-easing-handle[data-dragging]::after {
-  border-color: var(--dial-text-primary);
-  background: var(--dial-text-primary);
+.dialkit-easing-handle:is(:hover, :focus-visible, [data-dragging])::after {
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--dial-text-primary) 20%, transparent);
 }
 
 .dialkit-easing-handle[data-dragging] {
@@ -1355,11 +1542,13 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 }
 
 /* Transition mode tabs, Bézier fields, copy and paste, and presets */
-/* The row keeps the panel's row height, so the tabs and their pill are 28px. */
-.dialkit-transition-type {
-  box-sizing: border-box;
-  padding: 4px;
+.dialkit-transition-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dial-row-gap);
 }
+
+.dialkit-transition-type { padding: 2px; }
 
 /* The tabs name themselves through this label, which stays for screen readers only. */
 .dialkit-transition-type .dialkit-labeled-control-label {
@@ -1371,8 +1560,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   white-space: nowrap;
 }
 
-/* The tabs fill the row and share its width equally. The pill stays
-   concentric: 4px inside the row, its corners 4px less round. */
+/* The tabs fill the row and share its width equally. */
 .dialkit-transition-type .dialkit-segmented {
   flex: 1;
   align-self: stretch;
@@ -1384,7 +1572,6 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-transition-type .dialkit-segmented-pill {
   top: 0;
   bottom: 0;
-  border-radius: calc(var(--dial-radius) - 4px);
 }
 
 .dialkit-transition-type .dialkit-segmented-button {
@@ -1396,12 +1583,10 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   padding: 0 4px;
 }
 
-/* The fields sit as close under the curve box as they sit to each other. */
 .dialkit-ease-fields {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: calc(4px - var(--dial-row-gap));
+  gap: var(--dial-row-gap);
 }
 
 .dialkit-ease-field {
@@ -1409,11 +1594,11 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   height: var(--dial-row-height);
   padding: 0 4px;
   border: 0;
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   outline: none;
   background: var(--dial-surface);
   color: var(--dial-text-label);
-  font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace;
+  font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace;
   text-align: center;
   transition: background 0.15s, color 0.15s;
 }
@@ -1444,18 +1629,6 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   white-space: nowrap;
 }
 
-/* A transition's Presets folder sits on a dashed divider under the curve or
-   spring, so it reads as part of the transition, and a transition that ends
-   on it ends on its header. */
-:is(.dialkit-easing-host, .dialkit-easing-viz, .dialkit-spring-viz) ~ .dialkit-folder {
-  border-top-style: dashed;
-  border-image: var(--dial-nested-line-image);
-}
-
-.dialkit-folder-inner:has(> div > :is(.dialkit-easing-host, .dialkit-easing-viz, .dialkit-spring-viz) ~ .dialkit-folder:last-child, > .dialkit-control-wrapper:last-child > div > :is(.dialkit-easing-host, .dialkit-easing-viz, .dialkit-spring-viz) ~ .dialkit-folder:last-child) {
-  padding-bottom: 0;
-}
-
 /* A nested folder's actions sit between its title and chevron. The header's
    columns run through the header row, so a long title stops before them. */
 .dialkit-folder-header:has(> .dialkit-folder-actions) {
@@ -1477,26 +1650,21 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   grid-area: 1 / 2;
   display: flex;
   align-items: center;
-  padding: 0 2px 0 var(--dial-row-gap);
+  padding: 0 2px;
 }
 
-/* With a reset button too, the title and reset sit on the left, and the
-   actions and chevron on the right. */
+/* With a reset button too, it comes first, so a hidden one leaves no hole
+   between the actions and the chevron. */
 .dialkit-folder-header:has(> .dialkit-folder-reset):has(> .dialkit-folder-actions) {
-  grid-template-columns: minmax(0, max-content) auto 1fr auto auto;
-  column-gap: 0;
-}
-
-.dialkit-folder-header:has(> .dialkit-folder-reset):has(> .dialkit-folder-actions) > .dialkit-folder-reset {
-  margin-left: 4px;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
 }
 
 .dialkit-folder-header:has(> .dialkit-folder-reset):has(> .dialkit-folder-actions) > .dialkit-folder-actions {
-  grid-area: 1 / 4;
+  grid-area: 1 / 3;
 }
 
 .dialkit-folder-header:has(> .dialkit-folder-reset):has(> .dialkit-folder-actions) > .dialkit-folder-header-top > .dialkit-folder-icon {
-  grid-column: 5;
+  grid-column: 4;
 }
 
 .dialkit-copy-actions {
@@ -1566,22 +1734,19 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-transition-presets {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--dial-row-gap);
 }
 
 .dialkit-transition-preset-tabs {
+  box-sizing: border-box;
   height: var(--dial-row-height);
-  padding: 4px;
+  border-radius: var(--dial-row-corners);
   background: var(--dial-surface);
 }
 
-/* The pill sits 4px inside the track, its corners 4px less round. */
 .dialkit-transition-preset-tabs .dialkit-segmented-pill {
-  top: 4px;
-  bottom: 4px;
-  left: 4px;
-  width: calc((100% - 8px) / 2);
-  border-radius: calc(var(--dial-radius) - 4px);
+  left: 2px;
+  width: calc((100% - 4px) / 2);
   transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1);
 }
 
@@ -1595,7 +1760,10 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-transition-preset-list {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
+  gap: var(--dial-row-gap);
+  /* The scroll can cut any row, so the list has the corners of the run and
+     clips its rows to them. */
+  border-radius: var(--dial-row-corners);
   max-height: var(--dial-preset-list-height);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1620,6 +1788,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 .dialkit-transition-preset {
   position: relative;
+  --dial-row-corners: var(--dial-row-radius);
 }
 
 .dialkit-transition-preset-pick {
@@ -1630,7 +1799,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   height: var(--dial-row-height);
   padding: 0 8px;
   border: 0;
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   background: var(--dial-surface);
   color: var(--dial-text-label);
   font: inherit;
@@ -1737,7 +1906,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   height: var(--dial-row-height);
   padding: 0 12px;
   border: 1px dashed var(--dial-border);
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   background: none;
   color: var(--dial-text-label);
   font: inherit;
@@ -1901,9 +2070,9 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   min-height: var(--dial-row-height);
   /* Hidden overflow still lets caret navigation scroll this animated row. */
   overflow: clip;
-  padding: calc((var(--dial-row-height) - 18px) / 2) 12px;
+  padding: calc((var(--dial-row-height) - 18px) / 2) var(--dial-row-inset);
   background: var(--dial-surface);
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
 }
 
 .dialkit-text-label {
@@ -1980,14 +2149,14 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   gap: 12px;
   width: 100%;
   height: var(--dial-row-height);
-  padding: 0 12px;
+  padding: 0 var(--dial-row-inset);
   font-family: inherit;
   font-size: 13px;
   font-weight: 500;
   color: var(--dial-text-label);
   background: var(--dial-surface);
   border: none;
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   cursor: pointer;
   transition: background 0.15s;
 }
@@ -2037,7 +2206,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   padding: 2px;
   box-sizing: border-box;
   flex-shrink: 0;
-  opacity: 0.6;
+  color: var(--dial-icon);
 }
 
 /* Select Dropdown (portaled to body) */
@@ -2049,7 +2218,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--dial-border-hover) transparent;
-  background: var(--dial-glass-bg);
+  background: var(--dial-popover-bg);
   border: 1px solid var(--dial-border);
   border-radius: var(--dial-radius);
   padding: 4px;
@@ -2083,13 +2252,14 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   background: var(--dial-surface-active);
 }
 
-/* An option's tiles (SelectOption.tiles): solid first, faint last. Under the
-   pointer or the keyboard focus, an option or the closed row plays its grid:
-   each tile lights up on its turn, holds, and the loop starts again. */
+/* An option's tiles (SelectOption.tiles): solid first, faint last. Every
+   option plays its grid as long as the menu is open, and the closed row plays
+   its own under the pointer or the keyboard focus: each tile lights up on its
+   turn, holds, and the loop starts again. */
 .dialkit-select-option:has(> .dialkit-select-tiles) { display: flex; align-items: center; gap: 10px; }
 .dialkit-select-tiles { display: grid; grid-template-columns: repeat(var(--dial-tile-columns), 2px); gap: 1.5px; flex: none; }
 .dialkit-select-tiles i { width: 2px; height: 2px; border-radius: 0.5px; background: currentColor; opacity: calc(0.12 + 0.88 * pow(1 - var(--dial-tile-at), 1.5)); transition: opacity 0.2s; }
-:is(.dialkit-select-option, .dialkit-select-trigger):is(:hover, :focus-visible) .dialkit-select-tiles i { animation: dialkit-select-tile 1s linear calc(var(--dial-tile-at) * 0.5s) infinite backwards; }
+:is(.dialkit-select-option, .dialkit-select-trigger:is(:hover, :focus-visible)) .dialkit-select-tiles i { animation: dialkit-select-tile 1s linear calc(var(--dial-tile-at) * 0.5s) infinite backwards; }
 @keyframes dialkit-select-tile { 0%, 50%, 100% { opacity: 0.15; } 6%, 45% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dialkit-select-tiles i { animation: none !important; } }
 
@@ -2113,9 +2283,9 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   gap: 8px;
   width: 100%;
   height: var(--dial-row-height);
-  padding: 0 6px 0 12px;
+  padding: 0 5px 0 var(--dial-row-inset);
   border: 0;
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   background: var(--dial-surface);
   color: var(--dial-text-label);
   font: 500 13px system-ui, -apple-system, sans-serif;
@@ -2149,7 +2319,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   scrollbar-color: var(--dial-border-hover) transparent;
   border: 1px solid var(--dial-border);
   border-radius: 14px;
-  background: var(--dial-glass-bg);
+  background: var(--dial-popover-bg);
   box-shadow: var(--dial-shadow);
   color: var(--dial-text-label);
   font: 500 13px system-ui, -apple-system, sans-serif;
@@ -2177,9 +2347,9 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 /* DialPad: a continuous two-axis field, shared across frameworks. */
 .dialkit-pad { display: grid; gap: var(--dial-row-gap); min-width: 0; }
-.dialkit-pad-caption { display: flex; align-items: center; min-width: 0; height: var(--dial-row-height); padding: 0 12px; border-radius: var(--dial-radius); background: var(--dial-surface); }
+.dialkit-pad-caption { display: flex; align-items: center; min-width: 0; height: var(--dial-row-height); padding: 0 var(--dial-row-inset); border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); }
 .dialkit-pad-label { flex: 1; min-width: 0; color: var(--dial-text-label); font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dialkit-pad-surface { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: var(--dial-radius); background: var(--dial-surface); cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+.dialkit-pad-surface { position: relative; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dialkit-pad-plane { position: absolute; inset: 12px; pointer-events: none; }
 .dialkit-pad-grid { position: absolute; inset: 0; pointer-events: none; }
 .dialkit-pad-grid-line { position: absolute; background: var(--dial-border); opacity: 0.65; }
@@ -2190,10 +2360,14 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-pad-surface[data-dragging="true"], .dialkit-pad-surface[data-dragging="true"] .dialkit-pad-point { cursor: grabbing; }
 .dialkit-pad-surface[data-dragging="true"] .dialkit-pad-point { box-shadow: 0 0 0 6px var(--dial-border-hover), 0 2px 6px #0003; }
 .dialkit-pad-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--dial-row-gap); }
-.dialkit-pad-field { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--dial-row-height); padding: 0 12px 0 10px; border-radius: var(--dial-radius); background: var(--dial-surface); }
+.dialkit-pad-field { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--dial-row-height); padding: 0 var(--dial-row-inset); border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); }
 .dialkit-pad-axis { min-width: 0; max-width: 35%; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dial-text-label); }
-.dialkit-pad-value { min-width: 0; width: 100%; border: 0; padding: 0 0 1px; background: transparent; color: var(--dial-text-label); text-align: right; font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace; }
+.dialkit-pad-value { min-width: 0; width: 100%; border: 0; padding: 0 0 1px; background: transparent; color: var(--dial-text-label); text-align: right; font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace; }
 .dialkit-pad-field:focus-within { background: var(--dial-surface-hover); }
+/* The caption, the square and the boxes continue the run the pad stands in. */
+.dialkit-pad-fields { --dial-row-bottom: var(--dial-row-radius); }
+.dialkit-pad[data-hide-label="true"] .dialkit-pad-caption + .dialkit-pad-field { --dial-row-corners: var(--dial-row-top) var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-bottom); }
+.dialkit-pad-surface { --dial-row-corners: var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-bottom) var(--dial-row-bottom); }
 /* A focused pad value fills its own box, however it was focused; the row draws no ring. */
 .dialkit-pad-value:focus { color: var(--dial-text-focus); background: var(--dial-surface-hover); border-radius: 4px; }
 .dialkit-pad[data-hide-label="true"] .dialkit-pad-caption { display: none; }
@@ -2206,11 +2380,16 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 /* ── Trackball (trackball-control.ts): stacked angle fields, and the ball beside them ── */
 .dialkit-trackball { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--dial-row-gap); min-width: 0; }
-.dialkit-trackball .dialkit-fields { padding-top: 0; border-top: none; }
+.dialkit-trackball .dialkit-fields { padding: 0; --dial-row-top: inherit; --dial-row-bottom: inherit; }
 .dialkit-trackball .dialkit-fields-row { grid-auto-flow: row; gap: var(--dial-row-gap); }
-.dialkit-trackball .dialkit-fields-field { padding: 0 12px; }
+.dialkit-trackball .dialkit-fields-field { padding: 0 var(--dial-row-inset); }
+/* The angles are one column on the left, the ball closes the right side. */
+.dialkit-trackball .dialkit-fields-field { --dial-row-corners: var(--dial-row-radius); }
+.dialkit-trackball .dialkit-fields-field:first-child { --dial-row-corners: var(--dial-row-top, var(--dial-radius)) var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-radius); }
+.dialkit-trackball .dialkit-fields-field:last-child { --dial-row-corners: var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-bottom, var(--dial-radius)); }
+.dialkit-trackball-surface { --dial-row-corners: var(--dial-row-radius) var(--dial-row-top, var(--dial-radius)) var(--dial-row-bottom, var(--dial-radius)) var(--dial-row-radius); }
 /* As tall as the three fields. */
-.dialkit-trackball-surface { --size: var(--dial-trackball-size, calc(3 * var(--dial-row-height) + 2 * var(--dial-row-gap))); position: relative; width: var(--size); height: var(--size); border-radius: var(--dial-radius); background: var(--dial-surface); }
+.dialkit-trackball-surface { --size: var(--dial-trackball-size, calc(3 * var(--dial-row-height) + 2 * var(--dial-row-gap))); position: relative; width: var(--size); height: var(--size); border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); }
 .dialkit-trackball-view { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
 .dialkit-trackball-ball, .dialkit-trackball-ring { cursor: grab; outline: none; }
 .dialkit-trackball-surface[data-dragging] :is(.dialkit-trackball-ball, .dialkit-trackball-ring) { cursor: grabbing; }
@@ -2230,21 +2409,16 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-trackball-ball:focus-visible:not([data-pointer-focus]) .dialkit-trackball-fill, .dialkit-trackball-ring:focus-visible:not([data-pointer-focus]) .dialkit-trackball-ring-line { stroke: var(--dial-focus-ring); }
 @media (prefers-reduced-motion: reduce) { .dialkit-trackball-point, .dialkit-trackball-knob { transition: none; } }
 
-/* Anchor: a 3 × 3 grid of positions, shared across frameworks. */
-.dialkit-anchor { position: relative; display: grid; grid-template: repeat(3, 26px) / repeat(3, minmax(0, 1fr)); padding: 4px; border-radius: var(--dial-radius); background: var(--dial-surface); }
-/* The pill spans one cell and draws its highlight inset from the cell's edges. */
-.dialkit-anchor-pill { position: absolute; top: 4px; left: 4px; width: calc((100% - 8px) / 3); height: 26px; pointer-events: none; }
-/* No cell picked: no highlight. */
-.dialkit-anchor[data-empty] .dialkit-anchor-pill { display: none; }
-.dialkit-anchor-pill::before { content: ''; position: absolute; inset: 2px 4px; border-radius: 4px; background: var(--dial-surface-active); }
-.dialkit-anchor-cell { position: relative; display: grid; place-items: center; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; outline: none; }
-/* A hovered cell other than the picked one shows a faint pill. */
-.dialkit-anchor-cell:not([aria-checked="true"]):hover::before { content: ''; position: absolute; inset: 2px 4px; border-radius: 4px; background: var(--dial-surface-hover); }
-.dialkit-anchor-dot { position: relative; width: 5px; height: 5px; border-radius: 50%; background: var(--dial-text-tertiary); transition: background 0.08s ease-out, box-shadow 0.08s ease-out; }
-.dialkit-anchor-cell:hover .dialkit-anchor-dot { background: var(--dial-text-secondary); }
-.dialkit-anchor-cell[aria-checked="true"] .dialkit-anchor-dot { background: var(--dial-text-primary); }
-.dialkit-anchor-cell:focus-visible .dialkit-anchor-dot { box-shadow: 0 0 0 3px var(--dial-focus-ring); }
-@media (prefers-reduced-motion: reduce) { .dialkit-anchor-dot { transition: none; } }
+/* Anchor: one row with its name and a 3 × 3 grid of dots, shared across
+   frameworks. The dots tile the row's height: a press picks the nearest. */
+.dialkit-anchor { display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; height: var(--dial-row-height); padding: 0 5px 0 var(--dial-row-inset); overflow: hidden; border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); }
+.dialkit-anchor-label { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--dial-text-label); font: 500 13px/1.2 system-ui, -apple-system, sans-serif; user-select: none; -webkit-user-select: none; }
+.dialkit-anchor-grid { display: grid; flex: none; grid-template: repeat(3, 1fr) / repeat(3, 1fr); width: var(--dial-row-height); height: var(--dial-row-height); touch-action: none; }
+.dialkit-anchor-cell { display: grid; place-items: center; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; outline: none; }
+.dialkit-anchor-dot { width: 5px; height: 5px; border-radius: 2px; background: var(--dial-text-tertiary); }
+.dialkit-anchor-cell:hover .dialkit-anchor-dot { background: var(--dial-text-label); }
+.dialkit-anchor-cell[aria-checked="true"] .dialkit-anchor-dot { width: 8px; height: 8px; background: var(--dial-text-focus); }
+.dialkit-anchor-cell:focus-visible .dialkit-anchor-dot { box-shadow: 0 0 0 2px var(--dial-focus-ring); }
 /* ── Layer list (layer-list-control.ts) ── */
 .dialkit-layers { display: flex; flex-direction: column; gap: var(--dial-row-gap); }
 /* The add button spans the list, drawn with a dashed edge. */
@@ -2254,7 +2428,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-layers-add:focus-visible { outline: 2px solid var(--dial-focus-ring); outline-offset: -2px; }
 .dialkit-layers-list { position: relative; display: flex; flex-direction: column; gap: var(--dial-row-gap); }
 .dialkit-layers-empty { padding: 4px 12px; font-size: 13px; color: var(--dial-text-tertiary); }
-.dialkit-layer { position: relative; display: flex; align-items: center; gap: 8px; height: var(--dial-layer-row-height); padding: 0 6px 0 12px; box-sizing: border-box; border-radius: var(--dial-radius); background: var(--dial-layer-fill); cursor: pointer; user-select: none; transition: background 0.15s, box-shadow 0.15s; }
+.dialkit-layer { position: relative; display: flex; align-items: center; gap: 8px; height: var(--dial-layer-row-height); padding: 0 6px 0 var(--dial-row-inset); box-sizing: border-box; border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-layer-fill); cursor: pointer; user-select: none; transition: background 0.15s, box-shadow 0.15s; }
 .dialkit-layer:hover { background: var(--dial-layer-hover-fill); }
 .dialkit-layer[data-selected] { background: var(--dial-layer-selected-fill); box-shadow: inset 0 0 0 1px var(--dial-layer-selected-border); }
 .dialkit-layer:focus-visible { outline: 2px solid var(--dial-focus-ring); outline-offset: -2px; }
@@ -2297,7 +2471,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-pictures { display: flex; flex-direction: column; gap: var(--dial-row-gap); }
 .dialkit-pictures-family { display: flex; flex-direction: column; }
 /* A family row: its name, the badge with its number of presets, and a chevron that points down while it is open. */
-.dialkit-pictures-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--dial-pictures-row-height); padding: 0 10px 0 12px; box-sizing: border-box; border: 0; border-radius: var(--dial-radius); background: var(--dial-pictures-row-fill); color: var(--dial-text-label); font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; transition: background 0.15s, color 0.15s, box-shadow 0.15s; }
+.dialkit-pictures-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--dial-pictures-row-height); padding: 0 var(--dial-row-inset); box-sizing: border-box; border: 0; border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-pictures-row-fill); color: var(--dial-text-label); font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; transition: background 0.15s, color 0.15s, box-shadow 0.15s; }
 .dialkit-pictures-row:hover { background: var(--dial-pictures-row-hover-fill); color: var(--dial-text-focus); }
 .dialkit-pictures-row[aria-expanded="true"] { background: var(--dial-pictures-row-open-fill); color: var(--dial-text-primary); }
 .dialkit-pictures-row[data-active] { background: var(--dial-layer-selected-fill); box-shadow: inset 0 0 0 1px var(--dial-layer-selected-border); color: var(--dial-text-primary); }
@@ -2311,7 +2485,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-pictures-inner { display: flex; flex-direction: column; padding: calc(var(--dial-row-gap) + 4px) 2px 6px; }
 .dialkit-pictures-body[hidden], .dialkit-pictures-inner > [hidden] { display: none; }
 /* The button under a family's tiles, drawn like the transition control's save button. */
-.dialkit-pictures-button { margin-top: 8px; }
+.dialkit-pictures-button { margin-top: 8px; --dial-row-corners: var(--dial-radius); }
 .dialkit-pictures-button:focus-visible { outline: 2px solid var(--dial-focus-ring); outline-offset: 2px; }
 .dialkit-pictures-grid { display: grid; grid-template-columns: repeat(var(--dial-pictures-columns), minmax(0, 1fr)); gap: var(--dial-pictures-gap); }
 /* A tile: the picture box the host draws in, with the preset's name under it. */
@@ -2328,13 +2502,10 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-version-action:focus-visible { outline: 2px solid var(--dial-focus-ring); outline-offset: 1px; }
 
 /* Field rows: a \`_fields\` folder's numbers side by side */
-.dialkit-fields { display: grid; gap: var(--dial-row-gap); min-width: 0; padding-top: var(--dial-row-gap); border-top: 1px solid var(--dial-divider); }
-/* Inside a folder the line is dashed, like a nested folder's divider. */
-:where(.dialkit-folder:not(.dialkit-folder-root)) .dialkit-fields { border-top-style: dashed; border-image: var(--dial-nested-line-image); }
-/* The line above a row is a folder's divider: a row that opens its folder draws none, and a row right after another keeps neither the line nor the space. */
-.dialkit-folder-inner > .dialkit-fields:first-child, .dialkit-folder-inner > :first-child > .dialkit-fields { border-top: none; }
-.dialkit-fields + .dialkit-fields, .dialkit-fields-host + .dialkit-fields-host > .dialkit-fields { padding-top: 0; border-top: none; }
-.dialkit-fields-caption { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 13px; font-weight: 500; }
+.dialkit-fields { display: grid; gap: 6px; min-width: 0; padding: 4px 0; --dial-row-top: var(--dial-radius); --dial-row-bottom: var(--dial-radius); }
+/* Under the folder's title the caption needs no space above it. */
+.dialkit-folder-inner > .dialkit-fields:first-child, .dialkit-folder-inner > :first-child > .dialkit-fields { padding-top: 0; }
+.dialkit-fields-caption { display: flex; align-items: center; gap: 4px; min-width: 0; padding-left: 2px; font-size: 13px; font-weight: 500; }
 .dialkit-fields-label { min-width: 0; color: var(--dial-text-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dialkit-fields-reset, .dialkit-fields-lock { flex-shrink: 0; display: grid; place-items: center; width: 20px; height: 20px; padding: 3px; border: 0; border-radius: 5px; background: none; color: var(--dial-text-tertiary); cursor: pointer; transition: color 0.15s, background 0.15s; }
 /* The icons center on the caption's lowercase letters, where a word looks centered, not on its capitals. */
@@ -2376,12 +2547,12 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   .dialkit-row-cell[data-inline-label="none"] .dialkit-select-label { display: none; }
   .dialkit-row-cell[data-inline-label="none"] .dialkit-select-right { flex: 1; justify-content: space-between; }
 }
-.dialkit-fields-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
-.dialkit-fields-field { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--dial-row-height); padding: 0 8px; border-radius: var(--dial-radius); background: var(--dial-surface); transition: background 0.15s; }
+.dialkit-fields-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--dial-row-gap); }
+.dialkit-fields-field { display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--dial-row-height); padding: 0 8px; border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); transition: background 0.15s; }
 .dialkit-fields-axis { flex-shrink: 0; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--dial-text-label); cursor: ew-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
 /* At rest a value is a button as wide as its text; typing happens in an input that fills the field. */
-.dialkit-fields-value { min-width: 0; margin-left: auto; padding: 0; border: 0; background: none; overflow: hidden; white-space: nowrap; color: var(--dial-text-label); text-align: right; font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace; cursor: text; }
-.dialkit-fields-input { min-width: 0; width: 100%; border: 0; padding: 0; background: transparent; color: var(--dial-text-focus); text-align: right; font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace; outline: none; }
+.dialkit-fields-value { min-width: 0; margin-left: auto; padding: 0; border: 0; background: none; overflow: hidden; white-space: nowrap; color: var(--dial-text-label); text-align: right; font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace; cursor: text; }
+.dialkit-fields-input { min-width: 0; width: 100%; border: 0; padding: 0; background: transparent; color: var(--dial-text-focus); text-align: right; font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace; outline: none; }
 .dialkit-fields-field:hover, .dialkit-fields-field:focus-within, .dialkit-fields-field[data-scrubbing] { background: var(--dial-surface-hover); }
 .dialkit-fields-field[data-scrubbing] .dialkit-fields-value { color: var(--dial-text-focus); }
 @media (prefers-reduced-motion: reduce) { .dialkit-fields-reset, .dialkit-fields-reset:not([data-changed]) { rotate: none; animation: none; } }
@@ -2393,9 +2564,9 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   justify-content: space-between;
   gap: 12px;
   height: var(--dial-row-height);
-  padding: 0 12px;
+  padding: 0 8px 0 var(--dial-row-inset);
   background: var(--dial-surface);
-  border-radius: var(--dial-radius);
+  border-radius: var(--dial-row-corners, var(--dial-radius));
   transition: background 0.15s, box-shadow 0.15s;
 }
 
@@ -2432,7 +2603,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   outline: none;
   background: transparent;
   color: var(--dial-text-label);
-  font: 500 13px var(--dial-font-mono, 'Geist Mono'), monospace;
+  font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace;
   text-align: right;
   text-overflow: ellipsis;
 }
@@ -2468,18 +2639,18 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   scrollbar-width: thin;
   border: 1px solid var(--dial-border);
   border-radius: 14px;
-  background: var(--dial-glass-bg);
+  background: var(--dial-popover-bg);
   box-shadow: var(--dial-shadow);
   color: var(--dial-text-label);
   animation: dialkit-color-enter 0.16s ease-out;
 }
 .dialkit-color-popover *, .dialkit-color-popover *::before, .dialkit-color-popover *::after { box-sizing: border-box; }
-.dialkit-color-plane { position: relative; height: 160px; border-radius: var(--dial-radius); touch-action: none; cursor: crosshair; user-select: none; }
+.dialkit-color-plane { position: relative; height: 160px; border-radius: var(--dial-row-corners, var(--dial-radius)); touch-action: none; cursor: crosshair; user-select: none; }
 .dialkit-color-canvas { display: block; width: 100%; height: 100%; border-radius: inherit; }
 .dialkit-color-plane::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(0 0 0 / 10%); pointer-events: none; }
 .dialkit-color-marker { position: absolute; z-index: 1; width: 12px; height: 12px; margin: -6px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 2px 4px rgb(0 0 0 / 30%); pointer-events: none; }
 .dialkit-color-tracks { display: grid; gap: var(--dial-row-gap); }
-.dialkit-color-track-row { display: flex; align-items: center; height: var(--dial-row-height); padding: 0 12px; border-radius: var(--dial-radius); background: var(--dial-surface); }
+.dialkit-color-track-row { display: flex; align-items: center; height: var(--dial-row-height); padding: 0 12px; border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); }
 .dialkit-color-track {
   -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 100%; padding: 0; margin: 0; border: 0; background: transparent; cursor: pointer; touch-action: none;
 }
@@ -2496,14 +2667,14 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-color-track::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 24px; border-radius: 5px; background: var(--dial-color-thumb-bg); background-clip: padding-box; border: 2px solid white; box-shadow: 0 2px 4px rgb(0 0 0 / 30%); }
 /* The same row, buttons, and pill as Enabled, with no label. Each tab is its
    label's width plus the button padding, and the tabs share what is left. */
-.dialkit-color-format-row { padding: 2px; }
+.dialkit-color-format-row { padding: 0; }
 .dialkit-color-format-row .dialkit-color-formats { flex: 1; min-width: 0; margin-right: 0; }
 .dialkit-color-formats .dialkit-segmented-pill { transition: left 0.2s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s cubic-bezier(0.25, 1, 0.5, 1); }
 .dialkit-color-format { display: flex; flex: 1 1 auto; align-items: center; justify-content: center; white-space: nowrap; }
 .dialkit-color-format:hover { color: var(--dial-text-primary); }
 /* Eyedropper, then one field per channel and opacity. */
 .dialkit-color-fields-row { display: flex; min-width: 0; gap: var(--dial-row-gap); height: var(--dial-row-height); }
-.dialkit-color-fields { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; padding: 0 10px; border-radius: var(--dial-radius); background: var(--dial-surface); color: var(--dial-text-label); font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace; }
+.dialkit-color-fields { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; padding: 0 10px; border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); color: var(--dial-text-label); font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace; }
 .dialkit-color-field { display: flex; flex: 1 1 0; min-width: 0; align-items: center; gap: 3px; height: 100%; }
 .dialkit-color-field[data-channel="hex"] { flex-grow: 3; }
 .dialkit-color-field[data-channel="opacity"] { flex: 0 0 auto; gap: 1px; margin-left: 2px; }
@@ -2512,7 +2683,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-color-field-input:focus { color: var(--dial-text-focus); }
 .dialkit-color-field[data-channel="hex"] .dialkit-color-field-input { text-transform: uppercase; }
 .dialkit-color-field-name { flex-shrink: 0; opacity: 0.6; cursor: ew-resize; touch-action: none; user-select: none; }
-.dialkit-color-eyedropper { display: flex; flex: 0 0 var(--dial-row-height); align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--dial-radius); background: var(--dial-surface); color: var(--dial-text-label); cursor: pointer; transition: background 0.15s, color 0.15s; }
+.dialkit-color-eyedropper { display: flex; flex: 0 0 var(--dial-row-height); align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); color: var(--dial-text-label); cursor: pointer; transition: background 0.15s, color 0.15s; }
 .dialkit-color-eyedropper:hover { background: var(--dial-surface-hover); color: var(--dial-text-focus); }
 .dialkit-color-eyedropper svg { width: 13px; height: 13px; }
 .dialkit-color-popover input[aria-invalid="true"], .dialkit-color-value[aria-invalid="true"] { color: #ef7777; }
@@ -2527,9 +2698,16 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 /* Blocks are placed from the control's top; while its height springs, only the overflow below is clipped. */
 .dialkit-background { position: relative; }
 .dialkit-background[data-resizing] { overflow-y: clip; }
+/* The type row starts the run, and each type's own rows follow it. */
+.dialkit-background > .dialkit-segmented { --dial-row-bottom: var(--dial-row-radius); border-radius: var(--dial-row-top, var(--dial-radius)) var(--dial-row-top, var(--dial-radius)) var(--dial-row-bottom) var(--dial-row-bottom); }
+.dialkit-background-pane > * { --dial-row-corners: var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-bottom, var(--dial-radius)) var(--dial-row-bottom, var(--dial-radius)); }
+.dialkit-background-pane > .dialkit-background-media-preview { --dial-row-corners: var(--dial-row-radius); }
+.dialkit-background-media-actions > :first-child { --dial-row-corners: var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-bottom, var(--dial-radius)); }
+.dialkit-background-media-actions > :last-child { --dial-row-corners: var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-bottom, var(--dial-radius)) var(--dial-row-radius); }
+.dialkit-background-pane > .dialkit-saved-save { margin-top: 4px; --dial-row-corners: var(--dial-radius); }
 .dialkit-background [hidden], .dialkit-background-popover [hidden], .dialkit-color-popover [hidden] { display: none; }
-.dialkit-background .dialkit-segmented, .dialkit-background-popover .dialkit-segmented { box-sizing: border-box; height: var(--dial-row-height); min-width: 0; padding: 4px; background: var(--dial-surface); }
-.dialkit-background .dialkit-segmented-pill, .dialkit-background-popover .dialkit-segmented-pill { top: 4px; bottom: 4px; transition: left 0.2s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s cubic-bezier(0.25, 1, 0.5, 1); }
+.dialkit-background .dialkit-segmented, .dialkit-background-popover .dialkit-segmented { box-sizing: border-box; height: var(--dial-row-height); min-width: 0; background: var(--dial-surface); }
+.dialkit-background .dialkit-segmented-pill, .dialkit-background-popover .dialkit-segmented-pill { transition: left 0.2s cubic-bezier(0.25, 1, 0.5, 1), width 0.2s cubic-bezier(0.25, 1, 0.5, 1); }
 .dialkit-background .dialkit-segmented-button, .dialkit-background-popover .dialkit-segmented-button { display: grid; flex: 1 1 0; min-width: 0; place-items: center; padding: 0 4px; white-space: nowrap; }
 .dialkit-background .dialkit-segmented-button:hover, .dialkit-background-popover .dialkit-segmented-button:hover { color: var(--dial-text-primary); }
 /* One row: the six ratios, then Source as an icon. Each option is as wide
@@ -2537,7 +2715,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
    short. The picked one takes the pill's fill itself. */
 .dialkit-background-ratios { gap: 2px; }
 .dialkit-background-ratios .dialkit-segmented-pill { display: none; }
-.dialkit-background-ratios .dialkit-segmented-button { flex: 1 1 auto; padding: 0 5px; border-radius: max(0px, calc(var(--dial-radius) - 4px)); transition: color 0.15s, background 0.15s; }
+.dialkit-background-ratios .dialkit-segmented-button { flex: 1 1 auto; padding: 0 5px; transition: color 0.15s, background 0.15s; }
 .dialkit-background-ratios .dialkit-segmented-button[data-active="true"] { background: var(--dial-surface-active); }
 .dialkit-background-ratios svg { width: 16px; height: 16px; }
 .dialkit-background-icon-button { display: grid; flex: 0 0 auto; place-items: center; width: 28px; height: 28px; padding: 6px; border: 0; border-radius: 6px; background: none; color: var(--dial-text-tertiary); cursor: pointer; transition: color 0.15s, background 0.15s; }
@@ -2546,10 +2724,13 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-root .dialkit-background-icon-button:focus-visible { outline: 2px solid var(--dial-focus-ring); outline-offset: -2px; }
 .dialkit-background-icon-button:disabled { opacity: 0.35; cursor: default; }
 
-/* The gradient type, then Flip and Rotate as tall as its field, 12px above the strip. */
-.dialkit-background-shape-row { display: flex; gap: 4px; min-width: 0; margin-bottom: calc(12px - var(--dial-row-gap)); }
-.dialkit-background-shape-trigger { flex: 1 1 auto; min-width: 0; }
-.dialkit-background-shape-row .dialkit-background-icon-button { height: var(--dial-row-height); padding: 10px 6px; border-radius: var(--dial-radius); }
+/* The gradient type, then Flip and Rotate as one joined row, 12px above the strip. */
+.dialkit-background-shape-row { display: flex; gap: var(--dial-row-gap); min-width: 0; margin-bottom: calc(12px - var(--dial-row-gap)); }
+.dialkit-background-shape-trigger { flex: 1 1 auto; min-width: 0; --dial-row-corners: var(--dial-row-radius) var(--dial-row-radius) var(--dial-row-radius) var(--dial-radius); }
+/* A button that stands in a joined row is a square cell of that row. */
+:is(.dialkit-background-shape-row, .dialkit-background-stop) > .dialkit-background-icon-button:not(.dialkit-background-stop-grip) { width: var(--dial-row-height); height: var(--dial-row-height); padding: 10px; border-radius: var(--dial-row-corners); background: var(--dial-surface); color: var(--dial-text-label); --dial-row-corners: var(--dial-row-radius); }
+:is(.dialkit-background-shape-row, .dialkit-background-stop) > .dialkit-background-icon-button:not(.dialkit-background-stop-grip):is(:hover:not(:disabled), :focus-visible) { background: var(--dial-surface-hover); color: var(--dial-text-focus); }
+.dialkit-background-shape-row > .dialkit-background-rotate.dialkit-background-icon-button { --dial-row-corners: var(--dial-row-radius) var(--dial-row-radius) var(--dial-radius) var(--dial-row-radius); }
 
 /* The strip spans the control. Each stem stands at its stop's position on
    it, and each swatch above too, kept half a swatch from either end so a
@@ -2576,9 +2757,9 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
 /* Stops: the position, the color, its opacity, and a remove button per row,
    with a grip in the margin to its left. */
-.dialkit-background-stops-header { display: flex; align-items: center; justify-content: space-between; color: var(--dial-text-label); font-size: 13px; font-weight: 500; }
-.dialkit-background-stops { display: grid; align-content: start; gap: 4px; min-width: 0; }
-.dialkit-background-stop { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; border-radius: var(--dial-radius); }
+.dialkit-background-stops-header { margin-top: 4px; padding-left: 2px; display: flex; align-items: center; justify-content: space-between; color: var(--dial-text-label); font-size: 13px; font-weight: 500; }
+.dialkit-background-stops { display: grid; align-content: start; gap: var(--dial-row-gap); min-width: 0; }
+.dialkit-background-stop { --stop-top: var(--dial-row-radius); --stop-bottom: var(--dial-row-radius); position: relative; display: flex; align-items: center; gap: var(--dial-row-gap); min-width: 0; border-radius: var(--dial-radius); }
 /* A removed stop's row fades out where it stood, out of the layout. */
 .dialkit-background-stop[data-leaving] { position: absolute; inset-inline: 0; pointer-events: none; }
 /* The grip stands left of the row, in the panel's padding. A folder's
@@ -2592,8 +2773,12 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-background-stop:is(:hover, :focus-within, [data-dragging]) .dialkit-background-stop-grip { opacity: 1; }
 .dialkit-background-stop-grip.dialkit-background-icon-button:hover { background: none; }
 .dialkit-background-stop-grip svg { height: 14px; }
-.dialkit-background-stop-remove.dialkit-background-icon-button { height: var(--dial-row-height); padding: 10px 6px; border-radius: var(--dial-radius); }
-.dialkit-background-stop-color { flex: 1 1 auto; min-width: 0; }
+.dialkit-background-stop:first-child { --stop-top: var(--dial-radius); }
+.dialkit-background-stop:last-child { --stop-bottom: var(--dial-radius); }
+.dialkit-background-stop-color { flex: 1 1 auto; min-width: 0; --dial-row-corners: var(--dial-row-radius); }
+.dialkit-background-stop-position { --dial-row-corners: var(--stop-top) var(--dial-row-radius) var(--dial-row-radius) var(--stop-bottom); }
+.dialkit-background-stop-opacity { --dial-row-corners: var(--dial-row-radius); }
+.dialkit-background-stop > .dialkit-background-stop-remove.dialkit-background-icon-button:not(.dialkit-background-stop-grip) { --dial-row-corners: var(--dial-row-radius) var(--stop-top) var(--stop-bottom) var(--dial-row-radius); }
 .dialkit-background-stop-color .dialkit-color-control { gap: 6px; padding: 0 6px; }
 .dialkit-background-stop-color .dialkit-color-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dialkit-background-stop-color .dialkit-color-inputs { flex-direction: row-reverse; justify-content: flex-end; }
@@ -2609,7 +2794,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-background-stop[data-moving] { z-index: 1; background: var(--dial-glass-bg); }
 
 /* A short number field: type, step with the arrow keys, or drag its name or unit. */
-.dialkit-background-field { display: flex; align-items: center; gap: 2px; min-width: 0; height: var(--dial-row-height); padding: 0 8px; border-radius: var(--dial-radius); background: var(--dial-surface); color: var(--dial-text-label); font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace; transition: background 0.15s; }
+.dialkit-background-field { display: flex; align-items: center; gap: 2px; min-width: 0; height: var(--dial-row-height); padding: 0 8px; border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); color: var(--dial-text-label); font: 500 12px var(--dial-font-mono, 'Geist Mono'), monospace; transition: background 0.15s; }
 .dialkit-background-stop-position, .dialkit-background-stop-opacity { flex: 0 0 46px; box-sizing: border-box; padding: 0 6px; }
 .dialkit-background-field-input { width: 100%; min-width: 0; padding: 0; border: 0; outline: none; background: transparent; color: inherit; font: inherit; text-align: right; }
 .dialkit-background-field-input:focus,
@@ -2621,7 +2806,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-background-field-name:first-child { margin-right: auto; color: var(--dial-text-label); font: 500 13px system-ui, -apple-system, sans-serif; }
 
 /* The save button, then the row of swatches, for gradients and colors. */
-.dialkit-saved-save { height: var(--dial-row-height); padding: 0 12px; text-align: center; border: 1px dashed var(--dial-border); border-radius: var(--dial-radius); background: none; color: var(--dial-text-label); font: 500 13px system-ui, -apple-system, sans-serif; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
+.dialkit-saved-save { height: var(--dial-row-height); padding: 0 12px; text-align: center; border: 1px dashed var(--dial-border); border-radius: var(--dial-row-corners, var(--dial-radius)); background: none; color: var(--dial-text-label); font: 500 13px system-ui, -apple-system, sans-serif; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
 .dialkit-saved-save:hover { border-color: var(--dial-border-hover); color: var(--dial-text-focus); }
 /* Room below for the picked swatch's ring and the focus ring. */
 .dialkit-saved { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 4px; }
@@ -2635,11 +2820,11 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-saved-delete.dialkit-background-icon-button:hover { background: var(--dial-glass-bg); }
 
 /* Media: the drop zone, then the preview, which opens the options. */
-.dialkit-background-drop { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 72px; padding: 12px; border: 1px dashed var(--dial-border-hover); border-radius: var(--dial-radius); background: var(--dial-surface); color: var(--dial-text-label); font: 500 13px system-ui, -apple-system, sans-serif; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.dialkit-background-drop { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 72px; padding: 12px; border: 1px dashed var(--dial-border-hover); border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); color: var(--dial-text-label); font: 500 13px system-ui, -apple-system, sans-serif; cursor: pointer; transition: background 0.15s, color 0.15s; }
 .dialkit-background-drop svg { flex: none; width: 15px; height: 15px; }
 .dialkit-background-drop:hover:not(:disabled), .dialkit-background-media[data-dragging] .dialkit-background-drop { background: var(--dial-surface-hover); color: var(--dial-text-primary); }
 .dialkit-background-drop:disabled { opacity: 0.6; cursor: progress; }
-.dialkit-background-media-preview { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border: 1px solid var(--dial-border); border-radius: var(--dial-radius); background: var(--dial-surface); cursor: pointer; }
+.dialkit-background-media-preview { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; overflow: hidden; border: 1px solid var(--dial-border); border-radius: var(--dial-row-corners, var(--dial-radius)); background: var(--dial-surface); cursor: pointer; }
 /* The crop at the picked ratio; what lies outside it is the preview's surface. */
 .dialkit-background-media-frame { position: absolute; overflow: hidden; background: var(--dial-checker); }
 .dialkit-background-media-preview:hover, .dialkit-background-media-preview[data-open], .dialkit-background-media[data-dragging] .dialkit-background-media-preview { border-color: var(--dial-border-hover); }
@@ -2649,7 +2834,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-background-media-element { position: absolute; top: 0; left: 0; display: block; width: 100%; height: calc(100% + 1px); }
 /* The badge sits on the media, so it keeps its own dark chip in both themes. */
 .dialkit-background-media-badge { position: absolute; bottom: 6px; left: 6px; max-width: calc(100% - 12px); padding: 2px 6px; overflow: hidden; border-radius: 5px; background: rgb(0 0 0 / 55%); color: #fff; font: 500 11px system-ui, -apple-system, sans-serif; text-overflow: ellipsis; white-space: nowrap; }
-.dialkit-background-media-actions { display: flex; gap: 4px; }
+.dialkit-background-media-actions { display: flex; gap: var(--dial-row-gap); }
 .dialkit-background-media-actions .dialkit-button:disabled { opacity: 0.5; cursor: default; }
 .dialkit-background-status { color: var(--dial-text-secondary); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 
@@ -2669,7 +2854,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
   scrollbar-width: thin;
   border: 1px solid var(--dial-border);
   border-radius: 14px;
-  background: var(--dial-glass-bg);
+  background: var(--dial-popover-bg);
   box-shadow: var(--dial-shadow);
   color: var(--dial-text-label);
   font: 500 13px system-ui, -apple-system, sans-serif;
@@ -2687,9 +2872,9 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-background-popover .dialkit-slider-handle { opacity: 0 !important; transform: translateY(-50%) scale(0.25) !important; }
 .dialkit-background-popover :is(.dialkit-slider-active, .dialkit-slider:focus-visible) .dialkit-slider-handle { opacity: 0.5 !important; transform: translateY(-50%) scale(1) !important; }
 /* Pin: a dot per place, across the popover's width; a pill slides to the picked one. */
-.dialkit-background-position { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, 26px); padding: 4px; border-radius: var(--dial-radius); background: var(--dial-surface); }
-.dialkit-background-position-pill { position: absolute; top: 4px; left: 4px; width: calc((100% - 8px) / 3); height: 26px; pointer-events: none; transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1); }
-.dialkit-background-position-pill::before { content: ''; position: absolute; inset: 2px 4px; border-radius: max(2px, calc(var(--dial-radius) - 4px)); background: var(--dial-surface-active); }
+.dialkit-background-position { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, 26px); padding: 2px; border-radius: var(--dial-radius); background: var(--dial-surface); }
+.dialkit-background-position-pill { position: absolute; top: 2px; left: 2px; width: calc((100% - 4px) / 3); height: 26px; pointer-events: none; transition: transform 0.3s cubic-bezier(0.25, 1, 0.5, 1); }
+.dialkit-background-position-pill::before { content: ''; position: absolute; inset: 0; border-radius: max(0px, calc(var(--dial-radius) - 2px)); background: var(--dial-surface-active); }
 .dialkit-background-position-cell { position: relative; z-index: 1; display: grid; place-items: center; min-width: 0; padding: 0; border: 0; background: none; cursor: pointer; outline: none; }
 .dialkit-background-position-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--dial-text-tertiary); transition: background 0.08s ease-out, box-shadow 0.08s ease-out; }
 .dialkit-background-position-cell:hover .dialkit-background-position-dot { background: var(--dial-text-secondary); }
@@ -3402,21 +3587,20 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
   --dial-glass-bg: #fafafa;
   --dial-dropdown-bg: #ffffff;
+  --dial-popover-bg: var(--dial-glass-bg);
+  --dial-icon: rgba(0, 0, 0, 0.36);
+  --dial-folder-icon: rgba(0, 0, 0, 0.36);
   --dial-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
   --dial-shadow-collapsed: 0 2px 10px rgba(0, 0, 0, 0.06);
   --dial-shadow-dropdown: 0 4px 16px rgba(0, 0, 0, 0.08);
 }
 
 /* Light mode: SVG visualization overrides */
-.dialkit-root[data-theme="light"] .dialkit-spring-viz line {
-  stroke: rgba(0, 0, 0, 0.08);
-}
-
-.dialkit-root[data-theme="light"] .dialkit-spring-viz line[stroke-dasharray] {
+.dialkit-root[data-theme="light"] .dialkit-spring-guide {
   stroke: rgba(0, 0, 0, 0.15);
 }
 
-.dialkit-root[data-theme="light"] .dialkit-spring-viz path {
+.dialkit-root[data-theme="light"] .dialkit-spring-curve {
   stroke: rgba(0, 0, 0, 0.5);
 }
 
@@ -3455,20 +3639,19 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 
     --dial-glass-bg: #fafafa;
     --dial-dropdown-bg: #ffffff;
+    --dial-popover-bg: var(--dial-glass-bg);
+    --dial-icon: rgba(0, 0, 0, 0.36);
+    --dial-folder-icon: rgba(0, 0, 0, 0.36);
     --dial-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
     --dial-shadow-collapsed: 0 2px 10px rgba(0, 0, 0, 0.06);
     --dial-shadow-dropdown: 0 4px 16px rgba(0, 0, 0, 0.08);
   }
 
-  .dialkit-root[data-theme="system"] .dialkit-spring-viz line {
-    stroke: rgba(0, 0, 0, 0.08);
-  }
-
-  .dialkit-root[data-theme="system"] .dialkit-spring-viz line[stroke-dasharray] {
+  .dialkit-root[data-theme="system"] .dialkit-spring-guide {
     stroke: rgba(0, 0, 0, 0.15);
   }
 
-  .dialkit-root[data-theme="system"] .dialkit-spring-viz path {
+  .dialkit-root[data-theme="system"] .dialkit-spring-curve {
     stroke: rgba(0, 0, 0, 0.5);
   }
 
@@ -4463,7 +4646,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-timeline-popover {
   position: fixed;
   z-index: 10000;
-  background: var(--dial-glass-bg);
+  background: var(--dial-popover-bg);
   border: 1px solid var(--dial-border);
   border-radius: 14px;
   backdrop-filter: blur(var(--dial-backdrop-blur));
@@ -4525,12 +4708,7 @@ export const themeCSS = `/* The mono face is the host's: set --dial-font-mono to
 .dialkit-timeline-popover-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-
-.dialkit-timeline-popover-body > .dialkit-folder:first-child {
-  margin-top: 0;
-  border-top: none;
+  gap: var(--dial-row-gap);
 }
 
 @media (max-width: 720px) {

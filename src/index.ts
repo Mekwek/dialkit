@@ -26,7 +26,7 @@ export type {
 } from './hooks/useDialTimeline';
 export { DialTimeline } from './components/Timeline/DialTimeline';
 export type { DialTimelineProps } from './components/Timeline/DialTimeline';
-export { formatClock } from './timeline-core';
+export { formatClock, wheelZoomFactor } from './timeline-core';
 export { TimelineStore } from './store/TimelineStore';
 export type {
   TimelineMeta,
@@ -48,6 +48,7 @@ export { TransitionCopyMenu } from './components/TransitionCopy';
 export type { TransitionCopyMenuProps } from './components/TransitionCopy';
 export { Section } from './components/Section';
 export type { SectionProps, SectionRow } from './components/Section';
+export type { Dice } from './randomize';
 export { EasingVisualization } from './components/EasingVisualization';
 export { TextControl } from './components/TextControl';
 export { SelectControl } from './components/SelectControl';
@@ -86,7 +87,7 @@ export { HintStore } from './hints';
 export { HintTip, HintTooltip } from './components/Hint';
 
 // Store (for advanced usage)
-export { DialStore, withVisibility } from './store/DialStore';
+export { DialStore, formatLabel, withVisibility } from './store/DialStore';
 export type {
   SpringConfig,
   EasingConfig,

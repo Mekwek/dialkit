@@ -773,6 +773,9 @@ declare class DialStoreClass {
      *  unmounts when its parent closes, so its state lives here. */
     private folderOpenStates;
     private panels;
+    private lockedPaths;
+    /** Per panel, what a double click puts back at each path a person edited. See getStartValue. */
+    private startValues;
     private controlsByPanel;
     private resetKeysByPanel;
     private allControls;
@@ -837,7 +840,8 @@ declare class DialStoreClass {
      * Writes values into a panel. A user write (`{ source: 'user' }`, what
      * every DialKit control passes) is also saved into the active preset, or
      * the base values, persisted, and heard by `subscribeUserChanges`. A host
-     * write, the default, only changes the panel and notifies.
+     * write, the default, only changes the panel and notifies. A user write
+     * leaves a locked control as it is (see `setLocked`).
      */
     updateValues(panelId: string, updates: Record<string, DialValue>, options?: WriteOptions): void;
     /**
@@ -877,6 +881,16 @@ declare class DialStoreClass {
     } & WriteOptions): void;
     /** True when a value at one of the paths differs from its reset value. */
     hasChanges(panelId: string, paths: string[]): boolean;
+    /** True when a reset would change one of the paths. A locked one stays. */
+    private differs;
+    /**
+     * Locks or unlocks controls. A locked control keeps its value through every
+     * edit made in the panel, a reset and the dice. The host's own writes and a
+     * version switch still change it. Locks last while the panel is registered.
+     */
+    setLocked(panelId: string, paths: string[], locked: boolean): void;
+    /** Whether the control at `path` is locked. A transition's mode follows its value. */
+    isLocked(panelId: string, path: string): boolean;
     /**
      * The values a reset returns to, by path, when they are not the config's
      * defaults: for example when the host passes saved values as defaults, so
@@ -890,6 +904,18 @@ declare class DialStoreClass {
     getResetValues(panelId: string): Record<string, DialValue>;
     /** The value a reset puts at `path`, or undefined when no reset changes it. */
     getResetValue(panelId: string, path: string): DialValue | undefined;
+    /**
+     * The value a double click on a slider puts back: its reset value. A control
+     * with none (see `setResetValues`) goes back to its starting value, the last
+     * one that did not come from a person's edit. An app can pass its saved values
+     * as the config's defaults, so the default of an edited control is the one
+     * from before the edit.
+     */
+    getStartValue(panelId: string, path: string): DialValue | undefined;
+    /** Called before a write: a person's first edit keeps the start, the app's own write makes a new one. */
+    private trackStart;
+    /** A default that changes to anything but the value shown is a new one, not a saved edit. It may leave out a field, as a timeline keeps a curve's length apart. */
+    private dropOldStarts;
     /**
      * Counts the resets so far. A value that changes right after a new count
      * came from a reset, so a control can animate it; other outside changes,
@@ -1153,6 +1179,8 @@ type TimelineClipBase = {
      * over its control. `duration` replaces the curve's own Duration hint.
      */
     hints?: Record<string, string>;
+    /** Names for the clip's editor controls, by the same keys, in place of the key's own words. */
+    labels?: Record<string, string>;
     /** The clip bar's own hint, shown while the hint key (H) is held over it. */
     hint?: string;
     /**
@@ -1547,6 +1575,11 @@ declare const Slider: vue.DefineComponent<vue.ExtractPropTypes<{
         type: StringConstructor;
         required: false;
     };
+    /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+    resetTo: {
+        type: PropType<() => number | undefined>;
+        required: false;
+    };
 }>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
     [key: string]: any;
 }>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, "change"[], "change", vue.PublicProps, Readonly<vue.ExtractPropTypes<{
@@ -1589,6 +1622,11 @@ declare const Slider: vue.DefineComponent<vue.ExtractPropTypes<{
     };
     hint: {
         type: StringConstructor;
+        required: false;
+    };
+    /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+    resetTo: {
+        type: PropType<() => number | undefined>;
         required: false;
     };
 }>> & Readonly<{

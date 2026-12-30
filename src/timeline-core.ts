@@ -118,6 +118,8 @@ type TimelineClipBase = {
    * over its control. `duration` replaces the curve's own Duration hint.
    */
   hints?: Record<string, string>;
+  /** Names for the clip's editor controls, by the same keys, in place of the key's own words. */
+  labels?: Record<string, string>;
   /** The clip bar's own hint, shown while the hint key (H) is held over it. */
   hint?: string;
   /**
@@ -569,6 +571,7 @@ export function parseTimelineConfig(config: TimelineConfig): ParsedTimeline {
       at: [clipAt, 0, duration, CLIP_VALUE_STEP],
     };
     if (clip.hints) clipDial._hints = { ...clip.hints };
+    if (clip.labels) clipDial._labels = { ...clip.labels };
     // Sequence and props clips derive their length from their parts — no
     // duration dial.
     if (!hasSteps && !hasProps) {
@@ -1775,6 +1778,24 @@ export function normalizeTimelineValuesForCopy(
 }
 
 // ── Formatting ──
+
+/** Wheel pixels that zoom by a factor of e while Option is held: a mouse
+ * wheel notch (about 100px) is a clear step, a trackpad flick a smooth one. */
+const ZOOM_WHEEL_DISTANCE = 240;
+/** The same for a pinch, whose deltas are small: the zoom follows the fingers. */
+const ZOOM_PINCH_DISTANCE = 100;
+
+/**
+ * How much a wheel event zooms: a factor to multiply the zoom by, or null for
+ * a plain scroll. Option and scroll zooms, and so does a pinch on a trackpad,
+ * which browsers send as a wheel event with Ctrl.
+ */
+export function wheelZoomFactor(event: Pick<WheelEvent, 'altKey' | 'ctrlKey' | 'deltaMode' | 'deltaY'>): number | null {
+  if (!event.altKey && !event.ctrlKey) return null;
+  // deltaMode 1 is lines (Firefox with a mouse wheel), about 16px each.
+  const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
+  return Math.exp(-delta / (event.ctrlKey ? ZOOM_PINCH_DISTANCE : ZOOM_WHEEL_DISTANCE));
+}
 
 export function formatClock(time: number, tenths = false): string {
   const safe = Math.max(0, time);

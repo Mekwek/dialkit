@@ -32,7 +32,7 @@ import {
   timelineReorderSlot,
 } from '../../timeline-core';
 import type { TimelineClipDragBounds, TimelineClipLoop, TimelineClipSpan, TimelineStepStatic } from '../../timeline-core';
-import { timelineJoins } from '../../timeline-core';
+import { timelineJoins, wheelZoomFactor } from '../../timeline-core';
 import { clamp, round2 } from '../../transition-math';
 import {
   registerTimeProperty,
@@ -75,9 +75,6 @@ const PLAYHEAD_FLAG_WIDTH = 38;
 const PLAYHEAD_FLAG_EDGE_OVERHANG = 1;
 const POPOVER_WIDTH = 280;
 const ZOOM_DRAG_DISTANCE = 180;
-/** Wheel pixels per e-fold of Option-scroll zoom: a mouse wheel notch
- * (about 100px) is a clear step, a trackpad flick a smooth one. */
-const ZOOM_WHEEL_DISTANCE = 240;
 const DEFAULT_DOCK_MAX_HEIGHT = 400;
 const MIN_DOCK_MAX_HEIGHT = 120;
 
@@ -871,34 +868,42 @@ const TimelineSection = memo(function TimelineSection({
     ));
   }, [meta.duration, pxPerSecond, visibleDuration]);
 
+  /** The zoom and the view's start the wheel has reached: several wheel
+   * events can come before the next render. */
+  const viewRef = useRef({ zoom, viewStart: safeViewStart });
+  viewRef.current = { zoom, viewStart: safeViewStart };
+
   /** Zooms to `nextZoom`, keeping the time at `anchorRatio` (0 to 1 across
-   * the lane) in place. Option-drag on the ruler and Option-scroll share it. */
+   * the lane) in place. Option-drag on the ruler, Option-scroll and a pinch
+   * share it. */
   const applyAnchoredZoom = useCallback((nextZoom: number, anchorRatio: number, anchorTime: number) => {
     const nextVisibleDuration = meta.duration / nextZoom;
+    const nextViewStart = clampViewStart(anchorTime - anchorRatio * nextVisibleDuration, meta.duration, nextVisibleDuration);
+    viewRef.current = { zoom: nextZoom, viewStart: nextViewStart };
     setZoom(nextZoom);
-    setViewStart(clampViewStart(anchorTime - anchorRatio * nextVisibleDuration, meta.duration, nextVisibleDuration));
+    setViewStart(nextViewStart);
   }, [meta.duration]);
 
-  // The wheel over the open timeline. Option-scroll zooms around the
-  // pointer; a sideways scroll (or Shift-scroll) pans a zoomed view. The
+  // The wheel over the open timeline. Option-scroll or a pinch zooms around
+  // the pointer; a sideways scroll (or Shift-scroll) pans a zoomed view. The
   // listener is native and not passive: React's wheel listener is passive,
   // so preventDefault there would let the page scroll along.
   const bodyRef = useRef<HTMLDivElement>(null);
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
   wheelRef.current = (e: WheelEvent) => {
-    if (e.altKey) {
-      const lane = laneAreaRef.current;
-      if (!lane || meta.duration <= 0) return;
-      // deltaMode 1 is lines (Firefox with a mouse wheel), about 16px each.
-      const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      if (delta === 0) return;
+    const factor = wheelZoomFactor(e);
+    if (factor !== null) {
+      // Held back at the zoom's limits too: a pinch would zoom the page.
       e.preventDefault();
+      const lane = laneAreaRef.current;
+      if (!lane || meta.duration <= 0 || factor === 1) return;
       const rect = lane.getBoundingClientRect();
       const anchorRatio = rect.width > 0 ? clamp((e.clientX - rect.left) / rect.width, 0, 1) : 0.5;
+      const reached = viewRef.current;
       applyAnchoredZoom(
-        clamp(zoom * Math.exp(-delta / ZOOM_WHEEL_DISTANCE), 1, maxZoom),
+        clamp(reached.zoom * factor, 1, maxZoom),
         anchorRatio,
-        safeViewStart + anchorRatio * visibleDuration
+        reached.viewStart + anchorRatio * (meta.duration / reached.zoom)
       );
       return;
     }

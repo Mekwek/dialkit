@@ -6,6 +6,8 @@ import { ICON_CLOSE, ICON_PANEL, ICON_CHEVRON, ICON_RESET } from '../icons';
 import { HINTS } from '../hints';
 import { useHints } from '../hooks/useHints';
 import { usePresenceResync } from '../hooks/usePresenceResync';
+import { DiceButton } from './DiceButton';
+import { LockButton, type LockTarget } from './LockRow';
 
 interface FolderProps {
   title: string;
@@ -26,15 +28,19 @@ interface FolderProps {
   /** Shows a reset button after the title, visible while `changed` is true. */
   onReset?: () => void;
   changed?: boolean;
+  /** Shows the dice after the reset button, while the pointer or the focus is in the folder. */
+  onRandomize?: () => void;
+  /** Shows the lock beside the title. While it is on, nothing inside the folder can be edited. */
+  lock?: LockTarget;
   hint?: string;
   /** On a panel's own header: the X calls this instead of closing the panel to a small button. */
   onClose?: () => void;
 }
 
-export function Folder({ title, children, open, defaultOpen = true, isRoot = false, inline = false, onOpenChange, toolbar, meta, actions, headerRow, panelHeightOffset = 0, onReset, changed = false, hint, onClose }: FolderProps) {
+export function Folder({ title, children, open, defaultOpen = true, isRoot = false, inline = false, onOpenChange, toolbar, meta, actions, headerRow, panelHeightOffset = 0, onReset, changed = false, onRandomize, lock, hint, onClose }: FolderProps) {
   // A panel's own header, which closes the panel, has a hint by default.
   const headerHint = hint ?? (isRoot && !inline ? (onClose ? HINTS.panelClose : HINTS.panel) : undefined);
-  useHints(!!headerHint || (!isRoot && !!onReset));
+  useHints(!!headerHint || (!isRoot && (!!onReset || !!onRandomize)));
   const [localOpen, setIsOpen] = useState(defaultOpen);
   const isOpen = open ?? localOpen;
   const resyncPresence = usePresenceResync();
@@ -42,6 +48,8 @@ export function Folder({ title, children, open, defaultOpen = true, isRoot = fal
   const contentRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const sectionRef = useRef<HTMLDivElement>(null);
+  const lockHeaderRef = useRef<HTMLDivElement>(null);
+  const lockContentRef = useRef<HTMLDivElement>(null);
   const sectionTransition = useRef<ReturnType<typeof createPanelSectionTransition> | null>(null);
   const isSection = !isRoot && !!toolbar;
   const [contentHeight, setContentHeight] = useState<number | undefined>(undefined);
@@ -97,7 +105,7 @@ export function Folder({ title, children, open, defaultOpen = true, isRoot = fal
       className={`dialkit-folder ${isRoot ? 'dialkit-folder-root' : toolbar ? 'dialkit-folder-section' : ''}`}
       data-open={String(isOpen)}
     >
-      <div className={`dialkit-folder-header ${isRoot ? 'dialkit-panel-header' : ''}`} onClick={handleToggle}>
+      <div ref={lockHeaderRef} className={`dialkit-folder-header ${isRoot ? 'dialkit-panel-header' : ''}`} onClick={handleToggle}>
         <div ref={headerRef} className="dialkit-folder-header-top" data-hint={headerHint} role={inline && isRoot ? undefined : "button"} tabIndex={inline && isRoot ? undefined : 0} aria-label={!isRoot && meta ? `${title}, ${meta}` : title} aria-expanded={isOpen} onKeyDown={(e) => activateOnKey(e, handleToggle)}>
           {isRoot ? (
             isOpen && (
@@ -166,6 +174,8 @@ export function Folder({ title, children, open, defaultOpen = true, isRoot = fal
             </svg>
           </button>
         )}
+        {!isRoot && onRandomize && <DiceButton title={title} onRandomize={onRandomize} />}
+        {!isRoot && lock && <LockButton key={String(isOpen)} target={lock} host={lockHeaderRef} content={lockContentRef} />}
         {actions && !isRoot && (
           <div className="dialkit-folder-actions">{actions}</div>
         )}
@@ -188,6 +198,7 @@ export function Folder({ title, children, open, defaultOpen = true, isRoot = fal
       ) : <AnimatePresence initial={false} onExitComplete={resyncPresence}>
         {isOpen && (
           <motion.div
+            ref={lockContentRef}
             className="dialkit-folder-content"
             initial={isRoot ? undefined : { height: 0 }}
             animate={isRoot ? undefined : { height: 'auto' }}

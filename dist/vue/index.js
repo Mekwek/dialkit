@@ -1057,6 +1057,10 @@ function sameValue(a, b) {
   const keys = Object.keys(a);
   return keys.length === Object.keys(b).length && keys.every((key) => sameValue(a[key], b[key]));
 }
+function holdsValue(value, part) {
+  if (!isRecord4(value) || !isRecord4(part)) return sameValue(value, part);
+  return Object.keys(part).every((key) => sameValue(value[key], part[key]));
+}
 function hasType(value, type) {
   return typeof value === "object" && value !== null && "type" in value && value.type === type;
 }
@@ -1141,6 +1145,9 @@ var DialStoreClass = class {
      *  unmounts when its parent closes, so its state lives here. */
     this.folderOpenStates = /* @__PURE__ */ new Map();
     this.panels = /* @__PURE__ */ new Map();
+    this.lockedPaths = /* @__PURE__ */ new Map();
+    /** Per panel, what a double click puts back at each path a person edited. See getStartValue. */
+    this.startValues = /* @__PURE__ */ new Map();
     this.controlsByPanel = /* @__PURE__ */ new WeakMap();
     this.resetKeysByPanel = /* @__PURE__ */ new WeakMap();
     // Full control trees of panels with visibility rules; `panel.controls` holds the visible part.
@@ -1305,6 +1312,7 @@ var DialStoreClass = class {
       }
     }
     this.baseValues.set(id, nextBaseValues);
+    this.dropOldStarts(id, defaultValues, nextValues);
     this.defaultValues.set(id, { ...defaultValues });
     this.presets.set(id, this.reconcilePresets(this.presets.get(id) ?? [], defaultValues, controlsByPath));
     this.persistPanel(id);
@@ -1323,6 +1331,8 @@ var DialStoreClass = class {
     if (this.actionListeners.get(id)?.size === 0) this.actionListeners.delete(id);
     if (this.resetListeners.get(id)?.size === 0) this.resetListeners.delete(id);
     if (!this.retainedPanels.has(id)) {
+      this.lockedPaths.delete(id);
+      this.startValues.delete(id);
       this.panelOpenStates.delete(id);
       this.folderOpenStates.delete(id);
       this.snapshots.delete(id);
@@ -1390,7 +1400,8 @@ var DialStoreClass = class {
    * Writes values into a panel. A user write (`{ source: 'user' }`, what
    * every DialKit control passes) is also saved into the active preset, or
    * the base values, persisted, and heard by `subscribeUserChanges`. A host
-   * write, the default, only changes the panel and notifies.
+   * write, the default, only changes the panel and notifies. A user write
+   * leaves a locked control as it is (see `setLocked`).
    */
   updateValues(panelId, updates, options) {
     const panel = this.panels.get(panelId);
@@ -1408,8 +1419,10 @@ var DialStoreClass = class {
       if (control?.type === "action") {
         continue;
       }
+      if (user && this.isLocked(panelId, path)) continue;
       const next = control?.type === "pad" ? normalizePadValue(value, control.pad) : control?.type === "anchor" ? normalizeAnchorValue(value, control.anchor) : control?.type === "layers" ? normalizeLayersValue(value) : control?.type === "pictures" ? normalizePicturesValue(value) : control?.type === "background" ? normalizeBackgroundValue(value, panel.values[path]) : value;
       if (sameControlValue(panel.values[path], next, control) && (!target || sameControlValue(target[path], next, control))) continue;
+      this.trackStart(panelId, path, user);
       panel.values[path] = next;
       validUpdates[path] = next;
       if (control?.type === "transition") {
@@ -1504,7 +1517,7 @@ var DialStoreClass = class {
     const keys = panel && this.resetKeysByPanel.get(panel)?.get(path);
     const targets = this.resetTargets(panelId);
     if (!panel || !keys || !targets) return false;
-    return keys.some((key) => key in targets && !sameValue(panel.values[key], targets[key]));
+    return this.differs(panelId, keys, panel.values, targets);
   }
   /**
    * Put the given paths back to their reset values (see `setResetValues`),
@@ -1523,7 +1536,30 @@ var DialStoreClass = class {
     const panel = this.panels.get(panelId);
     const targets = this.resetTargets(panelId);
     if (!panel || !targets) return false;
-    return paths.some((path) => path in targets && !sameValue(panel.values[path], targets[path]));
+    return this.differs(panelId, paths, panel.values, targets);
+  }
+  /** True when a reset would change one of the paths. A locked one stays. */
+  differs(panelId, paths, values, targets) {
+    return paths.some((path) => path in targets && !this.isLocked(panelId, path) && !sameValue(values[path], targets[path]));
+  }
+  /**
+   * Locks or unlocks controls. A locked control keeps its value through every
+   * edit made in the panel, a reset and the dice. The host's own writes and a
+   * version switch still change it. Locks last while the panel is registered.
+   */
+  setLocked(panelId, paths, locked) {
+    const set = this.lockedPaths.get(panelId) ?? /* @__PURE__ */ new Set();
+    for (const path of paths) {
+      if (locked) set.add(path);
+      else set.delete(path);
+    }
+    this.lockedPaths.set(panelId, set);
+    this.notify(panelId);
+  }
+  /** Whether the control at `path` is locked. A transition's mode follows its value. */
+  isLocked(panelId, path) {
+    const locked = this.lockedPaths.get(panelId);
+    return !!locked?.size && locked.has(path.replace(/\.__mode$/, ""));
   }
   /**
    * The values a reset returns to, by path, when they are not the config's
@@ -1551,6 +1587,39 @@ var DialStoreClass = class {
     return this.resetTargets(panelId)?.[path];
   }
   /**
+   * The value a double click on a slider puts back: its reset value. A control
+   * with none (see `setResetValues`) goes back to its starting value, the last
+   * one that did not come from a person's edit. An app can pass its saved values
+   * as the config's defaults, so the default of an edited control is the one
+   * from before the edit.
+   */
+  getStartValue(panelId, path) {
+    const host = this.hostResetValues.get(panelId);
+    if (host && path in host) return host[path];
+    const starts = this.startValues.get(panelId);
+    if (starts && path in starts) return starts[path];
+    return (host ? this.panels.get(panelId)?.values : this.defaultValues.get(panelId))?.[path];
+  }
+  /** Called before a write: a person's first edit keeps the start, the app's own write makes a new one. */
+  trackStart(panelId, path, user) {
+    const starts = this.startValues.get(panelId) ?? {};
+    if (!user) delete starts[path];
+    else if (!(path in starts)) {
+      const start = this.getStartValue(panelId, path);
+      if (start !== void 0) starts[path] = start;
+    }
+    this.startValues.set(panelId, starts);
+  }
+  /** A default that changes to anything but the value shown is a new one, not a saved edit. It may leave out a field, as a timeline keeps a curve's length apart. */
+  dropOldStarts(panelId, defaults, values) {
+    const starts = this.startValues.get(panelId);
+    const previous = this.defaultValues.get(panelId);
+    if (!starts || !previous) return;
+    for (const path of Object.keys(starts)) {
+      if (!sameValue(defaults[path], previous[path]) && !holdsValue(values[path], defaults[path])) delete starts[path];
+    }
+  }
+  /**
    * Counts the resets so far. A value that changes right after a new count
    * came from a reset, so a control can animate it; other outside changes,
    * like timeline playback, keep following the value at once.
@@ -1571,7 +1640,7 @@ var DialStoreClass = class {
     this.lastResetAt = now();
     const updates = {};
     for (const path of paths) {
-      if (path in targets) updates[path] = targets[path];
+      if (path in targets && !this.isLocked(panelId, path)) updates[path] = targets[path];
     }
     this.updateValues(panelId, updates, options?.source ? { source: options.source } : void 0);
   }
@@ -1723,6 +1792,7 @@ var DialStoreClass = class {
     const presets = this.presets.get(panelId) ?? [];
     const preset = presets.find((p) => p.id === presetId);
     if (!preset) return;
+    if (this.activePreset.get(panelId) !== presetId) this.startValues.delete(panelId);
     panel.values = { ...preset.values };
     this.snapshots.set(panelId, { ...panel.values });
     this.updateVisibility(panel);
@@ -2837,6 +2907,24 @@ function springProgress(t, { stiffness, damping, mass }) {
   const r2 = -zeta * w0 - wd;
   return 1 + (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r1 - r2);
 }
+var SPRING_GRAPH = { width: 256, height: 140, inset: 9, seconds: 2, steps: 100 };
+var SPRING_GRAPH_BOX = {
+  width: SPRING_GRAPH.width,
+  viewBox: `-${SPRING_GRAPH.inset} 0 ${SPRING_GRAPH.width + 2 * SPRING_GRAPH.inset} ${SPRING_GRAPH.height}`,
+  ticks: Array.from({ length: 21 }, (_, i) => `M${SPRING_GRAPH.width * i / 20} ${SPRING_GRAPH.height - 8}v-${i % 5 ? 5 : 11}`).join(" ")
+};
+function springGraph(spring, isSimpleMode) {
+  const { width, height, seconds, steps } = SPRING_GRAPH;
+  const params = springParams(isSimpleMode ? { type: "spring", visualDuration: spring.visualDuration ?? 0.3, bounce: spring.bounce ?? 0.2 } : { type: "spring", stiffness: spring.stiffness ?? 400, damping: spring.damping ?? 17, mass: spring.mass ?? 1 });
+  const values = Array.from({ length: steps + 1 }, (_, i) => springProgress(i / steps * seconds, params));
+  const min = Math.min(...values);
+  const range = Math.max(...values) - min || 1;
+  const y = (value) => height * (0.8 - (value - min) / range * 0.6);
+  return {
+    path: values.map((value, i) => `${i ? "L" : "M"} ${i / steps * width} ${y(value)}`).join(" "),
+    end: y(values[steps])
+  };
+}
 function springSettleDuration(params) {
   const w0 = Math.sqrt(params.stiffness / params.mass);
   const zeta = params.damping / (2 * Math.sqrt(params.stiffness * params.mass));
@@ -3083,6 +3171,7 @@ function parseTimelineConfig(config) {
       at: [clipAt, 0, duration, CLIP_VALUE_STEP]
     };
     if (clip.hints) clipDial._hints = { ...clip.hints };
+    if (clip.labels) clipDial._labels = { ...clip.labels };
     if (!hasSteps && !hasProps) {
       clipDial.duration = [total, 0, duration, CLIP_VALUE_STEP];
     }
@@ -4328,6 +4417,8 @@ var HINTS = {
   panelClose: "Closes the panel.",
   copy: "Copies the panel's values as text, ready to paste into code.",
   sectionReset: "Sets every control in this section back to its default.",
+  lock: "Keeps this value as it is: no edit in the panel, no reset and no dice changes it.",
+  sectionRandomize: "Gives every control in this section a random value.",
   saveVersion: "Saves the current values as a new version, with a picture of the page.",
   version: "Switches to this version. Double-click its name to rename it.",
   deleteVersion: "Deletes this version.",
@@ -4369,7 +4460,7 @@ var TIMELINE_HINTS = {
   replay: "Plays the sequence again from the start.",
   loop: "Loops the sequence endlessly.",
   toggle: "Opens or closes the timeline's tracks.",
-  ruler: "Drag to move the playhead. Option-drag or Option-scroll to zoom. Shift-click resets the zoom.",
+  ruler: "Drag to move the playhead. Option-drag, Option-scroll or pinch to zoom. Shift-click resets the zoom.",
   playhead: "The current time. Drag to scrub.",
   copy: "Copies the sequence's values as text, ready to paste into code.",
   resize: "Drag to make the timeline taller or shorter.",
@@ -6681,15 +6772,8 @@ function element5(tag, className, text) {
   if (text) el.textContent = text;
   return el;
 }
-var PILL_SPRING = springParams({ type: "spring", visualDuration: 0.3, bounce: 0 });
-var PILL_OMEGA = Math.sqrt(PILL_SPRING.stiffness / PILL_SPRING.mass);
-var PILL_DURATION = 0.55;
-function slideAxis(from, velocity, to, t) {
-  const offset = from - to;
-  const b = velocity + PILL_OMEGA * offset;
-  const decay = Math.exp(-PILL_OMEGA * t);
-  return [to + (offset + b * t) * decay, (velocity - PILL_OMEGA * b * t) * decay];
-}
+var sameCell = (a, b) => a.x === b?.x && a.y === b.y;
+var nearest = (options, ratio) => options[Math.min(options.length - 1, Math.max(0, Math.floor(ratio * options.length)))];
 var MIDDLE = { x: "center", y: "center" };
 function anchorKeyPick(value, key) {
   if (value) return anchorValueFromKey(value, key);
@@ -6699,13 +6783,12 @@ function anchorKeyPick(value, key) {
 function mountAnchorControl(host, initial) {
   let props = initial;
   let value = normalizeAnchorValue(props.value);
-  let at;
-  let slide;
-  const grid = element5("div", "dialkit-anchor");
+  let drag;
+  const row = element5("div", "dialkit-anchor");
+  const name = element5("span", "dialkit-anchor-label");
+  const grid = element5("div", "dialkit-anchor-grid");
   grid.setAttribute("role", "radiogroup");
-  const pill = element5("span", "dialkit-anchor-pill");
-  pill.setAttribute("aria-hidden", "true");
-  grid.append(pill);
+  row.append(name, grid);
   const cells = ANCHOR_ROWS.flatMap((y) => ANCHOR_COLUMNS.map((x) => {
     const cell = element5("button", "dialkit-anchor-cell");
     const option = { x, y };
@@ -6713,58 +6796,70 @@ function mountAnchorControl(host, initial) {
     cell.setAttribute("role", "radio");
     cell.setAttribute("aria-label", anchorLabel(option));
     cell.append(element5("span", "dialkit-anchor-dot"));
-    cell.addEventListener("click", () => commit(option));
+    cell.addEventListener("click", (event) => {
+      if (event.detail === 0) commit(option);
+    });
     grid.append(cell);
     return { cell, option };
   }));
-  host.append(grid);
-  function move(to) {
-    const from = at;
-    at = to;
-    pill.style.translate = `${to[0] * 100}% ${to[1] * 100}%`;
-    if (!from || from[0] === to[0] && from[1] === to[1]) return;
-    if (typeof pill.animate !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let start = from;
-    let velocity = [0, 0];
-    if (slide?.animation.playState === "running") {
-      const t = Number(slide.animation.currentTime ?? 0) / 1e3;
-      const { from: prev, velocity: v, to: target } = slide;
-      const [x, vx] = slideAxis(prev[0], v[0], target[0], t);
-      const [y, vy] = slideAxis(prev[1], v[1], target[1], t);
-      start = [x, y];
-      velocity = [vx, vy];
-    }
-    slide?.animation.cancel();
-    const count = Math.ceil(PILL_DURATION * 60);
-    const frames = Array.from({ length: count + 1 }, (_, index) => {
-      const t = index / count * PILL_DURATION;
-      const x = index === count ? to[0] : slideAxis(start[0], velocity[0], to[0], t)[0];
-      const y = index === count ? to[1] : slideAxis(start[1], velocity[1], to[1], t)[0];
-      return { translate: `${x * 100}% ${y * 100}%` };
-    });
-    slide = { from: start, velocity, to, animation: pill.animate(frames, { duration: PILL_DURATION * 1e3, easing: "linear" }) };
-  }
+  host.append(row);
   function render() {
-    setHint(grid, props.hint);
+    setHint(row, props.hint);
+    name.textContent = props.label;
     grid.setAttribute("aria-label", props.label);
-    grid.toggleAttribute("data-empty", !value);
-    if (value) move([ANCHOR_COLUMNS.indexOf(value.x), ANCHOR_ROWS.indexOf(value.y)]);
-    else {
-      slide?.animation.cancel();
-      at = void 0;
-    }
     const stop2 = value ?? MIDDLE;
     for (const { cell, option } of cells) {
-      const checked = !!value && option.x === value.x && option.y === value.y;
-      cell.setAttribute("aria-checked", String(checked));
-      cell.tabIndex = option.x === stop2.x && option.y === stop2.y ? 0 : -1;
+      cell.setAttribute("aria-checked", String(sameCell(option, value)));
+      cell.tabIndex = sameCell(option, stop2) ? 0 : -1;
     }
   }
   function commit(next) {
-    if (value && next.x === value.x && next.y === value.y) return;
+    if (sameCell(next, value)) return;
     value = next;
     render();
     props.onChange({ ...value });
+  }
+  const focusPick = () => cells.find(({ option }) => sameCell(option, value))?.cell.focus({ preventScroll: true });
+  function pickAt(event) {
+    const rect = grid.getBoundingClientRect();
+    commit({
+      x: nearest(ANCHOR_COLUMNS, (event.clientX - rect.left) / rect.width),
+      y: nearest(ANCHOR_ROWS, (event.clientY - rect.top) / rect.height)
+    });
+  }
+  function cancelDrag(event) {
+    if (event.key !== "Escape" || !drag) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { from } = drag;
+    endDrag();
+    if (from) commit(from);
+  }
+  function endDrag() {
+    if (!drag) return;
+    const { pointerId } = drag;
+    drag = void 0;
+    window.removeEventListener("keydown", cancelDrag, true);
+    if (grid.hasPointerCapture(pointerId)) grid.releasePointerCapture(pointerId);
+  }
+  grid.addEventListener("pointerdown", (event) => {
+    if (drag || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    drag = { pointerId: event.pointerId, from: value };
+    grid.setPointerCapture(event.pointerId);
+    window.addEventListener("keydown", cancelDrag, true);
+    pickAt(event);
+    focusPick();
+  });
+  grid.addEventListener("pointermove", (event) => {
+    if (event.pointerId === drag?.pointerId) pickAt(event);
+  });
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    grid.addEventListener(type, (event) => {
+      if (event.pointerId !== drag?.pointerId) return;
+      endDrag();
+      focusPick();
+    });
   }
   grid.addEventListener("keydown", (event) => {
     if (event.altKey || event.metaKey || event.ctrlKey) return;
@@ -6773,7 +6868,7 @@ function mountAnchorControl(host, initial) {
     event.preventDefault();
     event.stopPropagation();
     commit(next);
-    cells.find(({ option }) => option.x === next.x && option.y === next.y)?.cell.focus({ preventScroll: true });
+    focusPick();
   });
   render();
   return {
@@ -6783,9 +6878,9 @@ function mountAnchorControl(host, initial) {
       render();
     },
     destroy() {
-      slide?.animation.cancel();
-      setHint(grid, void 0);
-      grid.remove();
+      endDrag();
+      setHint(row, void 0);
+      row.remove();
     }
   };
 }
@@ -7200,6 +7295,115 @@ var PictureListControl = defineComponent6({
 // src/vue/components/Fields.ts
 import { defineComponent as defineComponent7, h as h7, onMounted as onMounted9, onUnmounted as onUnmounted9, ref as ref7, watchEffect as watchEffect7 } from "vue";
 
+// src/lock.ts
+var LABELS = [
+  ".dialkit-slider-label",
+  ".dialkit-labeled-control-label",
+  ".dialkit-color-label",
+  ".dialkit-text-label",
+  ".dialkit-select-label",
+  ".dialkit-image-label",
+  ".dialkit-anchor-label",
+  ".dialkit-pad-label",
+  ".dialkit-fields-label",
+  ".dialkit-folder-title",
+  ".dialkit-pad-field > span",
+  ".dialkit-fields-field > span"
+].join(",");
+var LOCK = ".dialkit-lock";
+var EVENTS = ["pointerdown", "mousedown", "click", "dblclick", "keydown", "beforeinput", "paste", "drop"];
+var PASSING_KEYS = ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"];
+var SHACKLE = "M5.375 7.625V5.25C5.375 3.65 6.4 2.625 8 2.625S10.625 3.65 10.625 5.25V7.625";
+var BODY = "M6.125 7.625H9.875C12.313 7.625 12.875 8.187 12.875 10.625V10.875C12.875 13.313 12.313 13.875 9.875 13.875H6.125C3.687 13.875 3.125 13.313 3.125 10.875V10.625C3.125 8.187 3.687 7.625 6.125 7.625Z";
+function trackLabelEnd(host, lock) {
+  const measure = () => {
+    const label = [...host.querySelectorAll(LABELS)].find((node) => node.offsetWidth > 0);
+    lock.hidden = !label;
+    if (!label) return;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const box = host.getBoundingClientRect();
+    const text = range.getBoundingClientRect();
+    const scale = host.offsetWidth && box.width ? box.width / host.offsetWidth : 1;
+    const end = Math.min(text.right, label.getBoundingClientRect().right);
+    lock.style.setProperty("--dial-lock-left", `${(end - box.left) / scale}px`);
+    lock.style.setProperty("--dial-lock-top", `${(text.top + text.height / 2 - box.top) / scale}px`);
+  };
+  const observer = new ResizeObserver(measure);
+  observer.observe(host);
+  host.addEventListener("pointerenter", measure);
+  host.addEventListener("focusin", measure);
+  measure();
+  return () => {
+    observer.disconnect();
+    host.removeEventListener("pointerenter", measure);
+    host.removeEventListener("focusin", measure);
+  };
+}
+function shakeLock(lock) {
+  const svg2 = lock.querySelector("svg");
+  if (typeof svg2?.animate !== "function") return;
+  svg2.getAnimations().forEach((animation) => animation.cancel());
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  svg2.animate(
+    reduced ? { opacity: [1, 0.4, 1] } : { transform: ["none", "translateX(-2px) rotate(-10deg)", "translateX(2px) rotate(9deg)", "translateX(-1px) rotate(-6deg)", "translateX(1px) rotate(3deg)", "none"] },
+    { duration: 275, easing: "ease-out" }
+  );
+}
+function blockLocked(content, onTry) {
+  const block = (event) => {
+    if (event.target instanceof Element && event.target.closest(LOCK)) return;
+    if (event instanceof KeyboardEvent && PASSING_KEYS.includes(event.key)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "pointerdown" || event instanceof KeyboardEvent && !event.repeat) onTry();
+  };
+  for (const name of EVENTS) content.addEventListener(name, block, true);
+  content.setAttribute("data-control-locked", "true");
+  return () => {
+    for (const name of EVENTS) content.removeEventListener(name, block, true);
+    content.removeAttribute("data-control-locked");
+  };
+}
+function mountLock(host, initial, content = host) {
+  let props = initial;
+  let unblock;
+  const button2 = document.createElement("button");
+  button2.type = "button";
+  button2.className = "dialkit-lock";
+  button2.dataset.hint = HINTS.lock;
+  button2.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+  button2.addEventListener("click", (event) => {
+    event.stopPropagation();
+    props.onToggle(!props.locked);
+  });
+  host.append(button2);
+  const untrack = trackLabelEnd(host, button2);
+  function render() {
+    button2.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
+    button2.setAttribute("aria-pressed", String(props.locked));
+    if (props.locked && content) {
+      unblock ?? (unblock = blockLocked(content, () => shakeLock(button2)));
+    } else {
+      unblock?.();
+      unblock = void 0;
+    }
+  }
+  render();
+  return {
+    button: button2,
+    update(next) {
+      props = next;
+      render();
+    },
+    destroy() {
+      unblock?.();
+      untrack();
+      button2.remove();
+    }
+  };
+}
+
 // src/fields-control.ts
 function scaleFields(ranges, values, index, next) {
   const base = values.map((value, i) => Math.max(ranges[i].min, Math.min(ranges[i].max, value)));
@@ -7462,11 +7666,25 @@ function mountFields(host, initial, captioned = true) {
     signature = next;
     endScrub();
     fieldLock.reset();
-    fields.forEach(({ field: field2 }) => {
+    fields.forEach(({ field: field2, lock: own }) => {
+      own?.destroy();
       setHint(field2, void 0);
       field2.remove();
     });
     fields = axes().map((_, index) => createField(index));
+  }
+  function renderLock(index, { path, label: name }) {
+    const state4 = fields[index];
+    const { locks } = props;
+    state4.field.classList.toggle("dialkit-lock-row", locks !== void 0);
+    if (!locks) {
+      state4.lock?.destroy();
+      state4.lock = void 0;
+      return;
+    }
+    const next = { label: name, locked: locks.paths.includes(path), onToggle: (on) => locks.onToggle(path, on) };
+    if (state4.lock) state4.lock.update(next);
+    else state4.lock = mountLock(state4.field, next);
   }
   function render() {
     root.setAttribute("aria-label", props.label);
@@ -7499,11 +7717,19 @@ function mountFields(host, initial, captioned = true) {
         input.value = input.defaultValue = text;
         if (document.activeElement === input) input.select();
       }
+      renderLock(index, control);
     });
   }
   build();
   render();
   return {
+    /** Shakes the locks of the numbers at `paths`, after an edit they stopped. */
+    shake(paths) {
+      axes().forEach(({ path }, index) => {
+        const own = fields[index].lock;
+        if (own && paths.includes(path)) shakeLock(own.button);
+      });
+    },
     update(next) {
       props = next;
       values = next.values;
@@ -7516,7 +7742,10 @@ function mountFields(host, initial, captioned = true) {
     },
     destroy() {
       endScrub();
-      fields.forEach(({ field: field2 }) => setHint(field2, void 0));
+      fields.forEach(({ field: field2, lock: own }) => {
+        own?.destroy();
+        setHint(field2, void 0);
+      });
       setHint(root, void 0);
       root.remove();
     }
@@ -8358,9 +8587,9 @@ function applySliderDelta(panelId, path, control, effectiveStep, direction) {
 }
 function snapToDecile(rawValue, min, max) {
   const normalized = (rawValue - min) / (max - min);
-  const nearest = Math.round(normalized * 10) / 10;
-  if (Math.abs(normalized - nearest) <= 0.03125) {
-    return min + nearest * (max - min);
+  const nearest2 = Math.round(normalized * 10) / 10;
+  if (Math.abs(normalized - nearest2) <= 0.03125) {
+    return min + nearest2 * (max - min);
   }
   return rawValue;
 }
@@ -8498,6 +8727,32 @@ function observeTextSize(input) {
   };
 }
 
+// src/slider-start.ts
+function createSliderStart(initial) {
+  let start = initial;
+  let shown = initial;
+  let edited = false;
+  return {
+    /** Tells the value the slider shows now. */
+    show(value) {
+      if (value === shown) return;
+      shown = value;
+      if (!edited) start = value;
+      edited = false;
+    },
+    /** Tells that the slider itself is about to send `value`. */
+    edit(value) {
+      edited = value !== shown;
+    },
+    value: () => start
+  };
+}
+function startNumber(panelId, path, key) {
+  const start = DialStore.getStartValue(panelId, path);
+  const value = key === void 0 ? start : start?.[key];
+  return typeof value === "number" ? value : void 0;
+}
+
 // src/vanilla/controls.ts
 function appendShortcut(label, shortcut, active = false, toggle = false) {
   if (!shortcut)
@@ -8506,6 +8761,7 @@ function appendShortcut(label, shortcut, active = false, toggle = false) {
 }
 function mountSlider(host, initial) {
   let props = initial;
+  const start = createSliderStart(initial.value);
   const wrapper = element6("div", "dialkit-slider-wrapper");
   const track = element6("div", "dialkit-slider");
   track.tabIndex = 0;
@@ -8578,6 +8834,8 @@ function mountSlider(host, initial) {
     }
   }
   const commit = (value) => {
+    start.edit(value);
+    start.show(value);
     props = { ...props, value };
     render();
     props.onChange(value);
@@ -8677,6 +8935,14 @@ function mountSlider(host, initial) {
     }
     endDrag();
   });
+  track.addEventListener("dblclick", () => {
+    if (editing)
+      return;
+    const { min, max } = range();
+    const from = props.value;
+    commit(Math.max(min, Math.min(max, props.resetTo?.() ?? start.value())));
+    springFrom(from);
+  });
   track.addEventListener("pointercancel", endDrag);
   track.addEventListener("lostpointercapture", endDrag);
   track.addEventListener("mouseenter", () => {
@@ -8723,6 +8989,7 @@ function mountSlider(host, initial) {
     update(next) {
       const from = props.value;
       const isReset = (next.resetCount ?? 0) !== (props.resetCount ?? 0);
+      start.show(next.value);
       props = next;
       render();
       if (isReset && from !== props.value && !drag)
@@ -10519,7 +10786,9 @@ var Slider = defineComponent12({
     shortcutActive: { type: Boolean, default: false },
     /** @internal A value that arrives with a new count springs into place, like a click on the track. */
     resetCount: { type: Number, default: 0 },
-    hint: { type: String, required: false }
+    hint: { type: String, required: false },
+    /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+    resetTo: { type: Function, required: false }
   },
   emits: ["change"],
   setup(props, { emit }) {
@@ -10527,6 +10796,12 @@ var Slider = defineComponent12({
     const min = computed5(() => props.min ?? 0);
     const max = computed5(() => props.max ?? 1);
     const step = computed5(() => props.step ?? 0.01);
+    const start = createSliderStart(props.value);
+    watch6(() => props.value, (next) => start.show(next), { flush: "sync" });
+    const change = (next) => {
+      start.edit(next);
+      emit("change", next);
+    };
     const wrapperRef = ref12(null);
     const trackRef = ref12(null);
     const fillRef = ref12(null);
@@ -10672,7 +10947,7 @@ var Slider = defineComponent12({
           snapAnim = null;
         }
         fillPercent.jump(nextPct);
-        emit("change", roundValue(nextValue, step.value, min.value, max.value));
+        change(roundValue(nextValue, step.value, min.value, max.value));
       }
     };
     const handlePointerUp = (event) => {
@@ -10689,7 +10964,7 @@ var Slider = defineComponent12({
             snapAnim = null;
           }
         });
-        emit("change", roundValue(snappedValue, step.value, min.value, max.value));
+        change(roundValue(snappedValue, step.value, min.value, max.value));
       }
       if (rubberStretchPx.get() !== 0) {
         rubberAnim?.stop();
@@ -10702,6 +10977,18 @@ var Slider = defineComponent12({
       isInteracting.value = false;
       isDragging.value = false;
       pointerDownPos = null;
+    };
+    const handleDoubleClick = () => {
+      if (showInput.value) return;
+      const next = Math.max(min.value, Math.min(max.value, props.resetTo?.() ?? start.value()));
+      snapAnim?.stop();
+      snapAnim = animate2(fillPercent, percentFromValue(next), {
+        ...SNAP_SPRING,
+        onComplete: () => {
+          snapAnim = null;
+        }
+      });
+      change(next);
     };
     const handlePointerCancel = () => {
       if (!isInteracting.value) return;
@@ -10716,7 +11003,7 @@ var Slider = defineComponent12({
       const parsed = parseFloat(inputValue.value);
       if (!Number.isNaN(parsed)) {
         const clamped = Math.max(min.value, Math.min(max.value, parsed));
-        emit("change", roundValue(clamped, step.value, min.value, max.value));
+        change(roundValue(clamped, step.value, min.value, max.value));
       }
       showInput.value = false;
       isValueHovered.value = false;
@@ -10840,7 +11127,7 @@ var Slider = defineComponent12({
           snapAnim?.stop();
           snapAnim = null;
           fillPercent.jump((next - min.value) / (max.value - min.value) * 100);
-          emit("change", next);
+          change(next);
         }, () => {
           editingEnded = false;
           inputValue.value = props.value.toFixed(decimalsForStep(step.value, min.value, max.value));
@@ -10850,6 +11137,7 @@ var Slider = defineComponent12({
         onPointermove: handlePointerMove,
         onPointerup: handlePointerUp,
         onPointercancel: handlePointerCancel,
+        onDblclick: handleDoubleClick,
         onMouseenter: () => {
           isHovered.value = true;
           animateHandleState();
@@ -10930,24 +11218,6 @@ import { defineComponent as defineComponent14, h as h14, onMounted as onMounted1
 
 // src/vue/components/SpringVisualization.ts
 import { defineComponent as defineComponent13, h as h13, computed as computed6 } from "vue";
-function generateSpringCurve(stiffness, damping, mass, duration) {
-  const points = [];
-  const steps = 100;
-  const dt = duration / steps;
-  let position = 0;
-  let velocity = 0;
-  const target = 1;
-  for (let i = 0; i <= steps; i += 1) {
-    const time = i * dt;
-    points.push([time, position]);
-    const springForce = -stiffness * (position - target);
-    const dampingForce = -damping * velocity;
-    const acceleration = (springForce + dampingForce) / mass;
-    velocity += acceleration * dt;
-    position += velocity * dt;
-  }
-  return points;
-}
 var SpringVisualization = defineComponent13({
   name: "DialKitSpringVisualization",
   props: {
@@ -10961,64 +11231,17 @@ var SpringVisualization = defineComponent13({
     }
   },
   setup(props) {
-    const width = 256;
-    const height = 140;
-    const pathData = computed6(() => {
-      let stiffness;
-      let damping;
-      let mass;
-      if (props.isSimpleMode) {
-        const visualDuration = props.spring.visualDuration ?? 0.3;
-        const bounce = props.spring.bounce ?? 0.2;
-        mass = 1;
-        stiffness = (2 * Math.PI / visualDuration) ** 2;
-        const dampingRatio = 1 - bounce;
-        damping = 2 * dampingRatio * Math.sqrt(stiffness * mass);
-      } else {
-        stiffness = props.spring.stiffness ?? 400;
-        damping = props.spring.damping ?? 17;
-        mass = props.spring.mass ?? 1;
-      }
-      const duration = 2;
-      const points = generateSpringCurve(stiffness, damping, mass, duration);
-      const values = points.map(([, value]) => value);
-      const minValue = Math.min(...values);
-      const maxValue = Math.max(...values);
-      const valueRange = maxValue - minValue;
-      return points.map(([time, value], index) => {
-        const x = time / duration * width;
-        const normalizedValue = (value - minValue) / (valueRange || 1);
-        const y = height - (normalizedValue * height * 0.6 + height * 0.2);
-        return `${index === 0 ? "M" : "L"} ${x} ${y}`;
-      }).join(" ");
-    });
-    return () => h13("svg", { viewBox: `0 0 ${width} ${height}`, class: "dialkit-spring-viz" }, [
-      ...Array.from({ length: 3 }).flatMap((_, index) => {
-        const lineIndex = index + 1;
-        const x = width / 4 * lineIndex;
-        const y = height / 4 * lineIndex;
-        return [
-          h13("line", { x1: x, y1: 0, x2: x, y2: height, stroke: "rgba(255, 255, 255, 0.08)", "stroke-width": 1 }),
-          h13("line", { x1: 0, y1: y, x2: width, y2: y, stroke: "rgba(255, 255, 255, 0.08)", "stroke-width": 1 })
-        ];
-      }),
-      h13("line", {
-        x1: 0,
-        y1: height / 2,
-        x2: width,
-        y2: height / 2,
-        stroke: "rgba(255, 255, 255, 0.15)",
-        "stroke-width": 1,
-        "stroke-dasharray": "4,4"
-      }),
-      h13("path", {
-        d: pathData.value,
-        fill: "none",
-        stroke: "rgba(255, 255, 255, 0.6)",
-        "stroke-width": 2,
-        "stroke-linecap": "round",
-        "stroke-linejoin": "round"
-      })
+    const graph = computed6(() => springGraph(props.spring, props.isSimpleMode));
+    return () => h13("svg", {
+      viewBox: SPRING_GRAPH_BOX.viewBox,
+      preserveAspectRatio: "none",
+      class: "dialkit-spring-viz",
+      role: "img",
+      "aria-label": "Spring response curve"
+    }, [
+      h13("line", { class: "dialkit-spring-guide", x1: 0, x2: SPRING_GRAPH_BOX.width, y1: graph.value.end, y2: graph.value.end }),
+      h13("path", { class: "dialkit-spring-curve", d: graph.value.path }),
+      h13("path", { class: "dialkit-spring-ticks", d: SPRING_GRAPH_BOX.ticks })
     ]);
   }
 });
@@ -11069,6 +11292,7 @@ var SpringControl = defineComponent14({
         emit("change", cache.advanced);
       }
     };
+    const startOf = (key) => startNumber(props.panelId, props.path, key);
     const handleUpdate = (key, value) => {
       if (isSimpleMode()) {
         const { stiffness, damping, mass, ...rest } = props.spring;
@@ -11080,7 +11304,7 @@ var SpringControl = defineComponent14({
     };
     return () => h14(Folder, { title: props.label, defaultOpen: true, hint: props.hint, onReset: props.onReset, changed: props.changed }, {
       default: () => [
-        h14("div", { style: { display: "flex", flexDirection: "column", gap: "6px" } }, [
+        h14("div", { class: "dialkit-transition-fields" }, [
           h14("div", { class: "dialkit-labeled-control dialkit-transition-type" }, [
             h14("span", { class: "dialkit-labeled-control-label" }, "Type"),
             h14(SegmentedControl, {
@@ -11102,7 +11326,8 @@ var SpringControl = defineComponent14({
               step: 0.05,
               unit: "s",
               onChange: (next) => handleUpdate("visualDuration", next),
-              hint: HINTS.springDuration
+              hint: HINTS.springDuration,
+              resetTo: () => startOf("visualDuration")
             }),
             h14(Slider, {
               label: "Bounce",
@@ -11111,7 +11336,8 @@ var SpringControl = defineComponent14({
               max: 1,
               step: 0.05,
               onChange: (next) => handleUpdate("bounce", next),
-              hint: HINTS.bounce
+              hint: HINTS.bounce,
+              resetTo: () => startOf("bounce")
             })
           ] : [
             h14(Slider, {
@@ -11121,7 +11347,8 @@ var SpringControl = defineComponent14({
               max: 1e3,
               step: 10,
               onChange: (next) => handleUpdate("stiffness", next),
-              hint: HINTS.stiffness
+              hint: HINTS.stiffness,
+              resetTo: () => startOf("stiffness")
             }),
             h14(Slider, {
               label: "Damping",
@@ -11130,7 +11357,8 @@ var SpringControl = defineComponent14({
               max: 100,
               step: 1,
               onChange: (next) => handleUpdate("damping", next),
-              hint: HINTS.damping
+              hint: HINTS.damping,
+              resetTo: () => startOf("damping")
             }),
             h14(Slider, {
               label: "Mass",
@@ -11139,7 +11367,8 @@ var SpringControl = defineComponent14({
               max: 10,
               step: 0.1,
               onChange: (next) => handleUpdate("mass", next),
-              hint: HINTS.mass
+              hint: HINTS.mass,
+              resetTo: () => startOf("mass")
             })
           ]
         ])
@@ -11241,7 +11470,6 @@ function mountEasingVisualization(host, initial) {
     svg2.append(node);
     return node;
   };
-  const reference = shape("line", "dialkit-easing-reference");
   const tangents = [shape("line", "dialkit-easing-tangent"), shape("line", "dialkit-easing-tangent")];
   const path = shape("path", "dialkit-easing-curve");
   const endpoints = [shape("circle", "dialkit-easing-endpoint"), shape("circle", "dialkit-easing-endpoint")];
@@ -11309,7 +11537,6 @@ function mountEasingVisualization(host, initial) {
   function render() {
     const graph = fitEasingGraph(shown ?? value, width, height);
     svg2.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    line(reference, graph.start, graph.end);
     [graph.start, graph.end].forEach((point, index) => {
       line(tangents[index], point, easingGuideEnd(point, graph.handles[index]));
       endpoints[index].setAttribute("cx", String(point.x));
@@ -12069,6 +12296,7 @@ var TransitionControl = defineComponent18({
       DialStore.updateTransitionMode(props.panelId, props.path, copied.mode);
       emit("change", copied.value);
     };
+    const startOf = (key) => startNumber(props.panelId, props.path, key);
     const handleSpringUpdate = (key, value) => {
       const current2 = spring();
       if (mode.value === "simple") {
@@ -12092,6 +12320,7 @@ var TransitionControl = defineComponent18({
         step: props.durationControl?.step ?? 0.05,
         unit: "s",
         hint: isEasing ? HINTS.easingDuration : HINTS.springDuration,
+        resetTo: () => props.durationControl ? void 0 : startOf(isEasing ? "duration" : "visualDuration"),
         onChange: props.durationControl?.onChange ?? ((next) => {
           if (isEasing) emit("change", { ...currentEasing, duration: next });
           else handleSpringUpdate("visualDuration", next);
@@ -12107,7 +12336,7 @@ var TransitionControl = defineComponent18({
         actions: () => h18(TransitionCopy, { mode: mode.value, value: current2, onPaste: handlePaste })
       }, {
         default: () => [
-          h18("div", { style: { display: "flex", flexDirection: "column", gap: "var(--dial-row-gap)" } }, [
+          h18("div", { class: "dialkit-transition-fields" }, [
             h18("div", { class: "dialkit-labeled-control dialkit-transition-type", "data-hint": HINTS.transitionType }, [
               h18("span", { class: "dialkit-labeled-control-label" }, "Type"),
               h18(SegmentedControl, {
@@ -12144,7 +12373,8 @@ var TransitionControl = defineComponent18({
                 max: 1,
                 step: 0.05,
                 onChange: (next) => handleSpringUpdate("bounce", next),
-                hint: HINTS.bounce
+                hint: HINTS.bounce,
+                resetTo: () => startOf("bounce")
               })
             ] : [
               h18(Slider, {
@@ -12154,7 +12384,8 @@ var TransitionControl = defineComponent18({
                 max: 1e3,
                 step: 10,
                 onChange: (next) => handleSpringUpdate("stiffness", next),
-                hint: HINTS.stiffness
+                hint: HINTS.stiffness,
+                resetTo: () => startOf("stiffness")
               }),
               h18(Slider, {
                 label: "Damping",
@@ -12163,7 +12394,8 @@ var TransitionControl = defineComponent18({
                 max: 100,
                 step: 1,
                 onChange: (next) => handleSpringUpdate("damping", next),
-                hint: HINTS.damping
+                hint: HINTS.damping,
+                resetTo: () => startOf("damping")
               }),
               h18(Slider, {
                 label: "Mass",
@@ -12172,7 +12404,8 @@ var TransitionControl = defineComponent18({
                 max: 10,
                 step: 0.1,
                 onChange: (next) => handleSpringUpdate("mass", next),
-                hint: HINTS.mass
+                hint: HINTS.mass,
+                resetTo: () => startOf("mass")
               })
             ],
             durationSlider,
@@ -12242,6 +12475,7 @@ var ControlRenderer = defineComponent19({
             shortcut: control.shortcut,
             shortcutActive: shortcut?.activePanelId.value === props.panelId && shortcut.activePath.value === control.path,
             resetCount: resetCount.value,
+            resetTo: () => startNumber(props.panelId, control.path),
             onChange: (next) => DialStore.updateValue(props.panelId, control.path, next, { source: "user" })
           });
         case "toggle":

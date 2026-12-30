@@ -1,6 +1,5 @@
 import { ANCHOR_COLUMNS, ANCHOR_ROWS, anchorLabel, anchorValueFromKey, normalizeAnchorValue, type AnchorValue } from './anchor';
 import { setHint } from './hints';
-import { springParams } from './transition-math';
 
 export type AnchorControlProps = {
   label: string;
@@ -18,21 +17,11 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
   return el;
 }
 
-/** The highlight's slide: a spring with no bounce, so critically damped. */
-const PILL_SPRING = springParams({ type: 'spring', visualDuration: 0.3, bounce: 0 });
-const PILL_OMEGA = Math.sqrt(PILL_SPRING.stiffness / PILL_SPRING.mass);
-/** Long enough for that spring to come within a thousandth of the cell. */
-const PILL_DURATION = 0.55;
+const sameCell = (a: AnchorValue, b: AnchorValue | null) => a.x === b?.x && a.y === b.y;
 
-type Slide = { from: [number, number]; velocity: [number, number]; to: [number, number]; animation: Animation };
-
-/** Position and velocity, in cells, of one axis of a slide t seconds in. */
-function slideAxis(from: number, velocity: number, to: number, t: number): [number, number] {
-  const offset = from - to;
-  const b = velocity + PILL_OMEGA * offset;
-  const decay = Math.exp(-PILL_OMEGA * t);
-  return [to + (offset + b * t) * decay, (velocity - PILL_OMEGA * b * t) * decay];
-}
+/** The option at a place across the grid, 0 to 1; outside it, the closest one. */
+const nearest = <T>(options: readonly T[], ratio: number): T =>
+  options[Math.min(options.length - 1, Math.max(0, Math.floor(ratio * options.length)))];
 
 /** The cell the first arrow key picks, and the Tab stop, while no cell is picked. */
 const MIDDLE: AnchorValue = { x: 'center', y: 'center' };
@@ -48,20 +37,21 @@ export function anchorKeyPick(value: AnchorValue | null, key: string): AnchorVal
 }
 
 /**
- * A 3 × 3 radio grid: one pick sets both axes, and the highlight slides to
- * it. With no cell picked, nothing is highlighted.
+ * One row: the name, then a 3 × 3 radio grid of dots. One pick sets both
+ * axes. A press picks the nearest dot, a drag moves the pick from dot to dot,
+ * and Escape during a drag gives the first pick back. With no cell picked,
+ * every dot is small.
  */
 export function mountAnchorControl(host: HTMLElement, initial: AnchorControlProps) {
   let props = initial;
   let value = normalizeAnchorValue(props.value);
-  let at: [number, number] | undefined;
-  let slide: Slide | undefined;
+  let drag: { pointerId: number; from: AnchorValue | null } | undefined;
 
-  const grid = element('div', 'dialkit-anchor');
+  const row = element('div', 'dialkit-anchor');
+  const name = element('span', 'dialkit-anchor-label');
+  const grid = element('div', 'dialkit-anchor-grid');
   grid.setAttribute('role', 'radiogroup');
-  const pill = element('span', 'dialkit-anchor-pill');
-  pill.setAttribute('aria-hidden', 'true');
-  grid.append(pill);
+  row.append(name, grid);
   const cells = ANCHOR_ROWS.flatMap(y => ANCHOR_COLUMNS.map(x => {
     const cell = element('button', 'dialkit-anchor-cell');
     const option = { x, y };
@@ -69,64 +59,74 @@ export function mountAnchorControl(host: HTMLElement, initial: AnchorControlProp
     cell.setAttribute('role', 'radio');
     cell.setAttribute('aria-label', anchorLabel(option));
     cell.append(element('span', 'dialkit-anchor-dot'));
-    cell.addEventListener('click', () => commit(option));
+    // A pointer's press is the grid's; this is a click from the keyboard or a screen reader.
+    cell.addEventListener('click', event => { if (event.detail === 0) commit(option); });
     grid.append(cell);
     return { cell, option };
   }));
-  host.append(grid);
-
-  function move(to: [number, number]) {
-    const from = at;
-    at = to;
-    pill.style.translate = `${to[0] * 100}% ${to[1] * 100}%`;
-    if (!from || (from[0] === to[0] && from[1] === to[1])) return;
-    if (typeof pill.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // A pick during a slide turns the pill from where it is, at the speed it
-    // has, so it never jumps.
-    let start = from;
-    let velocity: [number, number] = [0, 0];
-    if (slide?.animation.playState === 'running') {
-      const t = Number(slide.animation.currentTime ?? 0) / 1000;
-      const { from: prev, velocity: v, to: target } = slide;
-      const [x, vx] = slideAxis(prev[0], v[0], target[0], t);
-      const [y, vy] = slideAxis(prev[1], v[1], target[1], t);
-      start = [x, y];
-      velocity = [vx, vy];
-    }
-    slide?.animation.cancel();
-    const count = Math.ceil(PILL_DURATION * 60);
-    const frames = Array.from({ length: count + 1 }, (_, index) => {
-      const t = index / count * PILL_DURATION;
-      const x = index === count ? to[0] : slideAxis(start[0], velocity[0], to[0], t)[0];
-      const y = index === count ? to[1] : slideAxis(start[1], velocity[1], to[1], t)[0];
-      return { translate: `${x * 100}% ${y * 100}%` };
-    });
-    slide = { from: start, velocity, to, animation: pill.animate(frames, { duration: PILL_DURATION * 1000, easing: 'linear' }) };
-  }
+  host.append(row);
 
   function render() {
-    setHint(grid, props.hint);
+    setHint(row, props.hint);
+    name.textContent = props.label;
     grid.setAttribute('aria-label', props.label);
-    // Without a pick the highlight hides, and the next pick shows it in place.
-    grid.toggleAttribute('data-empty', !value);
-    if (value) move([ANCHOR_COLUMNS.indexOf(value.x), ANCHOR_ROWS.indexOf(value.y)]);
-    else {
-      slide?.animation.cancel();
-      at = undefined;
-    }
     const stop = value ?? MIDDLE;
     for (const { cell, option } of cells) {
-      const checked = !!value && option.x === value.x && option.y === value.y;
-      cell.setAttribute('aria-checked', String(checked));
-      cell.tabIndex = option.x === stop.x && option.y === stop.y ? 0 : -1;
+      cell.setAttribute('aria-checked', String(sameCell(option, value)));
+      cell.tabIndex = sameCell(option, stop) ? 0 : -1;
     }
   }
 
   function commit(next: AnchorValue) {
-    if (value && next.x === value.x && next.y === value.y) return;
+    if (sameCell(next, value)) return;
     value = next;
     render();
     props.onChange({ ...value });
+  }
+
+  const focusPick = () => cells.find(({ option }) => sameCell(option, value))?.cell.focus({ preventScroll: true });
+
+  function pickAt(event: PointerEvent) {
+    const rect = grid.getBoundingClientRect();
+    commit({
+      x: nearest(ANCHOR_COLUMNS, (event.clientX - rect.left) / rect.width),
+      y: nearest(ANCHOR_ROWS, (event.clientY - rect.top) / rect.height),
+    });
+  }
+
+  function cancelDrag(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !drag) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const { from } = drag;
+    endDrag();
+    if (from) commit(from);
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    const { pointerId } = drag;
+    drag = undefined;
+    window.removeEventListener('keydown', cancelDrag, true);
+    if (grid.hasPointerCapture(pointerId)) grid.releasePointerCapture(pointerId);
+  }
+
+  grid.addEventListener('pointerdown', event => {
+    if (drag || !event.isPrimary || event.button !== 0) return;
+    event.preventDefault();
+    drag = { pointerId: event.pointerId, from: value };
+    grid.setPointerCapture(event.pointerId);
+    window.addEventListener('keydown', cancelDrag, true);
+    pickAt(event);
+    focusPick();
+  });
+  grid.addEventListener('pointermove', event => { if (event.pointerId === drag?.pointerId) pickAt(event); });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    grid.addEventListener(type, event => {
+      if (event.pointerId !== drag?.pointerId) return;
+      endDrag();
+      focusPick();
+    });
   }
 
   grid.addEventListener('keydown', event => {
@@ -136,7 +136,7 @@ export function mountAnchorControl(host: HTMLElement, initial: AnchorControlProp
     event.preventDefault();
     event.stopPropagation();
     commit(next);
-    cells.find(({ option }) => option.x === next.x && option.y === next.y)?.cell.focus({ preventScroll: true });
+    focusPick();
   });
 
   render();
@@ -147,9 +147,9 @@ export function mountAnchorControl(host: HTMLElement, initial: AnchorControlProp
       render();
     },
     destroy() {
-      slide?.animation.cancel();
-      setHint(grid, undefined);
-      grid.remove();
+      endDrag();
+      setHint(row, undefined);
+      row.remove();
     },
   };
 }

@@ -2,6 +2,7 @@ import { defineComponent, h, onMounted, onUnmounted, ref, type PropType } from '
 import { DialStore } from '../../store/DialStore';
 import type { SpringConfig } from '../../store/DialStore';
 import { HINTS } from '../../hints';
+import { startNumber } from '../../slider-start';
 import { Folder } from './Folder';
 import { Slider } from './Slider';
 import { SegmentedControl } from './SegmentedControl';
@@ -60,6 +61,8 @@ export const SpringControl = defineComponent({
       }
     };
 
+    const startOf = (key: keyof SpringConfig) => startNumber(props.panelId, props.path, key);
+
     const handleUpdate = (key: keyof SpringConfig, value: number) => {
       if (isSimpleMode()) {
         const { stiffness, damping, mass, ...rest } = props.spring;
@@ -72,7 +75,7 @@ export const SpringControl = defineComponent({
 
     return () => h(Folder, { title: props.label, defaultOpen: true, hint: props.hint, onReset: props.onReset, changed: props.changed }, {
       default: () => [
-        h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, [
+        h('div', { class: 'dialkit-transition-fields' }, [
           h('div', { class: 'dialkit-labeled-control dialkit-transition-type' }, [
             h('span', { class: 'dialkit-labeled-control-label' }, 'Type'),
             h(SegmentedControl, {
@@ -96,6 +99,7 @@ export const SpringControl = defineComponent({
                 unit: 's',
                 onChange: (next: number) => handleUpdate('visualDuration', next),
                 hint: HINTS.springDuration,
+                resetTo: () => startOf('visualDuration'),
               }),
               h(Slider, {
                 label: 'Bounce',
@@ -105,6 +109,7 @@ export const SpringControl = defineComponent({
                 step: 0.05,
                 onChange: (next: number) => handleUpdate('bounce', next),
                 hint: HINTS.bounce,
+                resetTo: () => startOf('bounce'),
               }),
             ]
             : [
@@ -116,6 +121,7 @@ export const SpringControl = defineComponent({
                 step: 10,
                 onChange: (next: number) => handleUpdate('stiffness', next),
                 hint: HINTS.stiffness,
+                resetTo: () => startOf('stiffness'),
               }),
               h(Slider, {
                 label: 'Damping',
@@ -125,6 +131,7 @@ export const SpringControl = defineComponent({
                 step: 1,
                 onChange: (next: number) => handleUpdate('damping', next),
                 hint: HINTS.damping,
+                resetTo: () => startOf('damping'),
               }),
               h(Slider, {
                 label: 'Mass',
@@ -134,6 +141,7 @@ export const SpringControl = defineComponent({
                 step: 0.1,
                 onChange: (next: number) => handleUpdate('mass', next),
                 hint: HINTS.mass,
+                resetTo: () => startOf('mass'),
               }),
             ]),
         ]),

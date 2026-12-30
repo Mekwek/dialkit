@@ -79,7 +79,6 @@ function mountEasingVisualization(host, initial) {
     svg.append(node);
     return node;
   };
-  const reference = shape("line", "dialkit-easing-reference");
   const tangents = [shape("line", "dialkit-easing-tangent"), shape("line", "dialkit-easing-tangent")];
   const path = shape("path", "dialkit-easing-curve");
   const endpoints = [shape("circle", "dialkit-easing-endpoint"), shape("circle", "dialkit-easing-endpoint")];
@@ -147,7 +146,6 @@ function mountEasingVisualization(host, initial) {
   function render() {
     const graph = fitEasingGraph(shown ?? value, width, height);
     svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    line(reference, graph.start, graph.end);
     [graph.start, graph.end].forEach((point, index) => {
       line(tangents[index], point, easingGuideEnd(point, graph.handles[index]));
       endpoints[index].setAttribute("cx", String(point.x));

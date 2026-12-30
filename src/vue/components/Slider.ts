@@ -3,6 +3,7 @@ import { defineComponent, h, computed, nextTick, onMounted, onUnmounted, ref, wa
 import { animate, motionValue } from 'motion-v';
 import type { ShortcutConfig } from '../../store/DialStore';
 import { decimalsForStep, isWordUnit, roundValue, snapToDecile, formatSliderShortcut } from '../../shortcut-utils';
+import { createSliderStart } from '../../slider-start';
 import { useHints } from '../useHints';
 
 const CLICK_THRESHOLD = 3;
@@ -25,6 +26,8 @@ export const Slider = defineComponent({
     /** @internal A value that arrives with a new count springs into place, like a click on the track. */
     resetCount: { type: Number, default: 0 },
     hint: { type: String, required: false },
+    /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+    resetTo: { type: Function as PropType<() => number | undefined>, required: false },
   },
   emits: ['change'],
   setup(props, { emit }) {
@@ -32,6 +35,12 @@ export const Slider = defineComponent({
     const min = computed(() => props.min ?? 0);
     const max = computed(() => props.max ?? 1);
     const step = computed(() => props.step ?? 0.01);
+    const start = createSliderStart(props.value);
+    watch(() => props.value, (next) => start.show(next), { flush: 'sync' });
+    const change = (next: number) => {
+      start.edit(next);
+      emit('change', next);
+    };
 
     const wrapperRef = ref<HTMLElement | null>(null);
     const trackRef = ref<HTMLElement | null>(null);
@@ -202,7 +211,7 @@ export const Slider = defineComponent({
           snapAnim = null;
         }
         fillPercent.jump(nextPct);
-        emit('change', roundValue(nextValue, step.value, min.value, max.value));
+        change(roundValue(nextValue, step.value, min.value, max.value));
       }
     };
 
@@ -226,7 +235,7 @@ export const Slider = defineComponent({
           },
         });
 
-        emit('change', roundValue(snappedValue, step.value, min.value, max.value));
+        change(roundValue(snappedValue, step.value, min.value, max.value));
       }
 
       if (rubberStretchPx.get() !== 0) {
@@ -243,6 +252,19 @@ export const Slider = defineComponent({
       pointerDownPos = null;
     };
 
+    const handleDoubleClick = () => {
+      if (showInput.value) return;
+      const next = Math.max(min.value, Math.min(max.value, props.resetTo?.() ?? start.value()));
+      snapAnim?.stop();
+      snapAnim = animate(fillPercent, percentFromValue(next), {
+        ...SNAP_SPRING,
+        onComplete: () => {
+          snapAnim = null;
+        },
+      });
+      change(next);
+    };
+
     const handlePointerCancel = () => {
       if (!isInteracting.value) return;
       isInteracting.value = false;
@@ -257,7 +279,7 @@ export const Slider = defineComponent({
       const parsed = parseFloat(inputValue.value);
       if (!Number.isNaN(parsed)) {
         const clamped = Math.max(min.value, Math.min(max.value, parsed));
-        emit('change', roundValue(clamped, step.value, min.value, max.value));
+        change(roundValue(clamped, step.value, min.value, max.value));
       }
       showInput.value = false;
       isValueHovered.value = false;
@@ -391,7 +413,7 @@ export const Slider = defineComponent({
         'aria-valuetext': `${displayValue.value}${props.unit ? ` ${props.unit}` : ''}`,
         onKeydown: (event: KeyboardEvent) => handleSliderKey(event, props.value, min.value, max.value, step.value, (next) => {
           snapAnim?.stop(); snapAnim = null;
-          fillPercent.jump(((next - min.value) / (max.value - min.value)) * 100); emit('change', next);
+          fillPercent.jump(((next - min.value) / (max.value - min.value)) * 100); change(next);
         }, () => {
           editingEnded = false;
           inputValue.value = props.value.toFixed(decimalsForStep(step.value, min.value, max.value)); showInput.value = true;
@@ -400,6 +422,7 @@ export const Slider = defineComponent({
         onPointermove: handlePointerMove,
         onPointerup: handlePointerUp,
         onPointercancel: handlePointerCancel,
+        onDblclick: handleDoubleClick,
         onMouseenter: () => {
           isHovered.value = true;
           animateHandleState();

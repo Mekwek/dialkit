@@ -13,6 +13,7 @@ import type { DialPadValue } from '../../dial-pad';
 import type { AnchorValue } from '../../anchor';
 import { pictureAction, type PicturesValue } from '../../pictures';
 import { hasActionHints } from '../../hints';
+import { startNumber } from '../../slider-start';
 import { useHints } from '../useHints';
 import type { BackgroundValue } from '../../background';
 import { Folder } from './Folder';
@@ -85,6 +86,7 @@ export const ControlRenderer = defineComponent({
             shortcut: control.shortcut,
             shortcutActive: shortcut?.activePanelId.value === props.panelId && shortcut.activePath.value === control.path,
             resetCount: resetCount.value,
+            resetTo: () => startNumber(props.panelId, control.path),
             onChange: (next: number) => DialStore.updateValue(props.panelId, control.path, next, { source: 'user' }),
           });
         case 'toggle':

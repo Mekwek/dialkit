@@ -5,6 +5,7 @@ import { SpringConfig, EasingConfig, TransitionConfig, DialStore, type CopiedTra
 import { TRANSITION_HINTS, transitionPresetName } from '../transition-presets';
 import { mountTransitionPresets, type TransitionPresetsProps } from '../transition-presets-control';
 import { Folder } from './Folder';
+import type { LockTarget } from './LockRow';
 import { TransitionCopy } from './TransitionCopy';
 import { Slider } from './Slider';
 import { SegmentedControl } from './SegmentedControl';
@@ -12,6 +13,7 @@ import { SpringVisualization } from './SpringVisualization';
 import { EasingVisualization } from './EasingVisualization';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { HINTS } from '../hints';
+import { startNumber } from '../slider-start';
 import { useHints } from '../hooks/useHints';
 
 interface TransitionControlProps {
@@ -41,6 +43,8 @@ interface TransitionControlProps {
   physicsSettleCap?: number;
   /** Shows a reset button in the header. See Folder.onReset. */
   onReset?: () => void;
+  /** See Folder.lock. */
+  lock?: LockTarget;
   changed?: boolean;
   hint?: string;
   /**
@@ -65,6 +69,7 @@ export function TransitionControl({
   durationControl,
   physicsSettleCap,
   onReset,
+  lock,
   changed,
   hint,
   bare = false,
@@ -127,6 +132,8 @@ export function TransitionControl({
     onChange(copied.value);
   };
 
+  const startOf = (key: keyof SpringConfig | 'duration') => startNumber(panelId, path, key);
+
   const handleSpringUpdate = (key: keyof SpringConfig, val: number) => {
     if (isSimpleSpring) {
       const { stiffness, damping, mass, ...rest } = spring;
@@ -153,11 +160,12 @@ export function TransitionControl({
       step={durationControl?.step ?? 0.05}
       unit="s"
       hint={durationControl?.hint ?? (isEasing ? HINTS.easingDuration : HINTS.springDuration)}
+      resetTo={() => durationControl ? undefined : startOf(isEasing ? 'duration' : 'visualDuration')}
     />
   ) : null;
 
   const body = (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--dial-row-gap)' }}>
+      <div className="dialkit-transition-fields">
         <div className="dialkit-labeled-control dialkit-transition-type" data-hint={HINTS.transitionType}>
           <span className="dialkit-labeled-control-label">Type</span>
           <SegmentedControl
@@ -192,12 +200,12 @@ export function TransitionControl({
             />
           </>
         ) : isSimpleSpring ? (
-          <Slider label="Bounce" value={spring.bounce ?? 0.2} onChange={(v) => handleSpringUpdate('bounce', v)} min={0} max={1} step={0.05} hint={HINTS.bounce} />
+          <Slider label="Bounce" value={spring.bounce ?? 0.2} onChange={(v) => handleSpringUpdate('bounce', v)} min={0} max={1} step={0.05} hint={HINTS.bounce} resetTo={() => startOf('bounce')} />
         ) : (
           <>
-            <Slider label="Stiffness" value={spring.stiffness ?? 400} onChange={(v) => handleSpringUpdate('stiffness', v)} min={1} max={1000} step={10} hint={HINTS.stiffness} />
-            <Slider label="Damping" value={spring.damping ?? 17} onChange={(v) => handleSpringUpdate('damping', v)} min={1} max={100} step={1} hint={HINTS.damping} />
-            <Slider label="Mass" value={spring.mass ?? 1} onChange={(v) => handleSpringUpdate('mass', v)} min={0.1} max={10} step={0.1} hint={HINTS.mass} />
+            <Slider label="Stiffness" value={spring.stiffness ?? 400} onChange={(v) => handleSpringUpdate('stiffness', v)} min={1} max={1000} step={10} hint={HINTS.stiffness} resetTo={() => startOf('stiffness')} />
+            <Slider label="Damping" value={spring.damping ?? 17} onChange={(v) => handleSpringUpdate('damping', v)} min={1} max={100} step={1} hint={HINTS.damping} resetTo={() => startOf('damping')} />
+            <Slider label="Mass" value={spring.mass ?? 1} onChange={(v) => handleSpringUpdate('mass', v)} min={0.1} max={10} step={0.1} hint={HINTS.mass} resetTo={() => startOf('mass')} />
           </>
         )}
         {durationSlider}
@@ -210,7 +218,7 @@ export function TransitionControl({
 
   if (bare) return body;
   return (
-    <Folder title={label} defaultOpen={DialStore.isFolderOpen(panelId, path, true)} onOpenChange={(open) => DialStore.rememberFolder(panelId, path, open)} hint={hint} onReset={onReset} changed={changed} actions={<TransitionCopy mode={mode} value={isEasing ? easing : spring} onPaste={handlePaste} />}>
+    <Folder title={label} defaultOpen={DialStore.isFolderOpen(panelId, path, true)} onOpenChange={(open) => DialStore.rememberFolder(panelId, path, open)} hint={hint} onReset={onReset} changed={changed} lock={lock} actions={<TransitionCopy mode={mode} value={isEasing ? easing : spring} onPaste={handlePaste} />}>
       {body}
     </Folder>
   );

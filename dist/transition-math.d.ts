@@ -16,6 +16,21 @@ declare function isPhysicsSpring(transition: TransitionConfig): boolean;
 declare function springParams(spring: SpringConfig): SpringParams;
 /** Normalized spring position 0 → 1 (may overshoot), starting at rest. */
 declare function springProgress(t: number, { stiffness, damping, mass }: SpringParams): number;
+/** The parts of the spring drawing that never change: its box, with empty
+ *  space at each end of the curve, and 21 marks along the bottom edge, one
+ *  every 0.1s, with a longer one every half second. */
+declare const SPRING_GRAPH_BOX: {
+    width: number;
+    viewBox: string;
+    ticks: string;
+};
+/** The spring's first two seconds as a path, and the height it ends at. The
+ *  curve is the one timeline scrubbing plays, and its own extremes fill the
+ *  middle 60% of the drawing. */
+declare function springGraph(spring: SpringConfig, isSimpleMode: boolean): {
+    path: string;
+    end: number;
+};
 /** Estimated time for a spring to visually settle (within 0.5% of target). */
 declare function springSettleDuration(params: SpringParams): number;
 /**
@@ -53,4 +68,4 @@ declare function resolveClipTransition(raw: TransitionConfig, clipDuration: numb
  */
 declare function transitionProgress(elapsed: number, duration: number, transition: TransitionConfig | undefined): number;
 
-export { type ResolvedClipTransition, type SpringParams, clamp, clampPhysicsParam, cubicBezierProgress, isPhysicsSpring, isTransitionConfig, resolveClipTransition, round2, springParams, springProgress, springRestDuration, springSettleDuration, transitionProgress };
+export { type ResolvedClipTransition, SPRING_GRAPH_BOX, type SpringParams, clamp, clampPhysicsParam, cubicBezierProgress, isPhysicsSpring, isTransitionConfig, resolveClipTransition, round2, springGraph, springParams, springProgress, springRestDuration, springSettleDuration, transitionProgress };

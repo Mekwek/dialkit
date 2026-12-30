@@ -2,6 +2,7 @@ import { handleSliderKey } from '../../control-keyboard';
 import { createSignal, createEffect, onMount, onCleanup, Show } from 'solid-js';
 import { animate, motionValue } from 'motion';
 import type { ShortcutConfig } from '../../store/DialStore';
+import { createSliderStart } from '../../slider-start';
 import { createHints, type AnimationHandle } from '../primitives';
 import {
   decimalsForStep,
@@ -24,6 +25,8 @@ interface SliderProps {
   /** @internal A value that arrives with a new count springs into place, like a click on the track. */
   resetCount?: number;
   hint?: string;
+  /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+  resetTo?: () => number | undefined;
 }
 
 const CLICK_THRESHOLD = 3;
@@ -37,6 +40,12 @@ export function Slider(props: SliderProps) {
   const min = () => props.min ?? 0;
   const max = () => props.max ?? 1;
   const step = () => props.step ?? 0.01;
+  const start = createSliderStart(props.value);
+  createEffect(() => start.show(props.value));
+  const change = (next: number) => {
+    start.edit(next);
+    props.onChange(next);
+  };
 
   let wrapperRef!: HTMLDivElement;
   let trackRef!: HTMLDivElement;
@@ -182,7 +191,7 @@ export function Slider(props: SliderProps) {
       const newPct = percentFromValue(newValue);
       if (snapAnim) { snapAnim.stop(); snapAnim = null; }
       fillPercent.jump(newPct);
-      props.onChange(roundValue(newValue, step(), min(), max()));
+      change(roundValue(newValue, step(), min(), max()));
     }
   };
 
@@ -206,7 +215,7 @@ export function Slider(props: SliderProps) {
         },
       });
 
-      props.onChange(roundValue(snappedValue, step(), min(), max()));
+      change(roundValue(snappedValue, step(), min(), max()));
     }
 
     if (rubberStretchPx.get() !== 0) {
@@ -221,6 +230,19 @@ export function Slider(props: SliderProps) {
     setIsInteracting(false);
     setIsDragging(false);
     pointerDownPos = null;
+  };
+
+  const handleDoubleClick = () => {
+    if (showInput()) return;
+    const next = Math.max(min(), Math.min(max(), props.resetTo?.() ?? start.value()));
+    snapAnim?.stop();
+    snapAnim = animate(fillPercent, percentFromValue(next), {
+      ...SNAP_SPRING,
+      onComplete: () => {
+        snapAnim = null;
+      },
+    });
+    change(next);
   };
 
   const handlePointerCancel = () => {
@@ -286,7 +308,7 @@ export function Slider(props: SliderProps) {
     const parsed = parseFloat(inputValue());
     if (!isNaN(parsed)) {
       const clamped = Math.max(min(), Math.min(max(), parsed));
-      props.onChange(roundValue(clamped, step(), min(), max()));
+      change(roundValue(clamped, step(), min(), max()));
     }
     setShowInput(false);
     setIsValueHovered(false);
@@ -396,7 +418,7 @@ export function Slider(props: SliderProps) {
         aria-valuetext={`${displayValue()}${props.unit ? ` ${props.unit}` : ''}`}
         onKeyDown={(e) => handleSliderKey(e, props.value, min(), max(), step(), (next) => {
           snapAnim?.stop(); snapAnim = null;
-          fillPercent.jump(percentFromValue(next)); props.onChange(next);
+          fillPercent.jump(percentFromValue(next)); change(next);
         }, () => {
           editingEnded = false;
           setInputValue(props.value.toFixed(decimalsForStep(step(), min(), max()))); setShowInput(true);
@@ -405,6 +427,7 @@ export function Slider(props: SliderProps) {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
+        onDblClick={handleDoubleClick}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >

@@ -818,6 +818,8 @@ type DialStorePanelOptions = {
      */
     versionPrefix?: string;
 } & PresetOptions;
+/** camelCase → Title Case, the label rule used everywhere a key becomes UI text. */
+declare function formatLabel(key: string): string;
 declare class DialStoreClass {
     private panelOpenListeners;
     private panelOpenStates;
@@ -825,6 +827,9 @@ declare class DialStoreClass {
      *  unmounts when its parent closes, so its state lives here. */
     private folderOpenStates;
     private panels;
+    private lockedPaths;
+    /** Per panel, what a double click puts back at each path a person edited. See getStartValue. */
+    private startValues;
     private controlsByPanel;
     private resetKeysByPanel;
     private allControls;
@@ -889,7 +894,8 @@ declare class DialStoreClass {
      * Writes values into a panel. A user write (`{ source: 'user' }`, what
      * every DialKit control passes) is also saved into the active preset, or
      * the base values, persisted, and heard by `subscribeUserChanges`. A host
-     * write, the default, only changes the panel and notifies.
+     * write, the default, only changes the panel and notifies. A user write
+     * leaves a locked control as it is (see `setLocked`).
      */
     updateValues(panelId: string, updates: Record<string, DialValue>, options?: WriteOptions): void;
     /**
@@ -929,6 +935,16 @@ declare class DialStoreClass {
     } & WriteOptions): void;
     /** True when a value at one of the paths differs from its reset value. */
     hasChanges(panelId: string, paths: string[]): boolean;
+    /** True when a reset would change one of the paths. A locked one stays. */
+    private differs;
+    /**
+     * Locks or unlocks controls. A locked control keeps its value through every
+     * edit made in the panel, a reset and the dice. The host's own writes and a
+     * version switch still change it. Locks last while the panel is registered.
+     */
+    setLocked(panelId: string, paths: string[], locked: boolean): void;
+    /** Whether the control at `path` is locked. A transition's mode follows its value. */
+    isLocked(panelId: string, path: string): boolean;
     /**
      * The values a reset returns to, by path, when they are not the config's
      * defaults: for example when the host passes saved values as defaults, so
@@ -942,6 +958,18 @@ declare class DialStoreClass {
     getResetValues(panelId: string): Record<string, DialValue>;
     /** The value a reset puts at `path`, or undefined when no reset changes it. */
     getResetValue(panelId: string, path: string): DialValue | undefined;
+    /**
+     * The value a double click on a slider puts back: its reset value. A control
+     * with none (see `setResetValues`) goes back to its starting value, the last
+     * one that did not come from a person's edit. An app can pass its saved values
+     * as the config's defaults, so the default of an edited control is the one
+     * from before the edit.
+     */
+    getStartValue(panelId: string, path: string): DialValue | undefined;
+    /** Called before a write: a person's first edit keeps the start, the app's own write makes a new one. */
+    private trackStart;
+    /** A default that changes to anything but the value shown is a new one, not a saved edit. It may leave out a field, as a timeline keeps a curve's length apart. */
+    private dropOldStarts;
     /**
      * Counts the resets so far. A value that changes right after a new count
      * came from a reset, so a control can animate it; other outside changes,
@@ -1446,6 +1474,8 @@ type TimelineClipBase = {
      * over its control. `duration` replaces the curve's own Duration hint.
      */
     hints?: Record<string, string>;
+    /** Names for the clip's editor controls, by the same keys, in place of the key's own words. */
+    labels?: Record<string, string>;
     /** The clip bar's own hint, shown while the hint key (H) is held over it. */
     hint?: string;
     /**
@@ -1570,6 +1600,12 @@ type DialTimelineValues<T extends TimelineConfig> = {
 } & {
     [K in keyof T as T[K] extends TimelineClipConfig ? never : T[K] extends TimelineGroupConfig ? K : never]: TimelineGroupValues<Extract<T[K], TimelineGroupConfig>>;
 };
+/**
+ * How much a wheel event zooms: a factor to multiply the zoom by, or null for
+ * a plain scroll. Option and scroll zooms, and so does a pinch on a trackpad,
+ * which browsers send as a wheel event with Ctrl.
+ */
+declare function wheelZoomFactor(event: Pick<WheelEvent, 'altKey' | 'ctrlKey' | 'deltaMode' | 'deltaY'>): number | null;
 declare function formatClock(time: number, tenths?: boolean): string;
 
 interface DialTimelineOptions {
@@ -1673,6 +1709,19 @@ interface DialTimelineProps {
 }
 declare const DialTimeline: react.NamedExoticComponent<DialTimelineProps>;
 
+/** The controls one lock protects: a row's own, or every number of a group. */
+interface LockTarget {
+    panelId: string;
+    paths: string[];
+    label: string;
+}
+
+/**
+ * Whether folders show the dice. A function runs the roll itself and gets the
+ * folder's title, so a host can record the roll as one step of its undo.
+ */
+type Dice = boolean | ((title: string, roll: () => void) => void);
+
 interface ControlRendererProps {
     panelId: string;
     controls: ControlMeta[];
@@ -1699,8 +1748,12 @@ interface ControlRendererProps {
     onOpenFolderChange?: (path: string | null) => void;
     /** Slide controls in and out as their visibility rules change. */
     animateControls?: boolean;
+    /** Shows the dice in each folder's header. See `Section`. */
+    dice?: Dice;
+    /** Shows a lock beside each control's label. See `Section`. */
+    locks?: boolean;
 }
-declare function ControlRenderer({ panelId, controls, values, transitionDuration, physicsSettleCap, openFolder, onOpenFolderChange, animateControls }: ControlRendererProps): react_jsx_runtime.JSX.Element;
+declare function ControlRenderer({ panelId, controls, values, transitionDuration, physicsSettleCap, openFolder, onOpenFolderChange, animateControls, dice, locks }: ControlRendererProps): react_jsx_runtime.JSX.Element;
 
 interface SliderProps {
     label: string;
@@ -1713,8 +1766,10 @@ interface SliderProps {
     shortcut?: ShortcutConfig;
     shortcutActive?: boolean;
     hint?: string;
+    /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+    resetTo?: () => number | undefined;
 }
-declare function Slider({ label, value, onChange, min, max, step, unit, shortcut, shortcutActive, hint, }: SliderProps): react_jsx_runtime.JSX.Element;
+declare function Slider({ label, value, onChange: sendChange, min, max, step, unit, shortcut, shortcutActive, hint, resetTo, }: SliderProps): react_jsx_runtime.JSX.Element;
 
 interface ToggleProps {
     label: string;
@@ -1745,11 +1800,15 @@ interface FolderProps {
     /** Shows a reset button after the title, visible while `changed` is true. */
     onReset?: () => void;
     changed?: boolean;
+    /** Shows the dice after the reset button, while the pointer or the focus is in the folder. */
+    onRandomize?: () => void;
+    /** Shows the lock beside the title. While it is on, nothing inside the folder can be edited. */
+    lock?: LockTarget;
     hint?: string;
     /** On a panel's own header: the X calls this instead of closing the panel to a small button. */
     onClose?: () => void;
 }
-declare function Folder({ title, children, open, defaultOpen, isRoot, inline, onOpenChange, toolbar, meta, actions, headerRow, panelHeightOffset, onReset, changed, hint, onClose }: FolderProps): react_jsx_runtime.JSX.Element;
+declare function Folder({ title, children, open, defaultOpen, isRoot, inline, onOpenChange, toolbar, meta, actions, headerRow, panelHeightOffset, onReset, changed, onRandomize, lock, hint, onClose }: FolderProps): react_jsx_runtime.JSX.Element;
 
 interface ButtonGroupProps {
     buttons: Array<{
@@ -1767,10 +1826,12 @@ interface SpringControlProps {
     onChange: (spring: SpringConfig) => void;
     /** Shows a reset button in the header. See Folder.onReset. */
     onReset?: () => void;
+    /** See Folder.lock. */
+    lock?: LockTarget;
     changed?: boolean;
     hint?: string;
 }
-declare function SpringControl({ panelId, path, label, spring, onChange, onReset, changed, hint }: SpringControlProps): react_jsx_runtime.JSX.Element;
+declare function SpringControl({ panelId, path, label, spring, onChange, onReset, changed, lock, hint }: SpringControlProps): react_jsx_runtime.JSX.Element;
 
 interface SpringVisualizationProps {
     spring: SpringConfig;
@@ -1805,6 +1866,8 @@ interface TransitionControlProps {
     physicsSettleCap?: number;
     /** Shows a reset button in the header. See Folder.onReset. */
     onReset?: () => void;
+    /** See Folder.lock. */
+    lock?: LockTarget;
     changed?: boolean;
     hint?: string;
     /**
@@ -1813,7 +1876,7 @@ interface TransitionControlProps {
      */
     bare?: boolean;
 }
-declare function TransitionControl({ panelId, path, label, value, onChange, hideDuration, durationControl, physicsSettleCap, onReset, changed, hint, bare, }: TransitionControlProps): react_jsx_runtime.JSX.Element;
+declare function TransitionControl({ panelId, path, label, value, onChange, hideDuration, durationControl, physicsSettleCap, onReset, lock, changed, hint, bare, }: TransitionControlProps): react_jsx_runtime.JSX.Element;
 
 interface TransitionCopyMenuProps {
     panelId: string;
@@ -1849,6 +1912,10 @@ interface SectionProps {
      */
     onReset?: () => void;
     changed?: boolean;
+    /** Shows the dice in the header and in the rows' folders. A click gives their controls random values. See `Dice`. */
+    dice?: Dice;
+    /** Shows a lock beside each control's label. A locked control keeps its value through edits, resets and the dice. */
+    locks?: boolean;
     /** Buttons beside the title. */
     actions?: ReactNode;
     /** Slide rows in and out as they come and go. */
@@ -1867,7 +1934,7 @@ interface SectionProps {
  * shows. The markup is a folder's: `.dialkit-folder > .dialkit-folder-content
  * > .dialkit-folder-inner`, with the rows inside.
  */
-declare function Section({ rows, title, hint, defaultOpen, open, onOpenChange, onReset, changed, actions, animateControls, openFolder, onOpenFolderChange, children, }: SectionProps): react_jsx_runtime.JSX.Element;
+declare function Section({ rows, title, hint, defaultOpen, open, onOpenChange, onReset, changed, dice, locks, actions, animateControls, openFolder, onOpenFolderChange, children, }: SectionProps): react_jsx_runtime.JSX.Element;
 
 interface EasingVisualizationProps {
     easing: EasingConfig;
@@ -1965,7 +2032,14 @@ type FieldsProps = {
     units?: boolean;
     /** How far one pixel of a label drag, or one arrow key press, moves a value. Defaults to its step. */
     nudge?: number;
+    /** Gives each number a lock of its own. Without it, no locks. */
+    locks?: FieldLocks;
 };
+interface FieldLocks {
+    /** The paths that are locked now. */
+    paths: readonly string[];
+    onToggle: (path: string, locked: boolean) => void;
+}
 
 /**
  * A `_trackball` folder's children: two or three angles in degrees, in the
@@ -2453,4 +2527,4 @@ declare function HintTip({ always }: {
  */
 declare function HintTooltip(): null;
 
-export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorControlProps, type AnchorValue, BASE_VERSION, type BackgroundConfig, BackgroundControl, type BackgroundControlProps, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ColorHost, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialToolbarPlace, type DialToolbarSlot, type DialValue, type DialVersions, type EasingConfig, EasingVisualization, type FieldsConfig, Folder, type FolderMode, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, HintStore, HintTip, HintTooltip, type ImageConfig, ImageControl, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, LayerListControl, type LayerListControlProps, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureButton, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureListControlProps, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedColor, type SavedGradient, Section, type SectionProps, type SectionRow, type SelectAddConfig, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, ShortcutsMenu, type SingleSelectConfig, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipMeta, type TimelineClipTrackMeta, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelineMeta, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, TimelineStore, type TimelineTransport, Toggle, Trackball, type TrackballConfig, type TrackballProps, type TrackballTurns, type TransitionConfig, TransitionControl, TransitionCopyMenu, type TransitionCopyMenuProps, type TransitionHost, type TransitionMode, type TransitionPreset, type UseDialOptions, type UseDialTimelineOptions, type UserChange, type UserChangeListener, VersionActions, type VersionActionsProps, VersionGallery, type VersionGridHandle, VersionPictures, type VersionPicturesGridOptions, type VersionPicturesProps, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, backgroundGradientCss, backgroundMediaCss, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatClock, formatGizmoAngle, getActivePictureFamily, getBackgroundHost, getColorHost, getPictureHost, getSavedColors, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, layerAction, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizeLayersValue, normalizePictureFamilies, normalizePicturesValue, observeScrollEdges, openVersionPicturesGrid, paintBackgroundPreview, paintGradient, parseLayerAction, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setColorHost, setPictureHost, setSavedColors, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribeColorHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, useDialKit, useDialKitController, useDialTimeline, versionOfPicture, versionPictureId, withVisibility };
+export { type ActionConfig, type AnchorConfig, AnchorControl, type AnchorControlProps, type AnchorValue, BASE_VERSION, type BackgroundConfig, BackgroundControl, type BackgroundControlProps, type BackgroundGradient, type BackgroundHost, type BackgroundMedia, type BackgroundMediaDisplay, type BackgroundMediaFit, type BackgroundMediaRatio, type BackgroundMode, type BackgroundValue, type BackgroundValueUpdate, ButtonGroup, type ColorConfig, ColorControl, type ColorHost, type ControlMeta, ControlRenderer, type ControlWithVisibility, type CopiedTransition, type DialConfig, type DialKitController, type DialKitPersistOptions, type DialKitValueUpdates, type DialMode, DialPad, type DialPadAxis, type DialPadConfig, type DialPadProps, type DialPadValue, type DialPosition, DialRoot, DialStore, type DialTheme, DialTimeline, type DialTimelineProps, type DialTimelineValues, type DialToolbarPlace, type DialToolbarSlot, type DialValue, type DialVersions, type Dice, type EasingConfig, EasingVisualization, type FieldsConfig, Folder, type FolderMode, GRADIENT_SHAPES, type GizmoBox, type GradientFrame, type GradientGizmoCallbacks, type GradientGizmoProps, type GradientHandles, type GradientPoint, type GradientShape, type GradientStop, HintStore, HintTip, HintTooltip, type ImageConfig, ImageControl, type ImageOption, type InlineLabelsConfig, type LayerActionKind, type LayerItem, LayerListControl, type LayerListControlProps, type LayersConfig, type LayersValue, type MultiSelectConfig, type PadGroupConfig, type PanelConfig, type PictureButton, type PictureFamily, type PictureHost, type PictureItem, PictureListControl, type PictureListControlProps, type PictureParts, type PicturesConfig, type PicturesValue, type Preset, PresetManager, type PresetOptions, type PresetWord, type RangeConfig, type ResolvedValues, type RowConfig, type SavedColor, type SavedGradient, Section, type SectionProps, type SectionRow, type SelectAddConfig, type SelectConfig, SelectControl, type SelectOption, type ShortcutConfig, type ShortcutInteraction, type ShortcutMode, ShortcutsMenu, type SingleSelectConfig, Slider, type SpringConfig, SpringControl, SpringVisualization, type TextConfig, TextControl, type TimelineClipConfig, type TimelineClipCss, type TimelineClipLoop, type TimelineClipMeta, type TimelineClipTrackMeta, type TimelineClipValues, type TimelineConfig, type TimelineGroupConfig, type TimelineGroupValues, type TimelineMeta, type TimelinePropConfig, type TimelinePropStepConfig, type TimelineStepConfig, type TimelineStepValues, TimelineStore, type TimelineTransport, Toggle, Trackball, type TrackballConfig, type TrackballProps, type TrackballTurns, type TransitionConfig, TransitionControl, TransitionCopyMenu, type TransitionCopyMenuProps, type TransitionHost, type TransitionMode, type TransitionPreset, type UseDialOptions, type UseDialTimelineOptions, type UserChange, type UserChangeListener, VersionActions, type VersionActionsProps, VersionGallery, type VersionGridHandle, VersionPictures, type VersionPicturesGridOptions, type VersionPicturesProps, type VisibleWhen, type VisibleWhenValue, type WriteOptions, type WriteSource, backgroundGradientCss, backgroundMediaCss, defaultBackgroundValue, defaultGradientHandles, dragGradientCentre, dragGradientEnd, dragGradientWidth, findPictureFamily, forgetPictureFamily, formatClock, formatGizmoAngle, formatLabel, getActivePictureFamily, getBackgroundHost, getColorHost, getPictureHost, getSavedColors, getSavedGradients, getShownPictureFamily, gizmoAngle, gizmoPoints, gradientFrame, gradientParamAt, hasBackgroundHost, layerAction, legacyGradientHandles, mountGradientGizmo, normalizeBackgroundValue, normalizeLayersValue, normalizePictureFamilies, normalizePicturesValue, observeScrollEdges, openVersionPicturesGrid, paintBackgroundPreview, paintGradient, parseLayerAction, parsePictureAction, pictureAction, rotateGradientHandles, setActivePictureFamily, setBackgroundHost, setColorHost, setPictureHost, setSavedColors, setSavedGradients, showPictureFamily, stopPlacement, stopPositionAt, subscribeActivePictureFamily, subscribeBackgroundHost, subscribeColorHost, subscribePictureFamily, subscribePictureHost, switchGradientShape, useDialKit, useDialKitController, useDialTimeline, versionOfPicture, versionPictureId, wheelZoomFactor, withVisibility };

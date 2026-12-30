@@ -36,6 +36,12 @@ function springProgress(t, { stiffness, damping, mass }) {
   const r2 = -zeta * w0 - wd;
   return 1 + (r2 * Math.exp(r1 * t) - r1 * Math.exp(r2 * t)) / (r1 - r2);
 }
+var SPRING_GRAPH = { width: 256, height: 140, inset: 9, seconds: 2, steps: 100 };
+var SPRING_GRAPH_BOX = {
+  width: SPRING_GRAPH.width,
+  viewBox: `-${SPRING_GRAPH.inset} 0 ${SPRING_GRAPH.width + 2 * SPRING_GRAPH.inset} ${SPRING_GRAPH.height}`,
+  ticks: Array.from({ length: 21 }, (_, i) => `M${SPRING_GRAPH.width * i / 20} ${SPRING_GRAPH.height - 8}v-${i % 5 ? 5 : 11}`).join(" ")
+};
 function springSettleDuration(params) {
   const w0 = Math.sqrt(params.stiffness / params.mass);
   const zeta = params.damping / (2 * Math.sqrt(params.stiffness * params.mass));
@@ -2312,7 +2318,7 @@ function subscribeBackgroundHost(listener) {
 }
 
 // src/background-control.ts
-import { DialStore as DialStore2 } from "dialkit/store";
+import { DialStore as DialStore3 } from "dialkit/store";
 
 // src/shortcut-utils.ts
 import { DialStore } from "dialkit/store";
@@ -2355,6 +2361,28 @@ function formatModifier(modifier) {
 // src/vanilla/controls.ts
 import { HINTS as HINTS2, setHint as setHint2 } from "./hints.js";
 
+// src/slider-start.ts
+import { DialStore as DialStore2 } from "dialkit/store";
+function createSliderStart(initial) {
+  let start = initial;
+  let shown = initial;
+  let edited = false;
+  return {
+    /** Tells the value the slider shows now. */
+    show(value) {
+      if (value === shown) return;
+      shown = value;
+      if (!edited) start = value;
+      edited = false;
+    },
+    /** Tells that the slider itself is about to send `value`. */
+    edit(value) {
+      edited = value !== shown;
+    },
+    value: () => start
+  };
+}
+
 // src/vanilla/dom.ts
 function element4(tag, className = "", text) {
   const node = document.createElement(tag);
@@ -2374,6 +2402,7 @@ function appendShortcut(label, shortcut, active = false, toggle = false) {
 }
 function mountSlider(host, initial) {
   let props = initial;
+  const start = createSliderStart(initial.value);
   const wrapper = element4("div", "dialkit-slider-wrapper");
   const track = element4("div", "dialkit-slider");
   track.tabIndex = 0;
@@ -2446,6 +2475,8 @@ function mountSlider(host, initial) {
     }
   }
   const commit = (value) => {
+    start.edit(value);
+    start.show(value);
     props = { ...props, value };
     render();
     props.onChange(value);
@@ -2545,6 +2576,14 @@ function mountSlider(host, initial) {
     }
     endDrag();
   });
+  track.addEventListener("dblclick", () => {
+    if (editing)
+      return;
+    const { min, max } = range();
+    const from = props.value;
+    commit(Math.max(min, Math.min(max, props.resetTo?.() ?? start.value())));
+    springFrom(from);
+  });
   track.addEventListener("pointercancel", endDrag);
   track.addEventListener("lostpointercapture", endDrag);
   track.addEventListener("mouseenter", () => {
@@ -2591,6 +2630,7 @@ function mountSlider(host, initial) {
     update(next) {
       const from = props.value;
       const isReset = (next.resetCount ?? 0) !== (props.resetCount ?? 0);
+      start.show(next.value);
       props = next;
       render();
       if (isReset && from !== props.value && !drag)
@@ -3303,13 +3343,13 @@ function mountBackgroundControl(host, initial) {
     hint: (part, text) => {
       if (text) hint(part, text);
     },
-    list: () => (hasBackgroundHost() ? getSavedGradients() : DialStore2.getSavedGradients(props.panelId)).map(({ id, gradient }) => ({ id, value: gradient })),
+    list: () => (hasBackgroundHost() ? getSavedGradients() : DialStore3.getSavedGradients(props.panelId)).map(({ id, gradient }) => ({ id, value: gradient })),
     fill: backgroundGradientCss,
     isCurrent: (gradient) => sameGradient(gradient, value.gradient),
     use: (gradient) => emit({ ...value, mode: "gradient", gradient: cloneGradient(gradient) }),
     save: () => {
       if (!hasBackgroundHost()) return () => {
-        DialStore2.saveGradient(props.panelId, value.gradient);
+        DialStore3.saveGradient(props.panelId, value.gradient);
       };
       const save = getBackgroundHost().saveGradient;
       return save && (async () => {
@@ -3320,7 +3360,7 @@ function mountBackgroundControl(host, initial) {
       });
     },
     remove: () => {
-      if (!hasBackgroundHost()) return (id) => DialStore2.deleteGradient(props.panelId, id);
+      if (!hasBackgroundHost()) return (id) => DialStore3.deleteGradient(props.panelId, id);
       const remove = getBackgroundHost().deleteGradient;
       return remove && (async (id) => {
         await remove(id);
@@ -3333,7 +3373,7 @@ function mountBackgroundControl(host, initial) {
   const onStore = () => {
     if (saved.isStale()) render();
   };
-  let unsubscribe = DialStore2.subscribe(props.panelId, onStore);
+  let unsubscribe = DialStore3.subscribe(props.panelId, onStore);
   const unsubscribeHost = subscribeBackgroundHost(() => render());
   const mediaPane = element5("div", "dialkit-background-pane dialkit-background-media");
   const fileInput = element5("input", "dialkit-background-file");
@@ -3782,7 +3822,7 @@ function mountBackgroundControl(host, initial) {
     update(next) {
       if (next.panelId !== props.panelId) {
         unsubscribe();
-        unsubscribe = DialStore2.subscribe(next.panelId, onStore);
+        unsubscribe = DialStore3.subscribe(next.panelId, onStore);
       }
       props = next;
       const incoming = normalizeBackgroundValue(next.value);

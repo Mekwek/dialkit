@@ -3,6 +3,7 @@ import { useRef, useState, useCallback, useEffect } from 'react';
 import { motion, useMotionValue, useTransform, animate } from 'motion/react';
 import { DialStore, type ShortcutConfig } from '../store/DialStore';
 import { decimalsForStep, isWordUnit, roundValue, snapToDecile, formatSliderShortcut } from '../shortcut-utils';
+import { createSliderStart } from '../slider-start';
 import { useHints } from '../hooks/useHints';
 
 interface SliderProps {
@@ -16,6 +17,8 @@ interface SliderProps {
   shortcut?: ShortcutConfig;
   shortcutActive?: boolean;
   hint?: string;
+  /** What a double click puts back. Without it, or when it gives nothing, the value the slider started on. */
+  resetTo?: () => number | undefined;
 }
 
 const CLICK_THRESHOLD = 3;
@@ -27,7 +30,7 @@ const SNAP_SPRING = { type: 'spring', stiffness: 300, damping: 25, mass: 0.8 } a
 export function Slider({
   label,
   value,
-  onChange,
+  onChange: sendChange,
   min = 0,
   max = 1,
   step = 0.01,
@@ -35,12 +38,19 @@ export function Slider({
   shortcut,
   shortcutActive,
   hint,
+  resetTo,
 }: SliderProps) {
   // While a panel rebuilds, its controls and values can disagree for one
   // render: a slider with no value shows its minimum instead of throwing on
   // value.toFixed below.
   if (typeof value !== 'number' || !Number.isFinite(value)) value = min;
   useHints(!!hint);
+  const [start] = useState(() => createSliderStart(value));
+  start.show(value);
+  const onChange = useCallback((next: number) => {
+    start.edit(next);
+    sendChange(next);
+  }, [start, sendChange]);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -262,6 +272,17 @@ export function Slider({
     ]
   );
 
+  const handleDoubleClick = () => {
+    if (showInput) return;
+    const next = Math.max(min, Math.min(max, resetTo?.() ?? start.value()));
+    animRef.current?.stop();
+    animRef.current = animate(fillPercent, percentFromValue(next), {
+      ...SNAP_SPRING,
+      onComplete: () => { animRef.current = null; },
+    });
+    onChange(next);
+  };
+
   const handlePointerCancel = () => {
     if (!pointerDownPos.current) return;
     rubberStretchPx.jump(0);
@@ -420,6 +441,7 @@ export function Slider({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
         onLostPointerCapture={handlePointerCancel}
+        onDoubleClick={handleDoubleClick}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
         style={{ width: rubberBandWidth, x: rubberBandX }}
