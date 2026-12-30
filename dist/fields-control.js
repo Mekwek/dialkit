@@ -77,30 +77,47 @@ var EVENTS = ["pointerdown", "mousedown", "click", "dblclick", "keydown", "befor
 var PASSING_KEYS = ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"];
 var SHACKLE = "M5.375 7.625V5.25C5.375 3.65 6.4 2.625 8 2.625S10.625 3.65 10.625 5.25V7.625";
 var BODY = "M6.125 7.625H9.875C12.313 7.625 12.875 8.187 12.875 10.625V10.875C12.875 13.313 12.313 13.875 9.875 13.875H6.125C3.687 13.875 3.125 13.313 3.125 10.875V10.625C3.125 8.187 3.687 7.625 6.125 7.625Z";
+function placeOf(host) {
+  const label = [...host.querySelectorAll(LABELS)].find((node) => node.offsetWidth > 0);
+  if (!label) return void 0;
+  const range = document.createRange();
+  range.selectNodeContents(label);
+  const box = host.getBoundingClientRect();
+  const text = range.getBoundingClientRect();
+  const scale = host.offsetWidth && box.width ? box.width / host.offsetWidth : 1;
+  const end = Math.min(text.right, label.getBoundingClientRect().right);
+  return { left: `${(end - box.left) / scale}px`, top: `${(text.top + text.height / 2 - box.top) / scale}px` };
+}
+function place(lock, at) {
+  if (lock.hidden !== !at) lock.hidden = !at;
+  if (!at) return;
+  if (lock.style.getPropertyValue("--dial-lock-left") !== at.left) lock.style.setProperty("--dial-lock-left", at.left);
+  if (lock.style.getPropertyValue("--dial-lock-top") !== at.top) lock.style.setProperty("--dial-lock-top", at.top);
+}
 function trackLabelEnd(host, lock) {
-  const measure = () => {
-    const label = [...host.querySelectorAll(LABELS)].find((node) => node.offsetWidth > 0);
-    lock.hidden = !label;
-    if (!label) return;
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    const box = host.getBoundingClientRect();
-    const text = range.getBoundingClientRect();
-    const scale = host.offsetWidth && box.width ? box.width / host.offsetWidth : 1;
-    const end = Math.min(text.right, label.getBoundingClientRect().right);
-    lock.style.setProperty("--dial-lock-left", `${(end - box.left) / scale}px`);
-    lock.style.setProperty("--dial-lock-top", `${(text.top + text.height / 2 - box.top) / scale}px`);
-  };
+  const measure = () => place(lock, placeOf(host));
   const observer = new ResizeObserver(measure);
   observer.observe(host);
   host.addEventListener("pointerenter", measure);
   host.addEventListener("focusin", measure);
-  measure();
   return () => {
     observer.disconnect();
     host.removeEventListener("pointerenter", measure);
     host.removeEventListener("focusin", measure);
   };
+}
+var waiting = /* @__PURE__ */ new Map();
+function addForTab(event) {
+  if (event.key !== "Tab") return;
+  const adds = [...waiting].map(([host, add]) => [add, placeOf(host)]);
+  for (const [add, at] of adds) add(at);
+}
+function wait(host, add) {
+  if (waiting.size === 0) document.addEventListener("keydown", addForTab, true);
+  waiting.set(host, add);
+}
+function stopWaiting(host) {
+  if (waiting.delete(host) && waiting.size === 0) document.removeEventListener("keydown", addForTab, true);
 }
 function shakeLock(lock) {
   const svg = lock.querySelector("svg");
@@ -132,8 +149,11 @@ function mountLock(host, initial, content = host) {
   let unblock;
   let button;
   let untrack;
-  function add() {
+  function add(at = placeOf(host)) {
     if (button) return;
+    stopWaiting(host);
+    host.removeEventListener("pointerenter", enter);
+    host.removeEventListener("focusin", enter);
     button = document.createElement("button");
     button.type = "button";
     button.className = "dialkit-lock";
@@ -144,9 +164,13 @@ function mountLock(host, initial, content = host) {
       props.onToggle(!props.locked);
     });
     render();
+    place(button, at);
     host.dataset.lockHost = "";
     host.append(button);
     untrack = trackLabelEnd(host, button);
+  }
+  function enter() {
+    add();
   }
   function render() {
     button?.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
@@ -161,10 +185,15 @@ function mountLock(host, initial, content = host) {
   function shake() {
     if (button) shakeLock(button);
   }
-  host.addEventListener("pointerenter", add);
-  host.addEventListener("focusin", add);
-  if (props.locked || !window.matchMedia("(hover: hover)").matches) add();
-  else render();
+  const inUse = props.locked || host.matches(":hover") || host.contains(document.activeElement);
+  if (inUse || !window.matchMedia("(hover: hover)").matches) {
+    add();
+  } else {
+    render();
+    host.addEventListener("pointerenter", enter);
+    host.addEventListener("focusin", enter);
+    wait(host, add);
+  }
   return {
     shake,
     update(next) {
@@ -173,8 +202,9 @@ function mountLock(host, initial, content = host) {
       render();
     },
     destroy() {
-      host.removeEventListener("pointerenter", add);
-      host.removeEventListener("focusin", add);
+      stopWaiting(host);
+      host.removeEventListener("pointerenter", enter);
+      host.removeEventListener("focusin", enter);
       unblock?.();
       untrack?.();
       button?.remove();

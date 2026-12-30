@@ -3366,7 +3366,7 @@ function listen() {
   let described = null;
   let fading;
   let hosted = null;
-  const observer = new ResizeObserver(() => place2());
+  const observer = new ResizeObserver(() => place3());
   const mutations = new MutationObserver(() => {
     if (shown && shown === hosted?.row) return;
     if (shown?.dataset.hint) show(shown);
@@ -3397,7 +3397,7 @@ function listen() {
     else described.removeAttribute("aria-describedby");
     described = null;
   };
-  const place2 = () => {
+  const place3 = () => {
     if (!shown) return;
     if (!shown.isConnected || !layer2.parentElement) return hide();
     const scale = topLayer ? scaleOf(area ?? shown) : { x: 1, y: 1 };
@@ -3480,7 +3480,7 @@ function listen() {
       }
     }
     tooltip.textContent = text;
-    place2();
+    place3();
     if (!tooltip.hasAttribute("data-open")) {
       tooltip.getBoundingClientRect();
       tooltip.setAttribute("data-open", "");
@@ -3559,12 +3559,12 @@ function listen() {
   window.addEventListener("keydown", handleKeyDown);
   window.addEventListener("keyup", handleKeyUp);
   window.addEventListener("blur", release);
-  window.addEventListener("resize", place2);
+  window.addEventListener("resize", place3);
   document.addEventListener("visibilitychange", handleVisibilityChange);
   document.addEventListener("pointerover", handlePointerOver);
   document.addEventListener("pointerout", handlePointerOut);
   document.addEventListener("focusin", handleFocusIn);
-  document.addEventListener("scroll", place2, { capture: true, passive: true });
+  document.addEventListener("scroll", place3, { capture: true, passive: true });
   if (topLayer) document.addEventListener("toggle", handleToggle, true);
   return () => {
     detachDisplay();
@@ -3574,12 +3574,12 @@ function listen() {
     window.removeEventListener("keydown", handleKeyDown);
     window.removeEventListener("keyup", handleKeyUp);
     window.removeEventListener("blur", release);
-    window.removeEventListener("resize", place2);
+    window.removeEventListener("resize", place3);
     document.removeEventListener("visibilitychange", handleVisibilityChange);
     document.removeEventListener("pointerover", handlePointerOver);
     document.removeEventListener("pointerout", handlePointerOut);
     document.removeEventListener("focusin", handleFocusIn);
-    document.removeEventListener("scroll", place2, { capture: true });
+    document.removeEventListener("scroll", place3, { capture: true });
     document.removeEventListener("toggle", handleToggle, true);
     observer.disconnect();
     mutations.disconnect();
@@ -3699,7 +3699,7 @@ function segmentedControl(className, label, options, pick, buttonClassName = "")
     if (style.boxSizing === "border-box") return inner;
     return inner + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
   };
-  const place2 = (slide) => {
+  const place3 = (slide) => {
     const index = buttons.findIndex((button3) => button3.dataset.active === "true");
     if (!buttons[index]?.offsetWidth) return;
     const row = getComputedStyle(root);
@@ -3714,7 +3714,7 @@ function segmentedControl(className, label, options, pick, buttonClassName = "")
       pill.style.transition = "";
     }
   };
-  const observer = new ResizeObserver(() => place2(false));
+  const observer = new ResizeObserver(() => place3(false));
   buttons.forEach((button3) => observer.observe(button3));
   let current2;
   return {
@@ -3729,7 +3729,7 @@ function segmentedControl(className, label, options, pick, buttonClassName = "")
       });
       if (value !== current2) {
         current2 = value;
-        place2(true);
+        place3(true);
       }
     },
     disconnect: () => observer.disconnect()
@@ -5803,19 +5803,19 @@ function mountGradientGizmo(target, initial, callbacks) {
     const rect = root.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   };
-  const showTip = (text, x, y, place2) => {
+  const showTip = (text, x, y, place3) => {
     tip.textContent = text;
     tip.hidden = false;
-    tip.dataset.place = place2;
+    tip.dataset.place = place3;
     tip.style.transform = `translate(${x}px, ${y}px)`;
   };
   const hideTip = () => {
     tip.hidden = true;
   };
-  const percentTipAt = (text, place2) => {
-    showTip(text, place2.x, place2.y, "center");
-    const reach = TIP_EDGE + tip.offsetWidth / 2 * Math.abs(place2.ox) + tip.offsetHeight / 2 * Math.abs(place2.oy);
-    tip.style.transform = `translate(${place2.x + place2.ox * reach}px, ${place2.y + place2.oy * reach}px)`;
+  const percentTipAt = (text, place3) => {
+    showTip(text, place3.x, place3.y, "center");
+    const reach = TIP_EDGE + tip.offsetWidth / 2 * Math.abs(place3.ox) + tip.offsetHeight / 2 * Math.abs(place3.oy);
+    tip.style.transform = `translate(${place3.x + place3.ox * reach}px, ${place3.y + place3.oy * reach}px)`;
   };
   const zone = (role, p) => {
     const point = gizmoPoints(props.gradient.handles, box)[role];
@@ -5989,12 +5989,12 @@ function mountGradientGizmo(target, initial, callbacks) {
       return;
     }
     band.style.cursor = "";
-    const place2 = stopPlacement(shape, h, at, box);
+    const place3 = stopPlacement(shape, h, at, box);
     ghost.hidden = false;
     root.dataset.ghost = "true";
     ghost.style.setProperty("--dial-color", gradientColorAt(stops, at));
-    placeSwatch(ghost, place2);
-    percentTipAt(formatGizmoPercent(at), place2);
+    placeSwatch(ghost, place3);
+    percentTipAt(formatGizmoPercent(at), place3);
   });
   band.addEventListener("pointerleave", () => {
     if (!press) {
@@ -6039,10 +6039,10 @@ function mountGradientGizmo(target, initial, callbacks) {
       if (!destroyed && props.themeSource) writeTokens(props.themeSource);
     });
   }
-  function placeSwatch(el, place2) {
-    const x = place2.x + place2.ox * SWATCH_OFFSET;
-    const y = place2.y + place2.oy * SWATCH_OFFSET;
-    el.style.transform = `translate(${x}px, ${y}px) rotate(${place2.rotation}rad)`;
+  function placeSwatch(el, place3) {
+    const x = place3.x + place3.ox * SWATCH_OFFSET;
+    const y = place3.y + place3.oy * SWATCH_OFFSET;
+    el.style.transform = `translate(${x}px, ${y}px) rotate(${place3.rotation}rad)`;
   }
   const fit = () => {
     if (destroyed) return;
@@ -8365,30 +8365,47 @@ var EVENTS = ["pointerdown", "mousedown", "click", "dblclick", "keydown", "befor
 var PASSING_KEYS = ["Tab", "Escape", "Shift", "Control", "Alt", "Meta"];
 var SHACKLE = "M5.375 7.625V5.25C5.375 3.65 6.4 2.625 8 2.625S10.625 3.65 10.625 5.25V7.625";
 var BODY = "M6.125 7.625H9.875C12.313 7.625 12.875 8.187 12.875 10.625V10.875C12.875 13.313 12.313 13.875 9.875 13.875H6.125C3.687 13.875 3.125 13.313 3.125 10.875V10.625C3.125 8.187 3.687 7.625 6.125 7.625Z";
+function placeOf(host) {
+  const label = [...host.querySelectorAll(LABELS)].find((node) => node.offsetWidth > 0);
+  if (!label) return void 0;
+  const range = document.createRange();
+  range.selectNodeContents(label);
+  const box = host.getBoundingClientRect();
+  const text = range.getBoundingClientRect();
+  const scale = host.offsetWidth && box.width ? box.width / host.offsetWidth : 1;
+  const end = Math.min(text.right, label.getBoundingClientRect().right);
+  return { left: `${(end - box.left) / scale}px`, top: `${(text.top + text.height / 2 - box.top) / scale}px` };
+}
+function place(lock, at) {
+  if (lock.hidden !== !at) lock.hidden = !at;
+  if (!at) return;
+  if (lock.style.getPropertyValue("--dial-lock-left") !== at.left) lock.style.setProperty("--dial-lock-left", at.left);
+  if (lock.style.getPropertyValue("--dial-lock-top") !== at.top) lock.style.setProperty("--dial-lock-top", at.top);
+}
 function trackLabelEnd(host, lock) {
-  const measure = () => {
-    const label = [...host.querySelectorAll(LABELS)].find((node) => node.offsetWidth > 0);
-    lock.hidden = !label;
-    if (!label) return;
-    const range = document.createRange();
-    range.selectNodeContents(label);
-    const box = host.getBoundingClientRect();
-    const text = range.getBoundingClientRect();
-    const scale = host.offsetWidth && box.width ? box.width / host.offsetWidth : 1;
-    const end = Math.min(text.right, label.getBoundingClientRect().right);
-    lock.style.setProperty("--dial-lock-left", `${(end - box.left) / scale}px`);
-    lock.style.setProperty("--dial-lock-top", `${(text.top + text.height / 2 - box.top) / scale}px`);
-  };
+  const measure = () => place(lock, placeOf(host));
   const observer = new ResizeObserver(measure);
   observer.observe(host);
   host.addEventListener("pointerenter", measure);
   host.addEventListener("focusin", measure);
-  measure();
   return () => {
     observer.disconnect();
     host.removeEventListener("pointerenter", measure);
     host.removeEventListener("focusin", measure);
   };
+}
+var waiting = /* @__PURE__ */ new Map();
+function addForTab(event) {
+  if (event.key !== "Tab") return;
+  const adds = [...waiting].map(([host, add]) => [add, placeOf(host)]);
+  for (const [add, at] of adds) add(at);
+}
+function wait(host, add) {
+  if (waiting.size === 0) document.addEventListener("keydown", addForTab, true);
+  waiting.set(host, add);
+}
+function stopWaiting(host) {
+  if (waiting.delete(host) && waiting.size === 0) document.removeEventListener("keydown", addForTab, true);
 }
 function shakeLock(lock) {
   const svg2 = lock.querySelector("svg");
@@ -8420,8 +8437,11 @@ function mountLock(host, initial, content = host) {
   let unblock;
   let button3;
   let untrack;
-  function add() {
+  function add(at = placeOf(host)) {
     if (button3) return;
+    stopWaiting(host);
+    host.removeEventListener("pointerenter", enter);
+    host.removeEventListener("focusin", enter);
     button3 = document.createElement("button");
     button3.type = "button";
     button3.className = "dialkit-lock";
@@ -8432,9 +8452,13 @@ function mountLock(host, initial, content = host) {
       props.onToggle(!props.locked);
     });
     render();
+    place(button3, at);
     host.dataset.lockHost = "";
     host.append(button3);
     untrack = trackLabelEnd(host, button3);
+  }
+  function enter() {
+    add();
   }
   function render() {
     button3?.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
@@ -8449,10 +8473,15 @@ function mountLock(host, initial, content = host) {
   function shake() {
     if (button3) shakeLock(button3);
   }
-  host.addEventListener("pointerenter", add);
-  host.addEventListener("focusin", add);
-  if (props.locked || !window.matchMedia("(hover: hover)").matches) add();
-  else render();
+  const inUse = props.locked || host.matches(":hover") || host.contains(document.activeElement);
+  if (inUse || !window.matchMedia("(hover: hover)").matches) {
+    add();
+  } else {
+    render();
+    host.addEventListener("pointerenter", enter);
+    host.addEventListener("focusin", enter);
+    wait(host, add);
+  }
   return {
     shake,
     update(next) {
@@ -8461,8 +8490,9 @@ function mountLock(host, initial, content = host) {
       render();
     },
     destroy() {
-      host.removeEventListener("pointerenter", add);
-      host.removeEventListener("focusin", add);
+      stopWaiting(host);
+      host.removeEventListener("pointerenter", enter);
+      host.removeEventListener("focusin", enter);
       unblock?.();
       untrack?.();
       button3?.remove();
@@ -9006,7 +9036,7 @@ function subscribeActivePictureFamily(listener) {
 // src/picture-list-control.ts
 var instances = 0;
 var chevronAngle = (open) => open ? 180 : 0;
-function place(parent, node, previous) {
+function place2(parent, node, previous) {
   const next = previous ? previous.nextElementSibling : parent.firstElementChild;
   if (next === node) return;
   if (previous) previous.after(node);
@@ -9133,7 +9163,7 @@ function mountPictureListControl(host, initial) {
         newTiles = true;
       }
       paintTile(tile, item);
-      place(entry.grid, tile.root, previousTile);
+      place2(entry.grid, tile.root, previousTile);
       previousTile = tile.root;
     }
     if (newTiles) queueAttach();
@@ -9204,7 +9234,7 @@ function mountPictureListControl(host, initial) {
       setFlag(entry.root, "data-open", isOpen);
       setFlag(entry.row, "data-active", getActivePictureFamily() === family.id);
       setHint(entry.row, family.hint);
-      place(root, entry.root, previous);
+      place2(root, entry.root, previous);
       previous = entry.root;
       if (isOpen || entry.tiles.size > 0) renderBody(entry, family);
       if (entry.shown !== isOpen) {
