@@ -52,6 +52,7 @@ export function mountFolder(host: HTMLElement, initial: FolderProps) {
       props.onReset?.();
     });
     header.append(reset);
+    header.dataset.reset = '';
   }
   const renderReset = () => {
     reset?.setAttribute('aria-label', `Reset ${props.title}`);
@@ -59,8 +60,10 @@ export function mountFolder(host: HTMLElement, initial: FolderProps) {
     reset?.setAttribute('data-changed', String(!!props.changed));
   };
   const actions = element('div', 'dialkit-folder-actions');
-  if (props.actions && !props.isRoot)
+  if (props.actions && !props.isRoot) {
     header.append(actions);
+    header.dataset.actions = '';
+  }
   if (props.isSection) {
     const toolbarClip = element('div', 'dialkit-panel-section-toolbar-clip');
     toolbarClip.append(toolbar);

@@ -6591,6 +6591,7 @@ function mountFolder(host, initial) {
       props.onReset?.();
     });
     header.append(reset);
+    header.dataset.reset = "";
   }
   const renderReset = () => {
     reset?.setAttribute("aria-label", `Reset ${props.title}`);
@@ -6598,8 +6599,10 @@ function mountFolder(host, initial) {
     reset?.setAttribute("data-changed", String(!!props.changed));
   };
   const actions = element6("div", "dialkit-folder-actions");
-  if (props.actions && !props.isRoot)
+  if (props.actions && !props.isRoot) {
     header.append(actions);
+    header.dataset.actions = "";
+  }
   if (props.isSection) {
     const toolbarClip = element6("div", "dialkit-panel-section-toolbar-clip");
     toolbarClip.append(toolbar);
@@ -8415,38 +8418,55 @@ function blockLocked(content, onTry) {
 function mountLock(host, initial, content = host) {
   let props = initial;
   let unblock;
-  const button3 = document.createElement("button");
-  button3.type = "button";
-  button3.className = "dialkit-lock";
-  button3.dataset.hint = HINTS.lock;
-  button3.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
-  button3.addEventListener("click", (event) => {
-    event.stopPropagation();
-    props.onToggle(!props.locked);
-  });
-  host.append(button3);
-  const untrack = trackLabelEnd(host, button3);
+  let button3;
+  let untrack;
+  function add() {
+    if (button3) return;
+    button3 = document.createElement("button");
+    button3.type = "button";
+    button3.className = "dialkit-lock";
+    button3.dataset.hint = HINTS.lock;
+    button3.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+    button3.addEventListener("click", (event) => {
+      event.stopPropagation();
+      props.onToggle(!props.locked);
+    });
+    render();
+    host.dataset.lockHost = "";
+    host.append(button3);
+    untrack = trackLabelEnd(host, button3);
+  }
   function render() {
-    button3.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
-    button3.setAttribute("aria-pressed", String(props.locked));
+    button3?.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
+    button3?.setAttribute("aria-pressed", String(props.locked));
     if (props.locked && content) {
-      unblock ?? (unblock = blockLocked(content, () => shakeLock(button3)));
+      unblock ?? (unblock = blockLocked(content, shake));
     } else {
       unblock?.();
       unblock = void 0;
     }
   }
-  render();
+  function shake() {
+    if (button3) shakeLock(button3);
+  }
+  host.addEventListener("pointerenter", add);
+  host.addEventListener("focusin", add);
+  if (props.locked || !window.matchMedia("(hover: hover)").matches) add();
+  else render();
   return {
-    button: button3,
+    shake,
     update(next) {
       props = next;
+      if (props.locked) add();
       render();
     },
     destroy() {
+      host.removeEventListener("pointerenter", add);
+      host.removeEventListener("focusin", add);
       unblock?.();
-      untrack();
-      button3.remove();
+      untrack?.();
+      button3?.remove();
+      delete host.dataset.lockHost;
     }
   };
 }
@@ -8774,7 +8794,7 @@ function mountFields(host, initial, captioned = true) {
     shake(paths) {
       axes().forEach(({ path }, index) => {
         const own = fields[index].lock;
-        if (own && paths.includes(path)) shakeLock(own.button);
+        if (own && paths.includes(path)) own.shake();
       });
     },
     update(next) {
@@ -10769,6 +10789,12 @@ function mergeControls(rendered, controls) {
   }
   return rows2;
 }
+var OWN_FOLDER = ["spring", "transition", "background"];
+function heldBy(control) {
+  if (OWN_FOLDER.includes(control.type)) return "folder";
+  if (control.type !== "folder") return void 0;
+  return control.fields ? "fields" : "folder";
+}
 
 // src/vanilla/ControlRenderer.ts
 var rowSignature = (control) => JSON.stringify({ ...control, children: void 0 });
@@ -10890,6 +10916,8 @@ function mountControlRenderer(host, initial) {
   }
   function createRow(control, topLevel) {
     const wrapper = element6("div", "dialkit-control-wrapper");
+    const held = heldBy(control);
+    if (held) wrapper.dataset.holds = held;
     const row = { control, wrapper, entries: [], rows: [], leaving: false, gone: false };
     row.body = mountControl(control, wrapper, row.entries, topLevel);
     if (row.body)

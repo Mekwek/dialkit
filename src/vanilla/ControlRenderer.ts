@@ -18,7 +18,7 @@ import { mountSpringControl, mountTransitionControl, type TransitionControlProps
 import { subscribeShortcut, type ActiveShortcut } from './shortcuts';
 import { element, type Mounted } from './dom';
 import { animateSpring } from '../animation';
-import { mergeControls } from '../control-presence';
+import { heldBy, mergeControls } from '../control-presence';
 export interface ControlRendererProps {
   panelId: string;
   controls: ControlMeta[];
@@ -169,6 +169,8 @@ export function mountControlRenderer(host: HTMLElement, initial: ControlRenderer
   // The wrapper starts detached; syncRows places it.
   function createRow(control: ControlMeta, topLevel: boolean): Row {
     const wrapper = element('div', 'dialkit-control-wrapper');
+    const held = heldBy(control);
+    if (held) wrapper.dataset.holds = held;
     const row: Row = { control, wrapper, entries: [], rows: [], leaving: false, gone: false };
     row.body = mountControl(control, wrapper, row.entries, topLevel);
     if (row.body)

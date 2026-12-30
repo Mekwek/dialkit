@@ -30,7 +30,7 @@ import { TextControl } from './TextControl';
 import { Toggle } from './Toggle';
 import { TransitionControl, type TransitionDurationControl } from './TransitionControl';
 import type { AnimationHandle } from '../primitives';
-import { mergeControls } from '../../control-presence';
+import { heldBy, mergeControls } from '../../control-presence';
 
 interface ControlRendererProps {
   panelId: string;
@@ -93,6 +93,7 @@ function AnimatedControls(props: { controls: ControlMeta[]; children: (control: 
               slide(true);
             }}
             class="dialkit-control-wrapper"
+            data-holds={heldBy(control())}
           >
             {content}
           </div>

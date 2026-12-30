@@ -5742,13 +5742,15 @@ function Folder(props) {
       }
     }), null);
     _$effect2((_p$) => {
-      var _v$4 = `dialkit-folder${props.toolbar ? " dialkit-folder-section" : ""}`, _v$5 = String(isOpen()), _v$6 = props.hint, _v$7 = props.meta ? `${props.title}, ${props.meta}` : props.title, _v$8 = isOpen(), _v$9 = `rotate(${props.open ?? props.defaultOpen ?? true ? 180 : 0}deg)`;
+      var _v$4 = `dialkit-folder${props.toolbar ? " dialkit-folder-section" : ""}`, _v$5 = String(isOpen()), _v$6 = props.onReset ? "" : void 0, _v$7 = !props.isRoot && props.actions ? "" : void 0, _v$8 = props.hint, _v$9 = props.meta ? `${props.title}, ${props.meta}` : props.title, _v$0 = isOpen(), _v$1 = `rotate(${props.open ?? props.defaultOpen ?? true ? 180 : 0}deg)`;
       _v$4 !== _p$.e && _$className(_el$, _p$.e = _v$4);
       _v$5 !== _p$.t && _$setAttribute2(_el$, "data-open", _p$.t = _v$5);
-      _v$6 !== _p$.a && _$setAttribute2(_el$3, "data-hint", _p$.a = _v$6);
-      _v$7 !== _p$.o && _$setAttribute2(_el$3, "aria-label", _p$.o = _v$7);
-      _v$8 !== _p$.i && _$setAttribute2(_el$3, "aria-expanded", _p$.i = _v$8);
-      _v$9 !== _p$.n && _$setStyleProperty(_el$7, "transform", _p$.n = _v$9);
+      _v$6 !== _p$.a && _$setAttribute2(_el$2, "data-reset", _p$.a = _v$6);
+      _v$7 !== _p$.o && _$setAttribute2(_el$2, "data-actions", _p$.o = _v$7);
+      _v$8 !== _p$.i && _$setAttribute2(_el$3, "data-hint", _p$.i = _v$8);
+      _v$9 !== _p$.n && _$setAttribute2(_el$3, "aria-label", _p$.n = _v$9);
+      _v$0 !== _p$.s && _$setAttribute2(_el$3, "aria-expanded", _p$.s = _v$0);
+      _v$1 !== _p$.h && _$setStyleProperty(_el$7, "transform", _p$.h = _v$1);
       return _p$;
     }, {
       e: void 0,
@@ -5756,7 +5758,9 @@ function Folder(props) {
       a: void 0,
       o: void 0,
       i: void 0,
-      n: void 0
+      n: void 0,
+      s: void 0,
+      h: void 0
     });
     return _el$;
   })();
@@ -5766,10 +5770,10 @@ _$delegateEvents2(["click", "keydown"]);
 // src/solid/components/ControlRenderer.tsx
 import { template as _$template19 } from "solid-js/web";
 import { delegateEvents as _$delegateEvents7 } from "solid-js/web";
-import { setAttribute as _$setAttribute10 } from "solid-js/web";
-import { effect as _$effect10 } from "solid-js/web";
 import { mergeProps as _$mergeProps } from "solid-js/web";
 import { memo as _$memo8 } from "solid-js/web";
+import { setAttribute as _$setAttribute10 } from "solid-js/web";
+import { effect as _$effect10 } from "solid-js/web";
 import { insert as _$insert10 } from "solid-js/web";
 import { use as _$use16 } from "solid-js/web";
 import { createComponent as _$createComponent10 } from "solid-js/web";
@@ -8061,38 +8065,55 @@ function blockLocked(content, onTry) {
 function mountLock(host, initial, content = host) {
   let props = initial;
   let unblock;
-  const button2 = document.createElement("button");
-  button2.type = "button";
-  button2.className = "dialkit-lock";
-  button2.dataset.hint = HINTS.lock;
-  button2.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
-  button2.addEventListener("click", (event) => {
-    event.stopPropagation();
-    props.onToggle(!props.locked);
-  });
-  host.append(button2);
-  const untrack4 = trackLabelEnd(host, button2);
+  let button2;
+  let untrack4;
+  function add() {
+    if (button2) return;
+    button2 = document.createElement("button");
+    button2.type = "button";
+    button2.className = "dialkit-lock";
+    button2.dataset.hint = HINTS.lock;
+    button2.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+    button2.addEventListener("click", (event) => {
+      event.stopPropagation();
+      props.onToggle(!props.locked);
+    });
+    render();
+    host.dataset.lockHost = "";
+    host.append(button2);
+    untrack4 = trackLabelEnd(host, button2);
+  }
   function render() {
-    button2.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
-    button2.setAttribute("aria-pressed", String(props.locked));
+    button2?.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
+    button2?.setAttribute("aria-pressed", String(props.locked));
     if (props.locked && content) {
-      unblock ?? (unblock = blockLocked(content, () => shakeLock(button2)));
+      unblock ?? (unblock = blockLocked(content, shake));
     } else {
       unblock?.();
       unblock = void 0;
     }
   }
-  render();
+  function shake() {
+    if (button2) shakeLock(button2);
+  }
+  host.addEventListener("pointerenter", add);
+  host.addEventListener("focusin", add);
+  if (props.locked || !window.matchMedia("(hover: hover)").matches) add();
+  else render();
   return {
-    button: button2,
+    shake,
     update(next) {
       props = next;
+      if (props.locked) add();
       render();
     },
     destroy() {
+      host.removeEventListener("pointerenter", add);
+      host.removeEventListener("focusin", add);
       unblock?.();
-      untrack4();
-      button2.remove();
+      untrack4?.();
+      button2?.remove();
+      delete host.dataset.lockHost;
     }
   };
 }
@@ -8420,7 +8441,7 @@ function mountFields(host, initial, captioned = true) {
     shake(paths) {
       axes().forEach(({ path }, index) => {
         const own = fields[index].lock;
-        if (own && paths.includes(path)) shakeLock(own.button);
+        if (own && paths.includes(path)) own.shake();
       });
     },
     update(next) {
@@ -13146,6 +13167,12 @@ function mergeControls(rendered, controls) {
   }
   return rows2;
 }
+var OWN_FOLDER = ["spring", "transition", "background"];
+function heldBy(control) {
+  if (OWN_FOLDER.includes(control.type)) return "folder";
+  if (control.type !== "folder") return void 0;
+  return control.fields ? "fields" : "folder";
+}
 
 // src/solid/components/ControlRenderer.tsx
 var _tmpl$36 = /* @__PURE__ */ _$template19(`<div class=dialkit-control-wrapper>`);
@@ -13215,6 +13242,7 @@ function AnimatedControls(props) {
           slide(true);
         }, _el$);
         _$insert10(_el$, content);
+        _$effect10(() => _$setAttribute10(_el$, "data-holds", heldBy(control())));
         return _el$;
       })();
     }

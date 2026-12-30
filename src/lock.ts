@@ -41,7 +41,7 @@ function trackLabelEnd(host: HTMLElement, lock: HTMLElement): () => void {
   };
 }
 
-export function shakeLock(lock: HTMLElement): void {
+function shakeLock(lock: HTMLElement): void {
   const svg = lock.querySelector('svg');
   if (typeof svg?.animate !== 'function') return;
   svg.getAnimations().forEach((animation) => animation.cancel());
@@ -86,40 +86,62 @@ export interface LockProps {
 export function mountLock(host: HTMLElement, initial: LockProps, content: HTMLElement | null = host) {
   let props = initial;
   let unblock: (() => void) | undefined;
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'dialkit-lock';
-  button.dataset.hint = HINTS.lock;
-  button.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
-  button.addEventListener('click', (event) => {
-    event.stopPropagation();
-    props.onToggle(!props.locked);
-  });
-  host.append(button);
-  const untrack = trackLabelEnd(host, button);
+  let button: HTMLButtonElement | undefined;
+  let untrack: (() => void) | undefined;
+
+  function add() {
+    if (button) return;
+    button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'dialkit-lock';
+    button.dataset.hint = HINTS.lock;
+    button.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+    button.addEventListener('click', (event) => {
+      event.stopPropagation();
+      props.onToggle(!props.locked);
+    });
+    // Its state comes first: the fade starts from the first style it gets.
+    render();
+    host.dataset.lockHost = '';
+    host.append(button);
+    untrack = trackLabelEnd(host, button);
+  }
 
   function render() {
-    button.setAttribute('aria-label', `${props.locked ? 'Unlock' : 'Lock'} ${props.label}`);
-    button.setAttribute('aria-pressed', String(props.locked));
+    button?.setAttribute('aria-label', `${props.locked ? 'Unlock' : 'Lock'} ${props.label}`);
+    button?.setAttribute('aria-pressed', String(props.locked));
     if (props.locked && content) {
-      unblock ??= blockLocked(content, () => shakeLock(button));
+      unblock ??= blockLocked(content, shake);
     } else {
       unblock?.();
       unblock = undefined;
     }
   }
 
-  render();
+  function shake() {
+    if (button) shakeLock(button);
+  }
+
+  // An open lock shows only while the pointer or the focus is in the host.
+  // Each lock measures its label, so a panel that opens adds none of them.
+  host.addEventListener('pointerenter', add);
+  host.addEventListener('focusin', add);
+  if (props.locked || !window.matchMedia('(hover: hover)').matches) add();
+  else render();
   return {
-    button,
+    shake,
     update(next: LockProps) {
       props = next;
+      if (props.locked) add();
       render();
     },
     destroy() {
+      host.removeEventListener('pointerenter', add);
+      host.removeEventListener('focusin', add);
       unblock?.();
-      untrack();
-      button.remove();
+      untrack?.();
+      button?.remove();
+      delete host.dataset.lockHost;
     },
   };
 }

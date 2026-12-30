@@ -2,7 +2,7 @@ import { sliderKeyValue } from './control-keyboard';
 import { ICON_LINK, ICON_RESET } from './icons';
 import { decimalsForStep, roundValue } from './numeric';
 import { setHint } from './hints';
-import { mountLock, shakeLock } from './lock';
+import { mountLock } from './lock';
 import type { ControlMeta, DialValue } from './store/DialStore';
 
 export type FieldsProps = {
@@ -431,7 +431,7 @@ export function mountFields(host: HTMLElement, initial: FieldsProps, captioned =
     shake(paths: readonly string[]) {
       axes().forEach(({ path }, index) => {
         const own = fields[index].lock;
-        if (own && paths.includes(path)) shakeLock(own.button);
+        if (own && paths.includes(path)) own.shake();
       });
     },
     update(next: FieldsProps) {

@@ -130,38 +130,55 @@ function blockLocked(content, onTry) {
 function mountLock(host, initial, content = host) {
   let props = initial;
   let unblock;
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "dialkit-lock";
-  button.dataset.hint = HINTS.lock;
-  button.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
-  button.addEventListener("click", (event) => {
-    event.stopPropagation();
-    props.onToggle(!props.locked);
-  });
-  host.append(button);
-  const untrack = trackLabelEnd(host, button);
+  let button;
+  let untrack;
+  function add() {
+    if (button) return;
+    button = document.createElement("button");
+    button.type = "button";
+    button.className = "dialkit-lock";
+    button.dataset.hint = HINTS.lock;
+    button.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      props.onToggle(!props.locked);
+    });
+    render();
+    host.dataset.lockHost = "";
+    host.append(button);
+    untrack = trackLabelEnd(host, button);
+  }
   function render() {
-    button.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
-    button.setAttribute("aria-pressed", String(props.locked));
+    button?.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
+    button?.setAttribute("aria-pressed", String(props.locked));
     if (props.locked && content) {
-      unblock ?? (unblock = blockLocked(content, () => shakeLock(button)));
+      unblock ?? (unblock = blockLocked(content, shake));
     } else {
       unblock?.();
       unblock = void 0;
     }
   }
-  render();
+  function shake() {
+    if (button) shakeLock(button);
+  }
+  host.addEventListener("pointerenter", add);
+  host.addEventListener("focusin", add);
+  if (props.locked || !window.matchMedia("(hover: hover)").matches) add();
+  else render();
   return {
-    button,
+    shake,
     update(next) {
       props = next;
+      if (props.locked) add();
       render();
     },
     destroy() {
+      host.removeEventListener("pointerenter", add);
+      host.removeEventListener("focusin", add);
       unblock?.();
-      untrack();
-      button.remove();
+      untrack?.();
+      button?.remove();
+      delete host.dataset.lockHost;
     }
   };
 }
@@ -489,7 +506,7 @@ function mountFields(host, initial, captioned = true) {
     shake(paths) {
       axes().forEach(({ path }, index) => {
         const own = fields[index].lock;
-        if (own && paths.includes(path)) shakeLock(own.button);
+        if (own && paths.includes(path)) own.shake();
       });
     },
     update(next) {

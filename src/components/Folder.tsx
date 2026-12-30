@@ -52,6 +52,7 @@ export function Folder({ title, children, open, defaultOpen = true, isRoot = fal
   const lockContentRef = useRef<HTMLDivElement>(null);
   const sectionTransition = useRef<ReturnType<typeof createPanelSectionTransition> | null>(null);
   const isSection = !isRoot && !!toolbar;
+  const hasDice = !isRoot && !!onRandomize;
   const [contentHeight, setContentHeight] = useState<number | undefined>(undefined);
   const [windowHeight, setWindowHeight] = useState(typeof window !== 'undefined' ? window.innerHeight : 800);
 
@@ -104,8 +105,9 @@ export function Folder({ title, children, open, defaultOpen = true, isRoot = fal
       ref={isRoot ? contentRef : isSection ? sectionRef : undefined}
       className={`dialkit-folder ${isRoot ? 'dialkit-folder-root' : toolbar ? 'dialkit-folder-section' : ''}`}
       data-open={String(isOpen)}
+      data-dice={hasDice ? '' : undefined}
     >
-      <div ref={lockHeaderRef} className={`dialkit-folder-header ${isRoot ? 'dialkit-panel-header' : ''}`} onClick={handleToggle}>
+      <div ref={lockHeaderRef} className={`dialkit-folder-header ${isRoot ? 'dialkit-panel-header' : ''}`} data-reset={!isRoot && onReset ? '' : undefined} data-dice={hasDice ? '' : undefined} data-actions={!isRoot && actions ? '' : undefined} onClick={handleToggle}>
         <div ref={headerRef} className="dialkit-folder-header-top" data-hint={headerHint} role={inline && isRoot ? undefined : "button"} tabIndex={inline && isRoot ? undefined : 0} aria-label={!isRoot && meta ? `${title}, ${meta}` : title} aria-expanded={isOpen} onKeyDown={(e) => activateOnKey(e, handleToggle)}>
           {isRoot ? (
             isOpen && (
@@ -174,7 +176,7 @@ export function Folder({ title, children, open, defaultOpen = true, isRoot = fal
             </svg>
           </button>
         )}
-        {!isRoot && onRandomize && <DiceButton title={title} onRandomize={onRandomize} />}
+        {hasDice && <DiceButton title={title} onRandomize={onRandomize} />}
         {!isRoot && lock && <LockButton key={String(isOpen)} target={lock} host={lockHeaderRef} content={lockContentRef} />}
         {actions && !isRoot && (
           <div className="dialkit-folder-actions">{actions}</div>

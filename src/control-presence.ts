@@ -17,3 +17,16 @@ export function mergeControls(rendered: ControlMeta[], controls: ControlMeta[]):
   }
   return rows;
 }
+
+const OWN_FOLDER = ['spring', 'transition', 'background'];
+
+/**
+ * What a control's wrapper holds, for its `data-holds`: a folder, or fields
+ * under their own caption. The stylesheet reads it to end a run of rows and
+ * to share the space between two folders.
+ */
+export function heldBy(control: ControlMeta): 'folder' | 'fields' | undefined {
+  if (OWN_FOLDER.includes(control.type)) return 'folder';
+  if (control.type !== 'folder') return undefined;
+  return control.fields ? 'fields' : 'folder';
+}

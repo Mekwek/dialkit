@@ -449,19 +449,19 @@
 /* A folder's reset button (`_reset` folders, springs, transitions) sits
    beside the chevron, outside the header's toggle. The header becomes a
    grid, and its toggle spans every column. */
-.dialkit-folder-header:has(> .dialkit-folder-reset) {
+.dialkit-folder-header[data-reset] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-reset) > .dialkit-folder-header-top {
+.dialkit-folder-header[data-reset] > .dialkit-folder-header-top {
   grid-area: 1 / 1 / 2 / -1;
   display: grid;
   grid-template-columns: subgrid;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-reset) > .dialkit-folder-header-top > .dialkit-folder-icon {
+.dialkit-folder-header[data-reset] > .dialkit-folder-header-top > .dialkit-folder-icon {
   grid-column: 3;
   justify-self: end;
 }
@@ -511,27 +511,27 @@
 /* The dice shows beside the chevron while the pointer or the focus is in its
    folder. The reset button has that place while the dice is hidden, and stands
    before the dice while it shows. */
-.dialkit-folder-header:has(> .dialkit-folder-dice) {
+.dialkit-folder-header[data-dice] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(4, auto);
   align-items: center;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-header-top {
+.dialkit-folder-header[data-dice] > .dialkit-folder-header-top {
   grid-area: 1 / 1 / 2 / -1;
   display: grid;
   grid-template-columns: subgrid;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-reset {
+.dialkit-folder-header[data-dice] > .dialkit-folder-reset {
   grid-area: 1 / 3;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-actions {
+.dialkit-folder-header[data-dice] > .dialkit-folder-actions {
   grid-area: 1 / 4;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-header-top > .dialkit-folder-icon {
+.dialkit-folder-header[data-dice] > .dialkit-folder-header-top > .dialkit-folder-icon {
   grid-column: 5;
   justify-self: end;
 }
@@ -557,15 +557,16 @@
 }
 
 /* The reset button takes the place at once, so the dice does not fade under it. */
-.dialkit-folder-header:has(> .dialkit-folder-reset[data-changed="true"]) > .dialkit-folder-dice {
+.dialkit-folder-header > .dialkit-folder-reset[data-changed="true"] + .dialkit-folder-dice {
   transition-duration: 0.15s, 0.15s, 0s;
 }
 
-.dialkit-folder:is(:hover, :has(:focus-visible)) > .dialkit-folder-header:has(> .dialkit-folder-dice) > .dialkit-folder-reset {
+/* `:focus-within` comes first: without the focus inside, the browser does not look for `:has()`. */
+.dialkit-folder[data-dice]:is(:hover, :focus-within:has(:focus-visible)) > .dialkit-folder-header > .dialkit-folder-reset {
   grid-column: 2;
 }
 
-.dialkit-folder:is(:hover, :has(:focus-visible)) > .dialkit-folder-header > .dialkit-folder-dice {
+.dialkit-folder[data-dice]:is(:hover, :focus-within:has(:focus-visible)) > .dialkit-folder-header > .dialkit-folder-dice {
   opacity: 1;
   pointer-events: auto;
 }
@@ -629,7 +630,7 @@
   min-width: 0;
 }
 
-.dialkit-folder-header:has(> .dialkit-lock) {
+.dialkit-folder-header[data-lock-host] {
   position: relative;
 }
 
@@ -655,7 +656,7 @@
 }
 
 /* A row of numbers shows its own reset beside the label; the lock follows it. */
-.dialkit-lock-row:has(.dialkit-fields-reset[data-changed]) > .dialkit-lock {
+.dialkit-fields-host[data-lock-host]:has(.dialkit-fields-reset[data-changed]) > .dialkit-lock {
   margin-left: 22px;
 }
 
@@ -700,9 +701,16 @@
 }
 
 @media (hover: hover) {
-  :is(.dialkit-lock-row, .dialkit-folder-header):not(:hover, :has(:focus-visible)) > .dialkit-lock[aria-pressed="false"] {
+  [data-lock-host]:not(:hover, :focus-within:has(:focus-visible)) > .dialkit-lock[aria-pressed="false"] {
     opacity: 0;
     pointer-events: none;
+  }
+
+  /* The lock comes into the page when the pointer enters its row, and fades in then too. */
+  @starting-style {
+    .dialkit-lock[aria-pressed="false"] {
+      opacity: 0;
+    }
   }
 }
 
@@ -727,11 +735,80 @@
   --dial-row-corners: var(--dial-row-top) var(--dial-row-top) var(--dial-row-bottom) var(--dial-row-bottom);
 }
 
-:is(.dialkit-folder-inner, .dialkit-transition-fields, .dialkit-transition-presets, .dialkit-timeline-popover-body, .dialkit-layers-list, .dialkit-pictures) > :is(:first-child, .dialkit-folder + *, .dialkit-fields-host + *, .dialkit-control-wrapper:has(> :is(.dialkit-folder, .dialkit-fields-host)) + *) {
+:is(.dialkit-folder-inner, .dialkit-transition-fields, .dialkit-transition-presets, .dialkit-timeline-popover-body, .dialkit-layers-list, .dialkit-pictures) > :first-child {
   --dial-row-top: var(--dial-radius);
 }
 
-:is(.dialkit-folder-inner, .dialkit-transition-fields, .dialkit-transition-presets, .dialkit-timeline-popover-body, .dialkit-layers-list, .dialkit-pictures) > :is(:nth-last-child(1 of :not(.dialkit-hint-tip, [hidden])), :has(+ :is(.dialkit-folder, .dialkit-fields-host)), :has(+ .dialkit-control-wrapper > :is(.dialkit-folder, .dialkit-fields-host))) {
+:is(.dialkit-folder-inner, .dialkit-transition-fields, .dialkit-transition-presets, .dialkit-timeline-popover-body, .dialkit-layers-list, .dialkit-pictures) > :last-child {
+  --dial-row-bottom: var(--dial-radius);
+}
+
+/* The two rules below name every kind of row, and never use `*`. Without the
+   names, the browser tests `:has(+ ...)` on each element of the page, and a
+   panel that opens restyles the whole page. */
+:is(.dialkit-folder-inner, .dialkit-transition-fields, .dialkit-transition-presets, .dialkit-timeline-popover-body, .dialkit-layers-list, .dialkit-pictures) > :is(.dialkit-folder, .dialkit-fields-host, .dialkit-control-wrapper[data-holds]) + :is(
+  .dialkit-lock-row,
+  .dialkit-control-wrapper,
+  .dialkit-row-group,
+  .dialkit-slider-wrapper,
+  .dialkit-labeled-control,
+  .dialkit-segmented,
+  .dialkit-select-row,
+  .dialkit-select-rows,
+  .dialkit-text-control,
+  .dialkit-button,
+  .dialkit-button-group,
+  .dialkit-easing-host,
+  .dialkit-easing-viz,
+  .dialkit-spring-viz,
+  .dialkit-ease-fields,
+  .dialkit-color-host,
+  .dialkit-image-host,
+  .dialkit-anchor-host,
+  .dialkit-pad-host,
+  .dialkit-trackball-host,
+  .dialkit-background-host,
+  .dialkit-layers-host,
+  .dialkit-pictures-host,
+  .dialkit-pictures-row,
+  .dialkit-layer,
+  .dialkit-versions-host,
+  .dialkit-transition-preset-tabs,
+  .dialkit-transition-preset-list
+) {
+  --dial-row-top: var(--dial-radius);
+}
+
+:is(.dialkit-folder-inner, .dialkit-transition-fields, .dialkit-transition-presets, .dialkit-timeline-popover-body, .dialkit-layers-list, .dialkit-pictures) > :is(
+  .dialkit-lock-row,
+  .dialkit-control-wrapper,
+  .dialkit-row-group,
+  .dialkit-slider-wrapper,
+  .dialkit-labeled-control,
+  .dialkit-segmented,
+  .dialkit-select-row,
+  .dialkit-select-rows,
+  .dialkit-text-control,
+  .dialkit-button,
+  .dialkit-button-group,
+  .dialkit-easing-host,
+  .dialkit-easing-viz,
+  .dialkit-spring-viz,
+  .dialkit-ease-fields,
+  .dialkit-color-host,
+  .dialkit-image-host,
+  .dialkit-anchor-host,
+  .dialkit-pad-host,
+  .dialkit-trackball-host,
+  .dialkit-background-host,
+  .dialkit-layers-host,
+  .dialkit-pictures-host,
+  .dialkit-pictures-row,
+  .dialkit-layer,
+  .dialkit-versions-host,
+  .dialkit-transition-preset-tabs,
+  .dialkit-transition-preset-list
+):is(:nth-last-child(1 of :not(.dialkit-hint-tip, [hidden])), :has(+ :is(.dialkit-folder, .dialkit-fields-host, .dialkit-control-wrapper[data-holds]))) {
   --dial-row-bottom: var(--dial-radius);
 }
 
@@ -790,20 +867,33 @@
   padding-bottom: 0;
 }
 
-.dialkit-folder:not(.dialkit-folder-root):first-child:not(.dialkit-control-wrapper + .dialkit-control-wrapper > *) {
+.dialkit-folder:not(.dialkit-folder-root):first-child {
   margin-top: 0;
 }
 
 /* The hint tip (.dialkit-hint-tip) can follow a panel's last folder or row.
    It draws its own divider, so what comes before it still counts as last. */
-.dialkit-folder:not(.dialkit-folder-root):nth-last-child(1 of :not(.dialkit-hint-tip)):not(.dialkit-control-wrapper > *),
-.dialkit-control-wrapper:nth-last-child(1 of :not(.dialkit-hint-tip)) > .dialkit-folder {
+.dialkit-folder:not(.dialkit-folder-root):nth-last-child(1 of :not(.dialkit-hint-tip)) {
+  margin-bottom: 0;
+}
+
+/* In a wrapper a folder is always the first and the last child: the
+   wrapper's own place counts. */
+.dialkit-control-wrapper + .dialkit-control-wrapper > .dialkit-folder:not(.dialkit-folder-root) {
+  margin-top: var(--dial-folder-space);
+}
+
+.dialkit-control-wrapper > .dialkit-folder:not(.dialkit-folder-root):last-child {
+  margin-bottom: var(--dial-folder-space);
+}
+
+.dialkit-control-wrapper:nth-last-child(1 of :not(.dialkit-hint-tip)) > .dialkit-folder:not(.dialkit-folder-root) {
   margin-bottom: 0;
 }
 
 /* Adjacent folders share one space. */
 .dialkit-folder:not(.dialkit-folder-root) + .dialkit-folder:not(.dialkit-folder-root),
-.dialkit-control-wrapper:has(> .dialkit-folder) + .dialkit-control-wrapper > .dialkit-folder {
+.dialkit-control-wrapper[data-holds="folder"] + .dialkit-control-wrapper > .dialkit-folder:not(.dialkit-folder-root) {
   margin-top: 0;
 }
 
@@ -1622,18 +1712,18 @@
 
 /* A nested folder's actions sit between its title and chevron. The header's
    columns run through the header row, so a long title stops before them. */
-.dialkit-folder-header:has(> .dialkit-folder-actions) {
+.dialkit-folder-header[data-actions] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-actions) > .dialkit-folder-header-top {
+.dialkit-folder-header[data-actions] > .dialkit-folder-header-top {
   display: grid;
   grid-template-columns: subgrid;
   grid-area: 1 / 1 / 2 / -1;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-actions) > .dialkit-folder-header-top > .dialkit-folder-icon {
+.dialkit-folder-header[data-actions] > .dialkit-folder-header-top > .dialkit-folder-icon {
   grid-column: 3;
 }
 
@@ -1646,15 +1736,15 @@
 
 /* With a reset button too, it comes first, so a hidden one leaves no hole
    between the actions and the chevron. */
-.dialkit-folder-header:has(> .dialkit-folder-reset):has(> .dialkit-folder-actions) {
+.dialkit-folder-header[data-reset][data-actions] {
   grid-template-columns: minmax(0, 1fr) auto auto auto;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-reset):has(> .dialkit-folder-actions) > .dialkit-folder-actions {
+.dialkit-folder-header[data-reset][data-actions] > .dialkit-folder-actions {
   grid-area: 1 / 3;
 }
 
-.dialkit-folder-header:has(> .dialkit-folder-reset):has(> .dialkit-folder-actions) > .dialkit-folder-header-top > .dialkit-folder-icon {
+.dialkit-folder-header[data-reset][data-actions] > .dialkit-folder-header-top > .dialkit-folder-icon {
   grid-column: 4;
 }
 

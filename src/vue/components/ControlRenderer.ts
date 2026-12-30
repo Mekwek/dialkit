@@ -12,6 +12,7 @@ import { BackgroundControl } from './BackgroundControl';
 import type { DialPadValue } from '../../dial-pad';
 import type { AnchorValue } from '../../anchor';
 import { pictureAction, type PicturesValue } from '../../pictures';
+import { heldBy } from '../../control-presence';
 import { hasActionHints } from '../../hints';
 import { startNumber } from '../../slider-start';
 import { useHints } from '../useHints';
@@ -61,6 +62,7 @@ export const ControlRenderer = defineComponent({
         default: () => controls.map((control) => h(motion.div, {
           key: control.path,
           class: 'dialkit-control-wrapper',
+          'data-holds': heldBy(control),
           initial: hiddenControl,
           animate: shownControl,
           exit: hiddenControl,

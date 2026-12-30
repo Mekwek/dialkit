@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { DialStore, ControlMeta, DialValue, SpringConfig, TransitionConfig } from '../store/DialStore';
-import { mergeControls } from '../control-presence';
+import { heldBy, mergeControls } from '../control-presence';
 import { ShortcutContext } from './ShortcutListener';
 import { Folder } from './Folder';
 import { LockRow, type LockTarget } from './LockRow';
@@ -102,6 +102,7 @@ function AnimatedControls({ controls, children }: { controls: ControlMeta[]; chi
         <motion.div
           key={control.path}
           className="dialkit-control-wrapper"
+          data-holds={control.padGroup || control.trackball || control.row ? undefined : heldBy(control)}
           initial={hiddenControl}
           animate={shownControl}
           exit={hiddenControl}

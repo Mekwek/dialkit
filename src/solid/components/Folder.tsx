@@ -132,7 +132,7 @@ export function Folder(props: FolderProps) {
 
   return (
     <div ref={folderRef} class={`dialkit-folder${props.toolbar ? ' dialkit-folder-section' : ''}`} data-open={String(isOpen())}>
-      <div class="dialkit-folder-header" onClick={handleToggle}>
+      <div class="dialkit-folder-header" data-reset={props.onReset ? '' : undefined} data-actions={!props.isRoot && props.actions ? '' : undefined} onClick={handleToggle}>
         <div ref={headerRef} class="dialkit-folder-header-top" data-hint={props.hint} role={false ? undefined : "button"} tabIndex={false ? undefined : 0} aria-label={props.meta ? `${props.title}, ${props.meta}` : props.title} aria-expanded={isOpen()} onKeyDown={(e) => activateOnKey(e, handleToggle)}>
           <div class="dialkit-folder-title-row">
             <span class="dialkit-folder-title">{props.title}</span>

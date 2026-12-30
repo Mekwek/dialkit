@@ -11,6 +11,7 @@
   import type { DialVersions } from '../../version-gallery';
   import ControlRenderer from './ControlRenderer.svelte';
   import { controlTransition } from './transitions';
+  import { heldBy } from '../../control-presence';
   import { HINTS, HintStore } from '../../hints';
   import { createHints } from '../hints.svelte.js';
   import { ICON_CLIPBOARD_PLAIN, ICON_CHECK } from '../../icons';
@@ -164,7 +165,7 @@
     <VersionGallery panelId={panel.id} {theme} />
   {/if}
   {#each panel.controls as control (control.path)}
-    <div class="dialkit-control-wrapper" transition:controlTransition>
+    <div class="dialkit-control-wrapper" data-holds={heldBy(control)} transition:controlTransition>
       <ControlRenderer
         panelId={panel.id}
         {control}

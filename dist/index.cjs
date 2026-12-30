@@ -4159,38 +4159,55 @@ function blockLocked(content, onTry) {
 function mountLock(host, initial, content = host) {
   let props = initial;
   let unblock;
-  const button2 = document.createElement("button");
-  button2.type = "button";
-  button2.className = "dialkit-lock";
-  button2.dataset.hint = HINTS.lock;
-  button2.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
-  button2.addEventListener("click", (event) => {
-    event.stopPropagation();
-    props.onToggle(!props.locked);
-  });
-  host.append(button2);
-  const untrack = trackLabelEnd(host, button2);
+  let button2;
+  let untrack;
+  function add() {
+    if (button2) return;
+    button2 = document.createElement("button");
+    button2.type = "button";
+    button2.className = "dialkit-lock";
+    button2.dataset.hint = HINTS.lock;
+    button2.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+    button2.addEventListener("click", (event) => {
+      event.stopPropagation();
+      props.onToggle(!props.locked);
+    });
+    render();
+    host.dataset.lockHost = "";
+    host.append(button2);
+    untrack = trackLabelEnd(host, button2);
+  }
   function render() {
-    button2.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
-    button2.setAttribute("aria-pressed", String(props.locked));
+    button2?.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
+    button2?.setAttribute("aria-pressed", String(props.locked));
     if (props.locked && content) {
-      unblock ?? (unblock = blockLocked(content, () => shakeLock(button2)));
+      unblock ?? (unblock = blockLocked(content, shake));
     } else {
       unblock?.();
       unblock = void 0;
     }
   }
-  render();
+  function shake() {
+    if (button2) shakeLock(button2);
+  }
+  host.addEventListener("pointerenter", add);
+  host.addEventListener("focusin", add);
+  if (props.locked || !window.matchMedia("(hover: hover)").matches) add();
+  else render();
   return {
-    button: button2,
+    shake,
     update(next) {
       props = next;
+      if (props.locked) add();
       render();
     },
     destroy() {
+      host.removeEventListener("pointerenter", add);
+      host.removeEventListener("focusin", add);
       unblock?.();
-      untrack();
-      button2.remove();
+      untrack?.();
+      button2?.remove();
+      delete host.dataset.lockHost;
     }
   };
 }
@@ -4242,6 +4259,7 @@ function Folder({ title, children, open, defaultOpen = true, isRoot = false, inl
   const lockContentRef = (0, import_react8.useRef)(null);
   const sectionTransition = (0, import_react8.useRef)(null);
   const isSection = !isRoot && !!toolbar;
+  const hasDice = !isRoot && !!onRandomize;
   const [contentHeight, setContentHeight] = (0, import_react8.useState)(void 0);
   const [windowHeight, setWindowHeight] = (0, import_react8.useState)(typeof window !== "undefined" ? window.innerHeight : 800);
   (0, import_react8.useLayoutEffect)(() => {
@@ -4296,8 +4314,9 @@ function Folder({ title, children, open, defaultOpen = true, isRoot = false, inl
       ref: isRoot ? contentRef : isSection ? sectionRef : void 0,
       className: `dialkit-folder ${isRoot ? "dialkit-folder-root" : toolbar ? "dialkit-folder-section" : ""}`,
       "data-open": String(isOpen),
+      "data-dice": hasDice ? "" : void 0,
       children: [
-        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { ref: lockHeaderRef, className: `dialkit-folder-header ${isRoot ? "dialkit-panel-header" : ""}`, onClick: handleToggle, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { ref: lockHeaderRef, className: `dialkit-folder-header ${isRoot ? "dialkit-panel-header" : ""}`, "data-reset": !isRoot && onReset ? "" : void 0, "data-dice": hasDice ? "" : void 0, "data-actions": !isRoot && actions ? "" : void 0, onClick: handleToggle, children: [
           /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { ref: headerRef, className: "dialkit-folder-header-top", "data-hint": headerHint, role: inline && isRoot ? void 0 : "button", tabIndex: inline && isRoot ? void 0 : 0, "aria-label": !isRoot && meta ? `${title}, ${meta}` : title, "aria-expanded": isOpen, onKeyDown: (e) => activateOnKey(e, handleToggle), children: [
             isRoot ? isOpen && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dialkit-folder-title-row", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dialkit-folder-title dialkit-folder-title-root", children: title }) }) : /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { className: "dialkit-folder-title-row", children: [
               /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("span", { className: "dialkit-folder-title", children: title }),
@@ -4348,7 +4367,7 @@ function Folder({ title, children, open, defaultOpen = true, isRoot = false, inl
               children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", children: ICON_RESET.map((d, i) => /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("path", { d }, i)) })
             }
           ),
-          !isRoot && onRandomize && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(DiceButton, { title, onRandomize }),
+          hasDice && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(DiceButton, { title, onRandomize }),
           !isRoot && lock && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(LockButton, { target: lock, host: lockHeaderRef, content: lockContentRef }, String(isOpen)),
           actions && !isRoot && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dialkit-folder-actions", children: actions }),
           isSection ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dialkit-panel-section-toolbar-clip", children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dialkit-panel-section-toolbar", onClick: (e) => e.stopPropagation(), children: toolbar }) }) : toolbar && isOpen ? /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: "dialkit-panel-toolbar", onClick: (e) => e.stopPropagation(), children: toolbar }) : null
@@ -4442,6 +4461,12 @@ function mergeControls(rendered, controls) {
     previous = row.path;
   }
   return rows2;
+}
+var OWN_FOLDER = ["spring", "transition", "background"];
+function heldBy(control) {
+  if (OWN_FOLDER.includes(control.type)) return "folder";
+  if (control.type !== "folder") return void 0;
+  return control.fields ? "fields" : "folder";
 }
 
 // src/components/ShortcutListener.tsx
@@ -9056,7 +9081,7 @@ function mountFields(host, initial, captioned = true) {
     shake(paths) {
       axes().forEach(({ path }, index) => {
         const own = fields[index].lock;
-        if (own && paths.includes(path)) shakeLock(own.button);
+        if (own && paths.includes(path)) own.shake();
       });
     },
     update(next) {
@@ -12413,6 +12438,7 @@ function AnimatedControls({ controls, children }) {
     import_react31.motion.div,
     {
       className: "dialkit-control-wrapper",
+      "data-holds": control.padGroup || control.trackball || control.row ? void 0 : heldBy(control),
       initial: hiddenControl,
       animate: shownControl,
       exit: hiddenControl,

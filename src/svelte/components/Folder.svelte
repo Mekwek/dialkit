@@ -242,7 +242,7 @@
   </div>
 {:else}
   <div bind:this={sectionRef} class:dialkit-folder-section={!!toolbar} class="dialkit-folder" data-open={String(isOpen)}>
-    <div class="dialkit-folder-header" onclick={handleToggle}>
+    <div class="dialkit-folder-header" data-reset={onReset ? '' : undefined} data-actions={actions && !isRoot ? '' : undefined} onclick={handleToggle}>
       <div bind:this={headerRef} class="dialkit-folder-header-top" data-hint={headerHint} role="button" tabindex="0" aria-label={meta ? `${title}, ${meta}` : title} aria-expanded={isOpen} onkeydown={(e) => activateOnKey(e, handleToggle)}>
         <div class="dialkit-folder-title-row">
           <span class="dialkit-folder-title">{title}</span>

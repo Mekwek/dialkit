@@ -4988,6 +4988,8 @@ var Folder = defineComponent({
     });
     const renderHeader = () => h("div", {
       class: `dialkit-folder-header ${props.isRoot ? "dialkit-panel-header" : ""}`,
+      "data-reset": !props.isRoot && props.onReset ? "" : void 0,
+      "data-actions": !props.isRoot && props.actions ? "" : void 0,
       onClick: handleToggle
     }, [
       h("div", { ref: headerRef, class: "dialkit-folder-header-top", "data-hint": headerHint.value, role: props.inline && props.isRoot ? void 0 : "button", tabindex: props.inline && props.isRoot ? void 0 : 0, "aria-label": !props.isRoot && props.meta ? `${props.title}, ${props.meta}` : props.title, "aria-expanded": isOpen.value, onKeydown: (e) => activateOnKey(e, handleToggle) }, [
@@ -7369,38 +7371,55 @@ function blockLocked(content, onTry) {
 function mountLock(host, initial, content = host) {
   let props = initial;
   let unblock;
-  const button2 = document.createElement("button");
-  button2.type = "button";
-  button2.className = "dialkit-lock";
-  button2.dataset.hint = HINTS.lock;
-  button2.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
-  button2.addEventListener("click", (event) => {
-    event.stopPropagation();
-    props.onToggle(!props.locked);
-  });
-  host.append(button2);
-  const untrack = trackLabelEnd(host, button2);
+  let button2;
+  let untrack;
+  function add() {
+    if (button2) return;
+    button2 = document.createElement("button");
+    button2.type = "button";
+    button2.className = "dialkit-lock";
+    button2.dataset.hint = HINTS.lock;
+    button2.innerHTML = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SHACKLE}" /><path d="${BODY}" /></svg>`;
+    button2.addEventListener("click", (event) => {
+      event.stopPropagation();
+      props.onToggle(!props.locked);
+    });
+    render();
+    host.dataset.lockHost = "";
+    host.append(button2);
+    untrack = trackLabelEnd(host, button2);
+  }
   function render() {
-    button2.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
-    button2.setAttribute("aria-pressed", String(props.locked));
+    button2?.setAttribute("aria-label", `${props.locked ? "Unlock" : "Lock"} ${props.label}`);
+    button2?.setAttribute("aria-pressed", String(props.locked));
     if (props.locked && content) {
-      unblock ?? (unblock = blockLocked(content, () => shakeLock(button2)));
+      unblock ?? (unblock = blockLocked(content, shake));
     } else {
       unblock?.();
       unblock = void 0;
     }
   }
-  render();
+  function shake() {
+    if (button2) shakeLock(button2);
+  }
+  host.addEventListener("pointerenter", add);
+  host.addEventListener("focusin", add);
+  if (props.locked || !window.matchMedia("(hover: hover)").matches) add();
+  else render();
   return {
-    button: button2,
+    shake,
     update(next) {
       props = next;
+      if (props.locked) add();
       render();
     },
     destroy() {
+      host.removeEventListener("pointerenter", add);
+      host.removeEventListener("focusin", add);
       unblock?.();
-      untrack();
-      button2.remove();
+      untrack?.();
+      button2?.remove();
+      delete host.dataset.lockHost;
     }
   };
 }
@@ -7728,7 +7747,7 @@ function mountFields(host, initial, captioned = true) {
     shake(paths) {
       axes().forEach(({ path }, index) => {
         const own = fields[index].lock;
-        if (own && paths.includes(path)) shakeLock(own.button);
+        if (own && paths.includes(path)) own.shake();
       });
     },
     update(next) {
@@ -10246,6 +10265,14 @@ var BackgroundControl = defineComponent8({
   }
 });
 
+// src/control-presence.ts
+var OWN_FOLDER = ["spring", "transition", "background"];
+function heldBy(control) {
+  if (OWN_FOLDER.includes(control.type)) return "folder";
+  if (control.type !== "folder") return void 0;
+  return control.fields ? "fields" : "folder";
+}
+
 // src/vue/components/SelectControl.ts
 import { Teleport, defineComponent as defineComponent10, h as h10, onMounted as onMounted12, ref as ref10, watch as watch5 } from "vue";
 import { AnimatePresence as AnimatePresence2, motion as motion2 } from "motion-v";
@@ -12453,6 +12480,7 @@ var ControlRenderer = defineComponent19({
       default: () => controls.map((control) => h19(motion3.div, {
         key: control.path,
         class: "dialkit-control-wrapper",
+        "data-holds": heldBy(control),
         initial: hiddenControl,
         animate: shownControl,
         exit: hiddenControl,

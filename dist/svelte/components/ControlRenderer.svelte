@@ -24,6 +24,7 @@
   import type { ShortcutContextValue } from './ShortcutListener.svelte';
   import type { TransitionDurationControl } from './TransitionControl.svelte';
   import { controlTransition } from './transitions';
+  import { heldBy } from '../../control-presence';
 
   let { panelId, control, values, transitionDuration, resetCount = 0, openFolder, onOpenFolderChange, animateControls = false } = $props<{
     panelId: string;
@@ -132,7 +133,7 @@
   >
     {#if animateControls}
       {#each control.children ?? [] as child (child.path)}
-        <div class="dialkit-control-wrapper" transition:controlTransition>
+        <div class="dialkit-control-wrapper" data-holds={heldBy(child)} transition:controlTransition>
           <ControlRenderer {panelId} control={child} {values} {transitionDuration} resetCount={resetCount + folderResets} animateControls />
         </div>
       {/each}

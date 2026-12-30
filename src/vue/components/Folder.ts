@@ -109,6 +109,8 @@ export const Folder = defineComponent({
 
     const renderHeader = () => h('div', {
       class: `dialkit-folder-header ${props.isRoot ? 'dialkit-panel-header' : ''}`,
+      'data-reset': !props.isRoot && props.onReset ? '' : undefined,
+      'data-actions': !props.isRoot && props.actions ? '' : undefined,
       onClick: handleToggle,
     }, [
       h('div', { ref: headerRef, class: 'dialkit-folder-header-top', 'data-hint': headerHint.value, role: props.inline && props.isRoot ? undefined : 'button', tabindex: props.inline && props.isRoot ? undefined : 0, 'aria-label': !props.isRoot && props.meta ? `${props.title}, ${props.meta}` : props.title, 'aria-expanded': isOpen.value, onKeydown: (e: KeyboardEvent) => activateOnKey(e, handleToggle) }, [
