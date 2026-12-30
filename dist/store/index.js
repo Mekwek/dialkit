@@ -408,7 +408,7 @@ function switchGradientShape(gradient, shape, aspect = 1) {
 }
 
 // src/store/DialStore.ts
-var FOLDER_META_KEYS = ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad", "_trackball"];
+var FOLDER_META_KEYS = ["_collapsed", "_fields", "_reset", "_hints", "_labels", "_row", "_inlineLabels", "_pad", "_trackball", "_dice"];
 function padGroupConfigOf(value) {
   if (value === true) return {};
   if (typeof value === "object" && value !== null && !Array.isArray(value)) return value;
@@ -1871,7 +1871,8 @@ var DialStoreClass = class {
             label,
             defaultOpen,
             reset: folderConfig._reset === true,
-            children
+            children,
+            ...folderConfig._dice === false && { dice: false }
           };
           const padGroup = padGroupConfigOf(folderConfig._pad);
           if (padGroup) {

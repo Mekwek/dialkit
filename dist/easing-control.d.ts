@@ -1,4 +1,4 @@
-import { E as EasingConfig } from './DialStore-Bf1-XuXm.js';
+import { E as EasingConfig } from './DialStore-EUJG-DdE.js';
 import { BezierPoints } from './easing-geometry.js';
 import './dial-pad.js';
 import './anchor.js';

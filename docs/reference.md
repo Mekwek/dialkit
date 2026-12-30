@@ -592,7 +592,7 @@ Adapters export individual controls, including `Slider`, `Toggle`, `TextControl`
 
 `Section` draws rows from one or several panels inside one folder. `Section` and `ControlRenderer` take two more options, React only for now:
 
-- `dice` shows a dice in each folder's header while the pointer or the focus is in the folder. A click gives the folder's sliders, toggles, colors, pads, anchors and single selects random values, in one write. Pass a function, `(title, roll) => void`, to run the roll yourself, for example as one step of your undo.
+- `dice` shows a dice in each folder's header while the pointer or the focus is in the folder. A click gives the folder's sliders, toggles, colors, pads, anchors and single selects random values, in one write. Pass a function, `(title, roll) => void`, to run the roll yourself, for example as one step of your undo. Set `_dice: false` on a folder to keep its controls out of every dice.
 - `locks` shows a lock beside each control's label. A locked control keeps its value through every edit made in the panel, a reset and the dice. Each number of a `_trackball` folder has a lock of its own. Host writes and a version switch still change a locked value. `DialStore.setLocked(panelId, paths, locked)` and `DialStore.isLocked(panelId, path)` do the same from code.
 
 A host can show a hint without the key, for example once the pointer has rested on an element for a moment: `HintStore.show(text, element)` shows `text` above `element`, which must sit inside a `.dialkit-root`, and `HintStore.hide(element)` hides it. The host picks the delay. Holding the key over another control replaces the hint, and the hint also hides when the pointer leaves the window.

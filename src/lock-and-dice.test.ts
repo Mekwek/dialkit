@@ -15,6 +15,7 @@ const CONFIG = {
   move: { type: 'spring', visualDuration: 0.3, bounce: 0.2 },
   run: { type: 'action' },
   inner: { gap: [2, 0, 4, 1] },
+  still: { _dice: false, x: [2, 0, 4, 1] },
 } satisfies DialConfig;
 
 function withPanel(id: string, run: (id: string, rows: RandomizeRow[]) => void) {
@@ -50,7 +51,7 @@ describe('lock', () => {
 });
 
 describe('dice', () => {
-  it('leaves out text, springs and actions, and goes into nested folders', () => withPanel('dice-rows', (_id, rows) => {
+  it('leaves out text, springs, actions and a folder without dice, and goes into the others', () => withPanel('dice-rows', (_id, rows) => {
     assert.deepEqual(randomizable(rows).map(({ control }) => control.path), ['size', 'grid', 'order', 'tint', 'origin', 'inner.gap']);
   }));
 

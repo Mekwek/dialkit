@@ -52,10 +52,10 @@ export function randomValue(control: ControlMeta): DialValue | undefined {
   }
 }
 
-/** The rows the dice changes, those of nested folders included. */
+/** The rows the dice changes, those of nested folders included. A `_dice: false` folder has none. */
 export function randomizable(rows: readonly RandomizeRow[]): RandomizeRow[] {
   return rows.flatMap(({ panelId, control }) => control.type === 'folder'
-    ? randomizable((control.children ?? []).map((child) => ({ panelId, control: child })))
+    ? randomizable((control.dice === false ? [] : control.children ?? []).map((child) => ({ panelId, control: child })))
     : canRandomize(control) ? [{ panelId, control }] : []);
 }
 

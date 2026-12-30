@@ -130,9 +130,10 @@ export type DialValue = number | boolean | string | string[] | SpringConfig | Ea
  * `_collapsed`, `_fields`, `_reset`, `_hints` (a sentence per child key),
  * `_labels` (the text a child's row shows in place of its key's own words),
  * `_row` and `_inlineLabels` (see {@link RowConfig}), `_pad` (see
- * {@link PadGroupConfig}), and `_trackball` (see {@link TrackballConfig}).
+ * {@link PadGroupConfig}), `_trackball` (see {@link TrackballConfig}), and
+ * `_dice` (`false` keeps the folder out of the dice, see `Section`).
  */
-const FOLDER_META_KEYS = ['_collapsed', '_fields', '_reset', '_hints', '_labels', '_row', '_inlineLabels', '_pad', '_trackball'] as const;
+const FOLDER_META_KEYS = ['_collapsed', '_fields', '_reset', '_hints', '_labels', '_row', '_inlineLabels', '_pad', '_trackball', '_dice'] as const;
 
 /**
  * A row: set `_row: true` on a folder with two controls. The folder shows
@@ -336,6 +337,8 @@ export type ControlMeta = {
   defaultOpen?: boolean;
   /** The folder drawn for this control shows a reset button: `_reset` folders, springs, transitions, and backgrounds. */
   reset?: boolean;
+  /** Folder only: `false` for a `_dice: false` folder, which no dice changes. */
+  dice?: false;
   /** Folder only: `_fields` (`true` or {@link FieldsConfig}) shows its numbers as one row of fields. */
   fields?: boolean;
   /** Fields and trackball: the most decimals a field shows, from `_fields: { decimals }`. See {@link FieldsConfig}. */
@@ -2414,6 +2417,7 @@ class DialStoreClass {
             defaultOpen,
             reset: folderConfig._reset === true,
             children,
+            ...(folderConfig._dice === false && { dice: false }),
           };
           const padGroup = padGroupConfigOf(folderConfig._pad);
           if (padGroup) {
